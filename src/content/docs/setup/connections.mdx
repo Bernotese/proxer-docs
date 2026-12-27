@@ -1,9 +1,147 @@
 ---
 title: Connections
-description: To be written.
-draft: false
+description: What a connection to an external system is, which products Proxer can drive, how to add and test one, and where its credentials are kept.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">After this page Proxer can talk to one of your other systems (a DNS server, a reverse proxy, a NAS or a backup server), you know which rights it needs there, and what it will and will not touch.</p>
 
-This page is being written.
+## What a connection is
+
+A **connection** is the address and the credentials of one external application that Proxer drives over that application's own API. The application runs wherever it runs: on a machine Proxer manages, on a NAS, on a router, in the cloud. Proxer does not install it and does not need SSH access to it. It needs the API endpoint and an account or token with the right permissions.
+
+A connection is a file in the workspace, `integrations/<id>.yaml`, and saving it is a commit. The file holds the name of a secret, never its value.
+
+```yaml title="integrations/lab-dns.yaml"
+id: lab-dns
+name: Lab DNS
+type: technitium
+endpoint: http://10.0.0.53:5380
+credentials:
+  secret: dns/token
+tls:
+  verify: true
+enabled: true
+config:
+  zone: home.arpa
+```
+
+What a connection gives you depends on its kind:
+
+| Kind | Products | Proxer then manages | Guide |
+|------|----------|---------------------|-------|
+| DNS | Pi-hole, AdGuard Home, Technitium DNS Server, UniFi Network, Cloudflare | Records for your machines and apps in one zone. With Technitium and Cloudflare also the TXT records that Let's Encrypt certificates need. | [DNS records](/network/dns/) |
+| Proxy | Nginx Proxy Manager | Proxy hosts and their certificates. | [Proxy hosts](/network/proxy/) |
+| NAS | TrueNAS | Datasets, volumes, NFS and SMB shares, and a view of pools, disks and alerts. | [NAS](/storage/nas/) |
+| Backup server | Proxmox Backup Server | How many backups stay and the checks of the datastore, and a view of the backups of your machines. | [Machine backups](/storage/machine-backups/) |
+
+The connection to Proxmox VE itself is not one of these. It is set up by the installer and shown under <Ui path="Settings > Proxmox connection" />, see [First login](/setup/first-login/#check-the-proxmox-connection).
+
+### What Proxer does on the other system
+
+The same rule holds for every kind: **Proxer changes and removes only what it owns.** It owns what it created and what you explicitly handed over to it. A record, proxy host or share that somebody else made and that is in the way is reported as a conflict and left alone.
+
+- A connection only describes how to reach the application. Saving one changes nothing there.
+- What Proxer wants on the application (records, proxy hosts, shares) is compared in a **check** run, which changes nothing, and written in an **apply** run.
+- On a NAS, Proxer never deletes data: shares can be removed, datasets cannot, and a volume only grows.
+- On a backup server, Proxer never removes a backup. Thinning out is the server's own job.
+- Removing a connection in Proxer changes nothing on the application. What Proxer created stays there.
+
+## Supported products
+
+| Type | Product and version | Credentials | Rights it needs there |
+|------|---------------------|-------------|-----------------------|
+| Pi-hole | Pi-hole 6.0 or newer. Version 5 is not supported. | The web interface password or an app password as the secret. No user name. | An app password may change DNS records only when `webserver.api.app_sudo` is on. |
+| AdGuard Home | 0.107.30 or newer, including 1.x. Uses DNS rewrites. | User name and password of an AdGuard Home user. | Any user may change rewrites. |
+| Technitium DNS Server | 9.0 or newer. Primary zones. The zone must exist. | An API token as the secret. No user name. | The token's user needs View, Modify and Delete on the zone. |
+| UniFi Network | UniFi OS consoles and gateways with UniFi Network 9.0.114 or newer. A self-hosted Network Server without UniFi OS is not supported. | An API key created on the console itself. A key from the Site Manager does not work. | The admin who created the key needs at least Site Admin on the site. |
+| Cloudflare | Cloudflare DNS, public zones on every plan. | An API token. Not the Global API Key. | Zone, DNS, Edit and Zone, Zone, Read, limited to the zone. |
+| Nginx Proxy Manager | 2.9 or newer. Proxy hosts, custom certificates and access lists by name. Redirection hosts, 404 hosts and streams are not managed. | The e-mail address of an NPM user as the user name, its password as the secret. No two-factor authentication on that user. | An administrator, or a user with Manage on Proxy Hosts and Certificates and View on Access Lists. |
+| TrueNAS | 25.10 or newer, Community Edition or Enterprise. | The API key as the secret, the TrueNAS user it belongs to as the user name. | The role Sharing Admin. To only look at the NAS, Readonly Admin is enough. |
+| Proxmox Backup Server | Version 4. | An account with its realm, such as `proxer@pbs`, and its password. Or an API token: user name `proxer@pbs!proxer`, the token's value as the secret. | DatastoreAdmin on `/datastore/<name>` and Audit on `/system`. |
+
+Use an account of its own for Proxer on each application, with no more than the rights in the table. The editor shows the same hints for the type you pick.
+
+## Before you start
+
+- The application is reachable from Proxer's container at an HTTP or HTTPS address. A private address is fine.
+- You created the account, token or API key there.
+- You are an admin or operator in Proxer and may write to a secret environment that jobs may use.
+
+## Add a connection
+
+<Steps>
+
+1. Store the credential. Open <Ui path="Building blocks > Secrets" />, choose **New secret**, give it a name such as `dns/token` and paste the token, key or password as its value.
+
+   The value is encrypted in the secret store, which is not part of the workspace repository. See [Secrets](/software/secrets/).
+
+2. Open <Ui path="Settings > Connections" /> and choose **+ New connection**.
+
+3. In the card **Application**, pick the **Type**, enter an **ID** (lowercase letters, digits, dots and dashes; it becomes the file name and cannot be changed later), a **Name** and the **Endpoint**: the address of the API or web interface of the application, such as `http://10.0.0.53:5380`.
+
+4. In the card **Credentials**, enter the name of the secret, or pick it with the key button beside the field. For a type that logs in with a user name, enter it too.
+
+5. For an HTTPS endpoint with a self-signed or private certificate, paste the certificate of its CA under **CA certificate (PEM, optional)**. Leave **Verify the TLS certificate** on.
+
+6. For a DNS connection, enter the **Zone**: the domain Proxer manages records in, such as `home.arpa`. Records outside it are never read or touched.
+
+7. Choose **Test connection**. Proxer logs in at the application and reads something small. Nothing is saved and nothing is changed there. The result appears beside the button.
+
+8. Choose **Create connection**.
+
+   Proxer writes `integrations/<id>.yaml`, commits it and opens the page of the kind: the DNS records, the proxy hosts or the NAS.
+
+</Steps>
+
+<Shot name="connection-new" alt="The page New connection with the cards Application and Credentials filled in for a Technitium DNS server, the card Zone, and a green result beside Test connection" caption="Test connection uses the values on the page, before anything is saved." />
+
+For a new DNS connection the tick **A record for every machine, as a step of the job dns-records** is on. With it, Proxer also creates a job that keeps one record per machine in the zone. Take the tick off if you only want to connect the server for now.
+
+Over the API, a connection is created with `PUT /api/integrations/<id>?create=true` and tested with `POST /api/integrations/<id>/test`. `GET /api/integrations/types` lists the types with their hints and the schema of their settings.
+
+## Read the state of a connection
+
+<Ui path="Settings > Connections" /> lists every connection with a lamp:
+
+| Lamp | Meaning |
+|------|---------|
+| <Lamp tone="ok">reachable</Lamp> | The last test, check or apply reached the application. |
+| <Lamp tone="bad">error</Lamp> | The last one failed. The line below the name says why. |
+| <Lamp tone="none">not checked yet</Lamp> | Nothing has talked to the application since the connection was saved. |
+| <Lamp tone="off">disabled</Lamp> | **Enabled** is off. Runs skip the connection. |
+
+The lamp shows the last contact. Proxer does not ask the application when you open the page. The column **Last check** counts what the last check run found, for example records that are ok, missing, different or in conflict.
+
+**Check DNS**, **Check proxies** and **Check NAS** at the top start a check run over every enabled connection of that kind. A check changes nothing.
+
+## Where the secrets go
+
+- The credential is an entry of the secret store, encrypted in `.proxer/vault.enc` in the container. It is not in git and is not pushed to a [git remote](/setup/git-remote/).
+- The connection file holds the name of the entry. So does every log line and API answer.
+- To save a connection, you need read access to the secret it names. Otherwise somebody without access could point a connection, and with it the secret, at a server of their own. For the same reason a stored secret stays attached only while type, endpoint and TLS settings stay the same.
+- The secret must be in an environment that jobs may use, because jobs use connections.
+- Proxer never follows an HTTP redirect on a connection, so credentials are never sent to a host the connection does not name. If the application redirects, put the final address into **Endpoint**.
+- With a plain `http://` endpoint, the credentials cross the network unencrypted. TrueNAS and Proxmox Backup Server are only accepted over HTTPS.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| The test says that the address redirects | The endpoint answers with a redirect, often from HTTP to HTTPS or to a path. | Enter the final address as the endpoint. |
+| A certificate error | The application has a self-signed or private certificate. | Paste the CA under **CA certificate (PEM, optional)**. Turning verification off works too, but lets anyone on the network path read the credentials. |
+| The login is refused | Wrong secret or user name, or two-factor authentication on the account. | Check the value of the secret and the account. Use an account of its own without a second factor. |
+| `no secret named '<name>' in the secret store` | The name in **Secret** does not exist. | Create the secret first, or pick it with the key button. |
+| The secret is in an environment which jobs may not use | The environment of the secret is closed to jobs. | Move the secret to an environment that jobs may use, or allow jobs there. |
+| The connection cannot be removed | A job or an app still uses it. The message names them. | Change those first. |
+| Records, hosts or shares show as a conflict | Something with the same name exists there and Proxer does not own it. | Take it over on the page of the kind, or rename yours. See the guide of the kind. |
+
+## Next
+
+- [DNS records](/network/dns/)
+- [Proxy hosts](/network/proxy/)
+- [NAS](/storage/nas/)
+- [Machine backups](/storage/machine-backups/)

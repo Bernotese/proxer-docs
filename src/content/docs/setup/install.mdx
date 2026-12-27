@@ -1,9 +1,294 @@
 ---
-title: Install
-description: To be written.
-draft: false
+title: Install Proxer
+description: Run the installer on the Proxmox VE host, with every field of its form, the three ways to run it, what it creates on the host and in the container, and what to store at the end.
+sidebar:
+  label: Install
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end Proxer runs in its own container on your Proxmox VE host, can reach the Proxmox API with a token of limited rights, and you hold the three things you need afterwards: the address, the admin password and the backup passphrase.</p>
 
-This page is being written.
+## Before you start
+
+- The host meets the [requirements](/setup/requirements/): Proxmox VE 8.4 with current updates or 9, internet access, a storage for containers and one for VM disks.
+- You have a root shell on the Proxmox host, in a terminal. The form needs one.
+- You know whether the container gets its address from DHCP or a fixed one. For a fixed one you need the address with its prefix length and the gateway.
+- Time: about ten minutes, most of it the build of the web UI inside the container.
+
+## Run the installer
+
+There are three ways to start it. All of them run the same script, `install/proxer.sh`, as root on the Proxmox host.
+
+<Tabs>
+  <TabItem label="One command">
+
+    ```bash title="On the Proxmox host"
+    bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh)"
+    ```
+
+    Downloads the installer and runs it. The container later fetches releases from the public repository itself, so updates work without further setup.
+
+  </TabItem>
+  <TabItem label="From a clone">
+
+    ```bash title="On the Proxmox host"
+    apt install -y git
+    git clone https://github.com/Bernotese/proxer.git /root/proxer
+    bash /root/proxer/install/proxer.sh
+    ```
+
+    The installer takes the repository address from the `origin` of the clone, and the container clones from there. Use this for a fork. For a private fork, clone with `https://x-access-token:<token>@github.com/<owner>/<repo>.git`, where `<token>` is an access token that can read the repository. The installer then passes the same token to the container.
+
+  </TabItem>
+  <TabItem label="From a local source">
+
+    ```bash title="On the Proxmox host"
+    bash /root/proxer/install/proxer.sh --source /root/proxer
+    ```
+
+    Packs the directory as it is and installs that, without git. Check out the tag you want first. A container installed this way has no git remote: it cannot update itself, neither with `proxer-update` nor from the web UI. To update, run the same command again with a newer checkout.
+
+  </TabItem>
+</Tabs>
+
+<Steps>
+
+1. Start the installer in one of the three ways.
+
+   It checks that it runs as root on a Proxmox VE host of a supported version and architecture, installs `jq` if it is missing, and shows the settings form.
+
+2. Go through the form. Select a line and press <kbd>Enter</kbd> to change it. The cursor then moves on to the next line.
+
+   A problem (an ID in use, a fixed address without a gateway, a repository that cannot be read) is shown at the top of the form as **Fix this first**. **Quit** leaves without changing anything.
+
+3. Choose **Install** at the bottom.
+
+   From here the installer changes the host. It prints a summary of the settings and then one line per step.
+
+4. Wait for the line **Proxer is ready** and copy what follows it. See [What the installer prints at the end](#what-the-installer-prints-at-the-end).
+
+</Steps>
+
+<Shot name="installer-form" alt="The settings form of the installer in a terminal: one line per setting with its value, Install at the bottom" caption="One form holds every setting. With the defaults, Install is one press of Enter." />
+
+## The settings form
+
+Every line can also be given as an environment variable. The form then starts with that value.
+
+| Line in the form | Default | Variable | Notes |
+|------------------|---------|----------|-------|
+| Container ID | the next free ID | `PROXER_CTID` | 100 or higher, not in use by a VM or container. |
+| Hostname | `proxer` | `PROXER_HOSTNAME` | |
+| CPU cores | `2` | `PROXER_CORES` | |
+| Memory (MiB) | `2048` | `PROXER_RAM` | At least 1024. |
+| Disk (GiB) | `8` | `PROXER_DISK` | At least 4. |
+| Disk storage | the first active storage with `rootdir` | `PROXER_STORAGE` | Holds the disk of the container. |
+| Template storage | the first active storage with `vztmpl` | `PROXER_TEMPLATE_STORAGE` | The Debian template of the container is downloaded there. |
+| Bridge | `vmbr0` | `PROXER_BRIDGE` | The bridge of the container, and the default bridge of new machines. |
+| VLAN tag | none | `PROXER_VLAN` | |
+| IPv4 address | `dhcp` | `PROXER_IP` | `dhcp`, or an address with prefix length such as `10.0.0.20/24`. |
+| Gateway | from DHCP | `PROXER_GW` | Required with a fixed address. |
+| HTTPS port | `8443` | `PROXER_HTTPS_PORT` | The web UI and the API. `443` works. |
+| HTTP port | `8080` | `PROXER_PORT` | Only redirects to HTTPS. `80` works. |
+| VM pool | `proxer` | `PROXER_POOL` | The Proxmox pool for everything Proxer creates. Its token has rights only there. |
+| VM storage | the first active storage with `images` | `PROXER_VM_STORAGE` | The default storage for the disks of new machines. |
+| API token | create `proxer@pve!proxer` | `PROXER_TOKEN` | `yes` or `no`. With `no` you add a token by hand later. |
+| Version | latest release | `PROXER_VERSION` | `latest` or a release such as `0.24.0`. The form lists the releases. A named release pins the installation to it. |
+| Repository | the origin of the clone, else the main repository | `PROXER_REPO` | An HTTPS git address. The container fetches releases from it. |
+| Access token | none | `PROXER_REPO_TOKEN` | Only for a private repository. |
+| Backups | encrypted | `PROXER_BACKUP_ENCRYPT` | `yes` or `no`. See [the backup passphrase](#what-the-installer-prints-at-the-end). |
+| Restore tests | add the bridge `vmbrtest` | `PROXER_RESTORE_NET` | `yes` or `no`. See [what is created on the host](#on-the-proxmox-host). |
+
+The lines **Version**, **Repository** and **Access token** are absent with `--source`.
+
+Some settings exist only as variables:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `PROXER_TLS` | `yes` | `no` serves plain HTTP on the HTTP port. Only behind a reverse proxy that terminates TLS. |
+| `PROXER_STORAGE_ID` | `proxer` | Name of the directory storage shared between host and container. |
+| `PROXER_STORAGE_PATH` | `/var/lib/proxer-storage` | Its path on the host. |
+| `PROXER_VERIFY` | `auto` | How a downloaded release is checked. See [Verified installation](#verified-installation). |
+| `PROXER_REF` | none | Development: a branch instead of a release. |
+
+If the service runs on a port below 1024, its systemd unit gets the one capability to bind it (`CAP_NET_BIND_SERVICE`). It still runs as the user `proxer`, not as root.
+
+An access token for a private repository is stored in the git remote of the source in the container (`/opt/proxer/src`, readable by root only), so that updates can fetch new releases. The form, the summary and the output never show it.
+
+### Install without the form
+
+With `-y` the installer asks nothing and takes the defaults or the variables. It needs no terminal, so it works from a script or over `ssh host command`.
+
+```bash title="On the Proxmox host"
+curl -fsSL -o proxer.sh https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh
+PROXER_CTID=150 PROXER_IP=10.0.0.20/24 PROXER_GW=10.0.0.1 bash proxer.sh -y
+```
+
+A setting that is wrong ends the run before anything is changed. `bash proxer.sh --help` lists every option and variable.
+
+| Option | Meaning |
+|--------|---------|
+| `-y`, `--yes` | Use the defaults or the `PROXER_*` variables without asking. |
+| `--source <dir>` | Install from a local checkout instead of git. `<dir>` is the root of the repository. |
+| `--new` | Create a new container although a Proxer container exists on this host. |
+| `--fix-permissions <ctid>` | For an existing Proxer container with the ID `<ctid>`: set the role, pool and permissions as described below, pin the Proxmox CA and move Proxer's VMs and templates into the pool. Run it after an upgrade of Proxmox from 8 to 9 and after you added a storage. |
+
+## What the installer creates
+
+```mermaid
+flowchart LR
+  subgraph host [Proxmox host]
+    S[(Storage proxer<br/>/var/lib/proxer-storage)]
+    U[User proxer@pve<br/>role Proxer, pool proxer]
+    subgraph ct [Container proxer]
+      P[proxer.service<br/>web UI, API, engine]
+      W[(Workspace<br/>git repository)]
+    end
+  end
+  P -- API token, port 8006 --> U
+  P -- writes snippets,<br/>images, templates --> S
+  P -- reads and commits --> W
+```
+
+### On the Proxmox host
+
+- **A directory storage `proxer`** at `/var/lib/proxer-storage` with the content types `snippets`, `import` and `vztmpl`. Proxmox cannot take cloud-init snippets through its API, so Proxer writes them into this directory. Cloud images and container templates are downloaded into the same storage. If a storage with this name exists, the installer adds the missing content types and uses its path.
+- **An unprivileged Debian container** with `nesting=1`, start on boot, 512 MiB swap and the tag `proxer`. The storage above is mounted in it at `/mnt/proxer-storage`.
+- **A Proxmox user `proxer@pve`, a role `Proxer` and a pool `proxer`** (the pool has the name from the form).
+- **An API token `proxer@pve!proxer`**, privilege separated. If a token with that name exists, it is replaced, and an older Proxer that used it stops working.
+- **The bridge `vmbrtest`** in `/etc/network/interfaces`, without a port and without an address, and a second network card `restore0` on it for the container. Restore tests start copies of machines on this bridge, which leads nowhere. The file before the change is kept as `/etc/network/interfaces.before-proxer`. If network changes are waiting in Proxmox, the installer warns and skips this part. Apply or revert them, then run the command that the page **Backups** shows.
+
+The mount is a raw `lxc.mount.entry` line in `/etc/pve/lxc/<ctid>.conf` and not a mount point (`mp0`). Proxmox refuses a snapshot of a container that has a bind mount as mount point, and an update of Proxer starts with a snapshot. The line does not appear under **Resources** in the Proxmox web interface. `pct config <ctid>` shows it.
+
+### What the token can do
+
+The role `Proxer` holds these privileges and no others:
+
+```text
+Datastore.AllocateSpace  Datastore.Audit  Pool.Audit  SDN.Use  Sys.Audit
+VM.Allocate  VM.Audit  VM.Clone  VM.PowerMgmt  VM.GuestAgent.Audit
+VM.Config.CDROM  VM.Config.Cloudinit  VM.Config.CPU  VM.Config.Disk
+VM.Config.HWType  VM.Config.Memory  VM.Config.Network  VM.Config.Options
+```
+
+On Proxmox VE 8 it has `VM.Monitor` in place of `VM.GuestAgent.Audit`, which version 8 does not know. Both are used for one thing: to read the address of a VM from its guest agent.
+
+The role is granted to the user and to the token on these paths, not on `/`:
+
+| Path | For |
+|------|-----|
+| `/pool/proxer` | Every VM, container and template Proxer creates is in this pool. |
+| `/storage/<id>` | The storage `proxer`, and every storage that was active at install time and holds VM disks (`images`) or container volumes (`rootdir`). |
+| `/nodes/<node>` | `Sys.Audit`: read the bridges and the list of storages. |
+| `/sdn/zones/localnetwork` | `SDN.Use`: attach network cards to the bridges. |
+
+The result: Proxer cannot see or change a VM outside its pool. It has no `Sys.Modify`, no console and cannot run commands through the guest agent. A storage you add later is not covered until you run `proxer.sh --fix-permissions <ctid>` again.
+
+The token is stored in the container in `/etc/proxer/secrets.env`, together with the address of the Proxmox API it is bound to. Proxer sends the token to no other address. The cluster CA of Proxmox is copied to `/etc/proxer/pve-ca.pem`, so the container verifies the certificate of the Proxmox API.
+
+### In the container
+
+| Path | Content |
+|------|---------|
+| `/opt/proxer/src`, `/opt/proxer/venv` | The source and the Python environment. |
+| `/etc/proxer/proxer.env` | The environment of the service: ports, paths. |
+| `/etc/proxer/secrets.env` | The Proxmox API token and its endpoint (mode 600). |
+| `/etc/proxer/pve-ca.pem` | The Proxmox cluster CA. |
+| `/etc/proxer/ssh/id_ed25519` | Proxer's SSH key. Its public half goes into every machine Proxer creates. |
+| `/etc/proxer/admin.hash`, `session.key` | The password hash of `admin` and the key that signs sessions. |
+| `/etc/proxer/vault.key` | The key of the secret store, created at the first start. |
+| `/etc/proxer/backup.pass` | The passphrase the backups are encrypted with. Never part of a backup. |
+| `/etc/proxer/tls/` | The self-signed certificate of the web UI, `proxer.crt` and `proxer.key`. |
+| `/var/lib/proxer/workspace` | The [workspace](/concepts/workspace/): a git repository with the YAML files. |
+| `/var/lib/proxer/backups` | The daily backups of Proxer. |
+| `/mnt/proxer-storage` | The storage `proxer` of the host. |
+
+The directory `/etc/proxer` belongs to the service user `proxer`. Root in the container never sources or writes files there, so a compromised service cannot become root through them.
+
+| Unit | What it does |
+|------|--------------|
+| `proxer.service` | The web UI, the API, the engine and the scheduler, as the user `proxer`. |
+| `proxer-backup.timer` | Runs `proxer backup --keep 14` once a day. |
+| `proxer-self-update.path` | Root's side of an update that an admin starts in the web UI. |
+| `proxer-restore-net.service` | Firewall rules that keep the test network of restore tests away from everything else. |
+
+| Command | What it does |
+|---------|--------------|
+| `proxer` | The CLI. Started as root it drops to the user `proxer` first. See the [CLI reference](/reference/cli/). |
+| `proxer-update` | Updates Proxer to the latest release, or to the pinned one. |
+| `proxer-rollback` | Puts back the state before the last update. |
+
+The new workspace gets a `proxer.yaml` with the address of the Proxmox API, the pool, and the node, VM storage and bridge from the form as the defaults for new machines. Proxer's own SSH key is entered as the first default key.
+
+## What the installer prints at the end
+
+```text
+ ✔ Proxer is ready
+
+   Web UI:     https://10.0.0.20:8443
+   Login:      admin password …
+               (shown once and not kept; set a new one with: pct exec 150 -- proxer passwd)
+   Backups:    encrypted with the passphrase …
+               Store it somewhere else now (password manager): it is in no backup, and without it a
+               backup cannot be restored. In the container it is in /etc/proxer/backup.pass.
+   …
+```
+
+Below that it prints the result of `proxer doctor`, the readiness checks that the web UI shows as **Ready to roll out?**.
+
+Store two things now:
+
+- **The admin password.** It is generated, shown once and kept nowhere. If you lose it, set a new one with `pct exec <ctid> -- proxer passwd`.
+- **The backup passphrase.** Proxer's backups hold the workspace and `/etc/proxer`, including the Proxmox token, the SSH key and the key of the secret store. They are encrypted with this passphrase. The passphrase is in `/etc/proxer/backup.pass` in the container and in no backup. If the container is lost and you do not have the passphrase elsewhere, the backups cannot be read.
+
+:::caution
+Store the backup passphrase outside the container, for example in a password manager, before you go on. It is the one thing a restore cannot do without.
+:::
+
+## Verified installation
+
+Every release from 0.13.0 on is published with a manifest of checksums, `SHA256SUMS`, and a signature of that manifest by the release key. The installers carry the public key. Before they use anything they downloaded, they check the signature of the manifest and then each file against it: the host script checks the in-container installer, and the in-container installer checks every file of the release. A release that does not pass is refused and nothing changes.
+
+| `PROXER_VERIFY` | Behavior |
+|-----------------|----------|
+| `auto` (default) | A signed release must pass. A release from before signing, a branch, and a repository whose release files are not known pass with a warning. |
+| `require` | Only a signed release whose files all match. |
+| `no` | No check. |
+
+The command at the top of this page pipes the first script from the branch `main` into a shell, and that first script cannot check itself. To verify it before it runs, download `proxer.sh` from a release together with the manifest and its signature and check them with `ssh-keygen` and `sha256sum`. The commands and the fingerprint of the release key are in the [installer reference](/reference/installer/).
+
+## Check that it worked
+
+```bash title="On the Proxmox host"
+pct exec 150 -- proxer doctor
+```
+
+Replace `150` with the ID of the container. A line with `✔` passed, `!` is a warning that stops no rollout, `✘` must be fixed. On a new installation the only expected warning is that no image is built yet. The last line is `Ready to deploy.` when no check failed.
+
+Then open the address in a browser. You get the login page: go on with [First login](/setup/first-login/).
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `This Proxmox VE (…) is too old for containers with a current Debian` | Proxmox VE 8.4 without its updates does not know Debian 13. | Set up a package source for Proxmox on the host (without a subscription: `pve-no-subscription`), run `apt update && apt full-upgrade`, then run the installer again. |
+| `The settings form needs a terminal` | The installer was started without a terminal, for example through `ssh host command`. | Use a real shell, or `-y` with variables. |
+| `No storage for containers (content 'rootdir') found` | No active storage holds container disks. | Enable the content type on a storage in Proxmox, or name one with `PROXER_STORAGE`. |
+| `The container has no network/DNS after 60s` | The bridge, the VLAN or the address is wrong, or there is no DHCP server. | The container is left in place. Remove it with `pct stop <ctid>; pct destroy <ctid>`, then run the installer again with the right network settings. |
+| `<repository> cannot be read from this host` | The repository is private or the address is wrong. | Set the access token in the form, or correct the address. |
+| The installer ends with `Proxer did not come up on https port …` | The service failed to start. | The installer prints the state of `proxer.service` and its last 50 log lines. The cause is there. |
+| `Storage 'proxer' exists but is not a directory storage` | Another storage already has the name. | Run again with `PROXER_STORAGE_ID=<other-name>`. |
+| The network for restore tests was not set up | Network changes are waiting in Proxmox (`/etc/network/interfaces.new` exists). | Everything else works. Apply or revert the changes in Proxmox, then run the command that the page **Backups** shows. |
+
+If a step fails after the container was created, the container stays for debugging and the installer prints the command that removes it. While that container exists, the installer offers to update it when you run it again. To start over, remove the container first.
+
+## Run the installer again
+
+When the host already has a Proxer container (a container with the tag `proxer`), the installer asks whether to update that one or to install another Proxer in a new container. With `-y` it updates the one it finds. An update takes a snapshot of the container, saves a rollback point inside it and installs the new version. The workspace, the settings and the secrets stay. See [Update Proxer](/operate/update/). `--new` skips the question and creates a new container.
+
+## Next
+
+- [First login](/setup/first-login/)
+- [Back up Proxer](/operate/backup/)
+- [Installer reference](/reference/installer/)

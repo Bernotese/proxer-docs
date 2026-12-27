@@ -1,9 +1,91 @@
 ---
 title: Requirements
-description: To be written.
-draft: false
+description: Which Proxmox VE versions Proxer runs on, what its container needs, which network paths must be open and which guest systems it can manage.
 ---
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Check these points before you run the installer. Each one names what breaks when it is not met.</p>
 
-This page is being written.
+## Proxmox VE
+
+| Requirement | Detail |
+|-------------|--------|
+| Version | Proxmox VE 8.4 or newer, or 9. Tested with 8.4.21 and 9.3. |
+| Updates on 8.4 | Install the updates of the host first. Version 8.4.0 as it is on the installation medium does not know the Debian 13 of Proxer's container. The installer stops and says so. |
+| Architecture | The installer accepts `amd64` and `arm64` hosts. The images of the official hub are `amd64`. |
+| Access | A root shell on the host, for the installer. Proxer itself never has root on the host. |
+| A storage for the container | One active storage with the content type `rootdir` (for the disk of the container) and one with `vztmpl` (for the Debian template). |
+| A storage for machines | One active storage with the content type `images`, for the disks of the VMs Proxer creates. |
+| A bridge | A Linux bridge for the container, `vmbr0` by default. |
+
+Why 8.4: an image build imports a downloaded cloud image as a disk, which needs the content type `import`. That type arrived in Proxmox VE 8.4. On 8.0 to 8.3 the installer warns and goes on, but no image can be built there: machines can only be cloned from templates you made yourself. Below 8.0 the installer stops.
+
+A single host and a cluster both work. Proxer is installed on one node and uses that node by default. For machines on other nodes, read [Proxmox cluster](/setup/proxmox-cluster/) first.
+
+Proxer manages one Proxmox installation (one host or one cluster) per instance.
+
+## The container
+
+The installer creates one unprivileged Debian container (Debian 13, or 12 where Proxmox offers no newer template) with nesting on.
+
+| Resource | Default | Minimum the installer accepts |
+|----------|---------|-------------------------------|
+| CPU cores | 2 | 1 |
+| Memory | 2048 MiB (plus 512 MiB swap) | 1024 MiB. The build of the web UI during install and update needs it. |
+| Disk | 8 GiB | 4 GiB |
+
+The disk holds the program, the workspace with its git history, the run logs and 14 daily backups of Proxer. Cloud images and container templates are not on this disk. They are in the directory storage `proxer` on the host, at `/var/lib/proxer-storage` by default. Plan a few GiB there for each image you build.
+
+## Network
+
+Proxer needs these paths:
+
+| From | To | Port | For |
+|------|----|------|-----|
+| Your browser | Proxer's container | `8443` (HTTPS), `8080` (redirects to HTTPS) | The web UI and the API. Both ports can be changed in the installer, also to `443` and `80`. |
+| Proxer's container | The Proxmox host | `8006` | The Proxmox API. |
+| Proxer's container | Every machine it configures | `22`, or the SSH port set for the machine | Modules, updates and checks run over SSH. |
+| Machines during an image build and at first boot | Their package mirrors | `80`, `443` | A build VM installs packages and powers off. Without a route to the mirrors the build does not end. |
+
+Outbound from the container and the host to the internet:
+
+- During install and update: `github.com` and `raw.githubusercontent.com` (the release), `nodejs.org` (Node.js for the build of the web UI), the Python and npm package indexes, the Debian mirrors.
+- In operation: the hub index on `raw.githubusercontent.com`, the download addresses of the images you build (for example `cloud-images.ubuntu.com`), `api.osv.dev` for the vulnerability check, `api.github.com` for the daily look for a new release.
+
+The container gets its address from DHCP or a static one. A fixed address is the better choice: the Proxmox API token is not affected by a new address, but your bookmarks, a reverse proxy and the redirect address of a login provider are. Either reserve the address in your DHCP server or enter a static one in the installer.
+
+Proxer listens on HTTPS with a self-signed certificate. You can replace the certificate later on <Ui path="Settings > Proxer service" />, see [The Proxer service](/operate/service/).
+
+## Guests
+
+| Kind | Supported |
+|------|-----------|
+| VMs from an image | Ubuntu and Debian cloud images. The official hub has Ubuntu 26.04, 24.04 and 22.04 and Debian 13 and 12. Modules expect `apt` and `systemd`. |
+| Appliances | A finished system such as Home Assistant OS. Proxer creates and sizes the VM, starts, stops and backs it up, and never logs in to it. |
+| LXC containers | The Debian and Ubuntu system templates Proxmox offers. Always unprivileged. |
+| Existing VMs | VMs that already run on Proxmox can be imported. See [Import existing VMs](/machines/import/). |
+| Physical hosts | A server Proxer reaches over SSH. It gets modules, updates and checks, no Proxmox part. See [Physical hosts](/machines/physical-hosts/). |
+
+Not supported: Windows guests, and distributions without `apt`. You can create such a VM in Proxmox yourself. Proxer does not see VMs outside its pool and does not touch a VM without the tag `proxer`.
+
+For a VM with DHCP, Proxer reads the address from the QEMU guest agent. Images built by Proxer contain it.
+
+## Optional parts
+
+Nothing else is needed for a first machine. These functions need another system:
+
+| Function | Needs |
+|----------|-------|
+| DNS records for machines | A connection to Pi-hole, AdGuard Home, Technitium, UniFi Network or Cloudflare |
+| Proxy hosts | A connection to Nginx Proxy Manager |
+| Let's Encrypt certificates | A DNS connection that can set TXT records (Cloudflare or Technitium) |
+| Folders and shares on a NAS | A connection to TrueNAS 25.10 or newer |
+| Backups of machines, app updates | A Proxmox Backup Server that Proxmox can use |
+| A second copy of the workspace | A private git repository reachable over SSH |
+
+<Ui path="Overview > Requirements" /> in the web UI shows the same for your installation, with what is there and what is missing. See [Connections](/setup/connections/).
+
+## Next
+
+- [Install](/setup/install/)
+- [Proxmox cluster](/setup/proxmox-cluster/)

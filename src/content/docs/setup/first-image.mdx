@@ -1,9 +1,149 @@
 ---
-title: First image
-description: To be written.
-draft: false
+title: Build the first image
+description: Turn an image definition into a Proxmox template that new machines are cloned from, with what the build run does on Proxmox step by step.
+sidebar:
+  label: First image
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end Proxmox has a template, built from an official cloud image with the guest agent and current updates in it. Every new VM of that image is a clone of this template.</p>
 
-This page is being written.
+## What an image is
+
+In Proxer an **image** is two things with one name:
+
+- **The definition**, a file `images/<id>.yaml` in the workspace. It names the cloud image to download, its checksum file, the packages to add and how the build VM looks.
+- **The template** on Proxmox, built from the definition. There is one template per image. A rebuild replaces it.
+
+Adding an image from the hub writes only the definition. Until the first build, the image is <Lamp tone="none">not built yet</Lamp> and no machine can be created from it.
+
+```yaml title="images/ubuntu-26.04.yaml"
+id: ubuntu-26.04
+name: Ubuntu 26.04 LTS (Resolute)
+os: ubuntu
+url: https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
+checksum_url: https://cloud-images.ubuntu.com/resolute/current/SHA256SUMS
+```
+
+The example is shortened to the fields that matter here. Fields that are left out have defaults: the package `qemu-guest-agent` is added, all packages are upgraded during the build, and the build VM has 2 cores and 2048 MB of memory.
+
+## Before you start
+
+- You are [signed in](/setup/first-login/) as an admin or operator.
+- The workspace has an image definition. The dialog at the first login adds one. Otherwise choose **From the hub** on <Ui path="Machines > Images" />, then **Add** on an image.
+- The check **Storage 'proxer' (snippets, import)** on <Ui path="Settings > Ready to roll out?" /> passes.
+- The default bridge gives a VM a route to the package mirrors of its distribution, with DHCP. The build VM installs packages over this network.
+- Time: usually a few minutes. It depends on the download and on how many updates the image needs.
+
+## Build the image
+
+<Tabs>
+  <TabItem label="Web UI">
+
+    <Steps>
+
+    1. Open <Ui path="Machines > Images" />.
+
+    2. Choose **Build now** on the card of the image.
+
+       Proxer starts a run and opens its page. The log shows each step as it happens.
+
+    3. Wait until the run has <Lamp tone="ok">succeeded</Lamp>.
+
+    </Steps>
+
+  </TabItem>
+  <TabItem label="CLI">
+
+    ```bash title="In the Proxer container"
+    proxer image build ubuntu-26.04
+    ```
+
+    Starts the same run through the local API and follows its log.
+
+  </TabItem>
+  <TabItem label="API">
+
+    ```bash title="On your computer"
+    curl -s -X POST https://proxer.home.arpa:8443/api/jobs \
+      -H "Authorization: Bearer pxr_…" -H 'Content-Type: application/json' \
+      -d '{"action": "image-build", "target": "ubuntu-26.04"}'
+    ```
+
+    Answers with the run, including its `id`.
+
+  </TabItem>
+</Tabs>
+
+<Shot name="images-built" alt="The Images page with one image card: the lamp built, the facts of the image and the built template with its VM ID and the badge used for new machines" caption="After the build the card lists the template: its name, its VM ID and its node." />
+
+## What the build does
+
+```mermaid
+sequenceDiagram
+  participant P as Proxer
+  participant M as Image mirror
+  participant S as Storage proxer
+  participant X as Proxmox
+  P->>M: read the checksum file
+  P->>M: download the cloud image
+  P->>S: store the verified image (import)
+  P->>S: write the cloud-init snippet
+  P->>X: create the build VM, import the disk
+  X->>X: first boot: packages, upgrade, power off
+  P->>X: convert to a template, tag and name it
+  P->>X: delete the template of the build before
+```
+
+<Steps>
+
+1. **Read the checksum.** Proxer reads the `SHA256SUMS` or `SHA512SUMS` file of the image and finds the line for the file name. A definition can carry a fixed checksum instead.
+
+2. **Download and verify.** Proxer downloads the cloud image into the storage `proxer` (content type `import`) through its mount at `/mnt/proxer-storage`, and compares the checksum. A file that is already there with the same checksum is not downloaded again. If the directory is not writable for Proxer, it asks Proxmox to download the file.
+
+3. **Write the cloud-init snippet.** A vendor-data file goes into the same storage (content type `snippets`). It tells the first boot what to do: install the packages of the definition, upgrade, empty the machine ID so that every clone gets its own, and power off.
+
+4. **Create the build VM.** It gets a free ID from the template range (9000 to 9999 by default), the name `build-<image id>`, and imports the downloaded image as its disk. It is created in the pool `proxer`.
+
+5. **First boot.** The VM boots once and works through the snippet. It powers off only when every package is installed and every command of the definition worked. Proxer waits for the power-off for at most 40 minutes.
+
+6. **Make the template.** Proxer removes the snippet from the VM, converts the VM into a template and gives it the name of the image with dots as dashes (`ubuntu-26-04`) and the tags `proxer-image` and `img-<image id>`.
+
+7. **Remove the old template.** On a rebuild, the new template is built next to the old one. The old one is deleted only after the new one is ready, so a failed build leaves the working template in place.
+
+</Steps>
+
+Machines are full clones. They do not depend on their template: a rebuild or a deleted template changes nothing for a machine that exists. A new template only changes what new machines start with.
+
+The build VM and the template use the machine type `q35`, the CPU type `x86-64-v2-AES`, a VirtIO SCSI controller, a serial console and the guest agent, unless the definition says otherwise.
+
+## Check that it worked
+
+- The card on <Ui path="Machines > Images" /> shows the lamp <Lamp tone="ok">built</Lamp> and lists the template with its VM ID and the badge **used for new machines**.
+- In Proxmox, the pool `proxer` holds a template named like the image, for example `ubuntu-26-04`.
+- <Ui path="Settings > Ready to roll out?" /> no longer warns about **Built images**.
+
+## When something fails
+
+If a build fails after the build VM was created, the VM is kept so that you can open its console in Proxmox. The next build of the same image removes it.
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `build VM <id> did not power off within 2400s` | The first boot did not finish: the VM could not reach the package mirrors (bridge, VLAN, no DHCP), or a package or command of the definition failed. | Open the console of the build VM in Proxmox and read the cloud-init output. Fix the network or the definition, then build again. |
+| `cannot write the cloud-init snippet` | `/mnt/proxer-storage/snippets` is missing or not writable. | On the host, check `pct config <ctid>` for the `lxc.mount.entry` line. Running the installer again adds the mount and fixes the owner. |
+| The download step answers 400 or names a wrong content type | The storage `proxer` lacks the content type `import`, or Proxmox is older than 8.4. | On the host: `pvesm set proxer --content snippets,import,vztmpl`. |
+| The checksum does not match | The mirror changed the image between the checksum file and the download, or the download was cut. | Build again. |
+| 403 from Proxmox | The token has no right on the storage or the node the image is built on. | On the host: `bash proxer.sh --fix-permissions <ctid>`. |
+| The disk of the build VM is full | The image plus the upgrade does not fit. | Raise **Build disk (GB)** in the image editor (the field `build_disk_gb`, default 6). |
+
+## Keep the image current
+
+A template ages: every machine cloned from an old template starts with more pending updates. Set **Rebuild schedule (cron)** on the image, for example `0 4 * * 0` for Sundays at 04:00, and Proxer rebuilds it by itself. Customizing an image (packages, files, commands, time zone), images of your own and updates of a definition from the hub are in [Images](/machines/images/).
+
+## Next
+
+- [First machine](/setup/first-machine/)
+- [Images](/machines/images/)

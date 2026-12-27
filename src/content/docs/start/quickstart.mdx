@@ -1,9 +1,116 @@
 ---
 title: Quickstart
-description: To be written.
-draft: false
+description: The shortest path from an empty Proxmox VE host to a first machine that Proxer created and configured, with links to the runbook for each step.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end you have Proxer running in a container on your Proxmox VE host, one built image and one machine, <code>web01</code>, that Proxer created on Proxmox and configured over SSH.</p>
 
-This page is being written.
+Plan about 30 minutes. Most of it is waiting: the installer builds the web UI, and the first image build downloads a cloud image and boots it once.
+
+## Before you start
+
+- A Proxmox VE host, version 8.4 with its current updates or version 9, and a root shell on it.
+- Internet access from the host and from the network the container is attached to.
+- A DHCP server on the bridge `vmbr0`, or one free address for the container and one for the machine.
+
+The details are in [Requirements](/setup/requirements/).
+
+```mermaid
+flowchart LR
+  A[Run the installer<br/>on the Proxmox host] --> B[Sign in and set up<br/>the workspace]
+  B --> C[Build an image]
+  C --> D[Create a machine]
+  D --> E[Review and<br/>roll out]
+```
+
+## Install Proxer
+
+<Steps>
+
+1. Run the installer as root on the Proxmox host:
+
+   ```bash title="On the Proxmox host"
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh)"
+   ```
+
+   It shows one form with every setting and its default. Nothing on the host changes until you choose **Install**.
+
+2. Check the lines **IPv4 address** (default `dhcp`) and **Bridge** (default `vmbr0`), then choose **Install**.
+
+   The installer creates an unprivileged Debian container, a Proxmox user with an API token that is limited to the pool `proxer`, and a directory storage `proxer`. Then it installs Proxer in the container.
+
+3. Copy three things from the end of the output: the address of the web UI, the admin password and the backup passphrase.
+
+   The password and the passphrase are shown once. Store the passphrase outside the container. Without it, no backup of Proxer can be restored.
+
+</Steps>
+
+Every field of the form, the unattended mode and what exactly is created: [Install](/setup/install/).
+
+## Sign in and set up the workspace
+
+<Steps>
+
+1. Open the address from the installer, for example `https://10.0.0.20:8443`. The certificate is self-signed, so the browser warns once.
+
+2. Sign in as `admin` with the password from the installer.
+
+3. In the dialog **Set up this workspace**, keep the set **Base setup** and the preselected Ubuntu image, and choose **Install the set and add the image**.
+
+   A new workspace has no modules and no images. This step installs seven modules from the hub, puts them into the baseline (the modules every machine gets) and adds one image definition as the default image.
+
+4. Open <Ui path="Settings > Settings" /> and read the card **Ready to roll out?**. It must say that everything needed for a rollout is in place. A warning about built images is expected at this point.
+
+</Steps>
+
+What the dialog writes and how to fix a failing check: [First login](/setup/first-login/).
+
+## Build the image
+
+<Steps>
+
+1. Open <Ui path="Machines > Images" /> and choose **Build now** on the card of the image.
+
+2. Wait until the run has succeeded. Proxer downloads the cloud image, verifies its checksum, boots a build VM once to install the guest agent and the updates, and turns it into a Proxmox template.
+
+</Steps>
+
+The steps of a build and what to do when one fails: [First image](/setup/first-image/).
+
+## Create and roll out a machine
+
+<Steps>
+
+1. Open <Ui path="Machines > Machines" /> and choose **New machine**.
+
+2. In the step **Basics**, enter the name `web01` and keep the size **Small**. Go through **Network & access** and **Modules** with the **Next** button. The defaults give you DHCP on the default bridge and the modules of the baseline.
+
+3. In the step **Preview**, choose **Save & review rollout**.
+
+   Proxer writes `vms/web01.yaml`, commits it in the workspace and opens the **Rollout** page for this machine. Proxmox is unchanged so far.
+
+4. Read stage 2 (what happens on Proxmox: `create web01`) and stage 3 (which modules run in the guest), then choose **Roll out web01**.
+
+   The run clones the template, sets CPU, memory, network and cloud-init, starts the VM, waits for its address and runs the modules over SSH.
+
+</Steps>
+
+<Shot name="rollout-first-machine" alt="The Rollout page for web01: the four stages, the plan line that creates web01 and the button Roll out web01" caption="The Rollout page is the plan. Nothing changes until you choose Roll out web01." />
+
+What each stage does and how to read the run: [First machine](/setup/first-machine/).
+
+## Check that it worked
+
+- The run on <Ui path="Activity > Runs" /> has succeeded.
+- <Ui path="Machines > Machines" /> lists `web01` as running, with its address.
+- The bar at the top of the pages that counted the changes not rolled out is gone.
+- In Proxmox, the VM `web01` is in the pool `proxer` and carries the tag `proxer`.
+
+## Next
+
+- [Tour](/start/tour/): the areas of the web UI and what each is for.
+- [Plan and rollout](/concepts/plan-and-rollout/): how the workspace becomes machines.
+- [Back up Proxer](/operate/backup/): where the daily backups are and how to restore one.

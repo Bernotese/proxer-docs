@@ -1,9 +1,148 @@
 ---
-title: Git remote
-description: To be written.
-draft: false
+title: Mirror the workspace in git
+description: Push every commit of the workspace to a private git repository over SSH, with a key of its own, and know what the mirror does and does not contain.
+sidebar:
+  label: Git remote
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end every change to your homelab is also in a private git repository outside the container: the full history of who changed what, readable in the tool you already use for code.</p>
 
-This page is being written.
+## What the mirror is
+
+The [workspace](/concepts/workspace/) is a git repository in the container, at `/var/lib/proxer/workspace`. Every save in the web UI is a commit there. A **git remote** is a second repository, on GitHub, GitLab, Gitea, Forgejo or any server you reach over SSH, that receives each of these commits.
+
+```mermaid
+flowchart LR
+  U[Save in the web UI,<br/>end of a run] --> C[Commit in the workspace]
+  C --> T[Background push<br/>after 2 s without a new commit]
+  T -- SSH, own key --> R[(Private repository)]
+  T -. network error .-> W[Retry after 15 min<br/>or with the next commit]
+```
+
+Three rules define it:
+
+- **Proxer only pushes.** It never pulls. A change you make in the remote repository does not come back to Proxer.
+- **Proxer never forces.** If the branch on the remote has commits the workspace does not have, the push is refused and nothing on the remote is overwritten.
+- **No secrets are pushed.** The directory `.proxer/` (the encrypted secret store, the runs, the state) is ignored by git. The YAML files hold only the names of secrets.
+
+:::caution
+The mirror is not a backup of Proxer. It has no secret store, no Proxmox token, no SSH key and no accounts. You cannot restore Proxer from it alone. Keep the [backups of Proxer](/operate/backup/) as well.
+:::
+
+What the mirror does contain: the names and addresses of your machines, your modules, jobs and settings. That is why the repository should be private.
+
+## Before you start
+
+- You are an admin in Proxer.
+- You can create a repository and add a deploy key at your git server.
+- The container reaches the git server on its SSH port.
+
+## Set up the mirror
+
+<Steps>
+
+1. Create an **empty private repository** at your git server. No README and no license file: a repository with a commit of its own makes the first push fail, because Proxer does not overwrite it.
+
+2. In Proxer, open <Ui path="Settings > Git remote" />. Copy the public key under **1. Add Proxer's public key to the repository**.
+
+   Proxer created this key pair for the git remote and uses it for nothing else. The private half stays in the container.
+
+3. At the git server, add the key to that repository as a **deploy key with write access**. On GitHub that is the option **Allow write access** of a deploy key, on GitLab **Grant write permissions**.
+
+   A deploy key is bound to one repository. Proxer gets no access to anything else in your account.
+
+4. Back in Proxer, enter the **SSH address of the repository**, such as `git@github.com:example/homelab.git` or `ssh://git@git.home.arpa:2222/example/homelab.git`, and the **Branch** (default `main`).
+
+5. Choose **Save & commit**.
+
+   The address is stored under `git_remote` in `proxer.yaml`. The save is itself a commit, so the first push starts within seconds.
+
+6. Choose **Test connection**. Proxer reaches the remote, signs in with its key and checks that the branch could take the history of the workspace. The test sends nothing. It answers `Connected: the remote takes Proxer's key and the branch main can take this workspace's history.`
+
+7. Compare the fingerprint under **Host key** with the one your git server publishes. See [the host key](#the-host-key).
+
+</Steps>
+
+<Shot name="settings-git-remote" alt="The card Git remote on the Settings page: the public key with a copy button, the SSH address and branch, the buttons Test connection and Sync now, and the status lines Last push, Not pushed yet and Host key, with the lamp in sync" caption="The lamp in the head of the card sums up where the mirror stands." />
+
+Only SSH addresses are accepted. An HTTPS address, a local path and any other transport are refused when you save.
+
+## Read the state
+
+From now on a push follows every commit Proxer makes: a save in the web UI, the end of a run that wrote something. The request that made the commit does not wait for the push, and several commits in a row go out together. A commit you made by hand in the shell goes out with the next push.
+
+The lamp in the head of the card:
+
+| Lamp | Meaning |
+|------|---------|
+| <Lamp tone="ok">in sync</Lamp> | The remote has every commit. |
+| <Lamp tone="busy">pushing…</Lamp> | A push is on its way. |
+| <Lamp tone="warn">not pushed yet</Lamp> | There are commits the remote does not have, and no error. The line says how many. |
+| <Lamp tone="bad">last push failed</Lamp> | The line **Last error** says why. |
+| <Lamp tone="off">not set up</Lamp> | No address is saved. |
+
+The lines below:
+
+| Line | Meaning |
+|------|---------|
+| **Last push** | When the remote last took the history, and up to which commit. |
+| **Not pushed yet** | The number of commits the remote does not have. |
+| **Last error** | When and why the last push failed. |
+| **Host key** | The host, the key type and the SHA-256 fingerprint of the SSH host key that Proxer stored. |
+
+**Sync now** pushes at once and waits for the result. Everyone who can open the settings sees the state. Only admins change the address and use the buttons.
+
+If a push fails, channels with the event **Git mirror failed** are told once, until a push works again. See [Notifications](/setup/notifications/).
+
+Over the API: `GET /api/git-remote` returns the state, `POST /api/git-remote/test` and `POST /api/git-remote/sync` are the two buttons.
+
+## The host key
+
+Proxer trusts the SSH host key of the remote at the first contact and stores it. From then on it accepts only that key. This protects every later push, but not the first one, so compare the fingerprint on the card once with the one your git server publishes. GitHub and GitLab list theirs in their documentation. For your own server, `ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub` on the server prints it.
+
+If the remote shows another host key later, Proxer stops pushing and says so. **Forget host key** removes the stored key, and the next contact stores the one the remote shows then. Do that only when you know why the key changed, for example after you reinstalled your git server.
+
+## Replace the key
+
+**New key** creates a new key pair. Pushes fail until you have added the new public key to the repository as a deploy key. Remove the old one there. Use it when the container may have been compromised, or as a routine.
+
+The key pair and the stored host key are in `/etc/proxer/git-sync/` in the container. They are part of a backup of Proxer. The private key is in no API answer and no log.
+
+## Turn the mirror off
+
+Empty the field with the address and choose **Save & commit**. Proxer stops pushing. The remote repository stays as it is.
+
+## Check that it worked
+
+- The lamp of the card is <Lamp tone="ok">in sync</Lamp>, and **Last push** names a commit.
+- The repository at your git server shows the files of the workspace (`vms/`, `images/`, `modules/`, `proxer.yaml` and more) and the same commits as <Ui path="Activity > History" />.
+- Change something small, for example the description of a machine, and save. A few seconds later the commit is at the remote.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| The save is refused: must be an SSH address | An HTTPS address or a local path was entered. | Use the SSH address, `git@host:owner/repo.git`. |
+| The push is rejected | The branch on the remote has commits the workspace does not have: the repository was not empty, or somebody pushed there. | Use an empty repository, or enter a branch that nothing else writes to. Proxer never overwrites the remote. |
+| Permission denied, or repository not found | The public key is not a deploy key of this repository, or the address is wrong. | Add the key from the card, check owner and name in the address. |
+| The remote is read-only for this key | The deploy key was added without write access. | Enable write access for the key at the git server. |
+| The host key changed | The remote shows another SSH host key than the stored one. | Find out why. If it is expected, **Forget host key**, then **Test connection**. |
+| A network error or timeout | The container does not reach the git server on its SSH port. | Check DNS, routing and the firewall. Proxer tries again after 15 minutes and with the next commit. |
+
+A push that failed for another reason than the network (key not accepted, push rejected) is not retried on a timer. It is tried again with the next commit or with **Sync now**.
+
+## Work with the repository
+
+The mirror is for reading: history, diffs, a second copy, a place for review. Because Proxer never pulls, do not commit to the mirrored branch. A commit there makes every later push from Proxer fail until the two histories are brought together by hand.
+
+To change the workspace with git or an editor, work in the workspace itself: in the container at `/var/lib/proxer/workspace` as the user `proxer`, or on the **Code** page. A commit you make there is pushed with the next push. See [The workspace](/concepts/workspace/).
+
+## Next
+
+- [Back up Proxer](/operate/backup/)
+- [The workspace](/concepts/workspace/)
+- [Runs and history](/automation/runs-and-history/)

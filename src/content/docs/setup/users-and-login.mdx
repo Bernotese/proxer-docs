@@ -1,9 +1,226 @@
 ---
 title: Users and login
-description: To be written.
-draft: false
+description: Add accounts with a role, let people sign in through an OpenID Connect provider, limit an account to some machines, and reset a password from the shell.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">After this page every person has an account of their own with the rights they need, optionally through your identity provider, and you know how to get back in when a password is lost.</p>
 
-This page is being written.
+## How access is decided
+
+Three things decide what somebody can do. They are checked by the API, so they hold for the web UI, for scripts and for AI agents alike.
+
+| Layer | Answers | Set where |
+|-------|---------|-----------|
+| **Role** | What may this account do? | Per user: `admin`, `operator` or `viewer`. |
+| **Machine group** | On which machines? | Optional. Without groups, every account reaches every machine. |
+| **Secret environment** | Which secrets may it read or use? | Per environment of the secret store, see [Secrets](/software/secrets/). |
+
+The installer creates one account, the owner `admin`. It cannot be deleted, disabled or given another role.
+
+Accounts and machine groups are not part of the workspace. They are in `/etc/proxer` in the container (`users.json`, `machine-groups.json`, `oidc.json`), so that somebody who may edit the workspace cannot make themselves an admin. A [backup of Proxer](/operate/backup/) contains them.
+
+## Roles
+
+| Role | May |
+|------|-----|
+| `admin` | Everything: users, API tokens, settings, every secret environment, the system log and the audit log. |
+| `operator` | Change machines, images, modules and jobs and run them. Secrets only where an environment grants it. |
+| `viewer` | Look at everything and read the logs of runs. No secret values, except where an environment grants it. |
+
+The web UI follows the role: a viewer sees the pages without their write actions, and forms are read-only. Only admins change the settings. A call the role does not allow is answered with HTTP 403, whatever the UI shows.
+
+The full matrix of roles and token scopes is in [Roles and scopes](/reference/roles-and-scopes/).
+
+## Add a user
+
+<Tabs>
+  <TabItem label="Web UI">
+
+    <Steps>
+
+    1. Open <Ui path="Settings > Users" /> and choose **Add user**.
+
+    2. Enter the **User name** (2 to 32 lowercase letters, digits and `_`, starting with a letter), optionally a **Display name**, and pick the **Role**.
+
+    3. Enter an **Initial password** of at least 8 characters and choose **Create user**.
+
+       The account can sign in at once. Tell the person to change the password under <Ui path="Settings > Your account" />.
+
+    </Steps>
+
+  </TabItem>
+  <TabItem label="CLI">
+
+    ```bash title="In the Proxer container"
+    proxer user add olga --role operator
+    proxer user list
+    ```
+
+    `proxer user add` asks for the password. Without `--role` the account is a `viewer`. `--stdin` reads the password from standard input, for scripts.
+
+  </TabItem>
+  <TabItem label="API">
+
+    ```bash title="On your computer"
+    curl -s https://proxer.home.arpa:8443/api/users \
+      -H "Authorization: Bearer pxr_…"
+    ```
+
+    Lists the accounts. `POST /api/users` creates one, `PUT /api/users/<name>` changes role, password or the disabled state, `DELETE /api/users/<name>` removes it. They are for admins: a token needs the scope `admin`.
+
+  </TabItem>
+</Tabs>
+
+<Shot name="users-list" alt="The Users page: the three roles explained, the list of accounts with role, secrets and last login, and below it the cards API tokens, Login provider and Machine groups" caption="One page holds everything about who gets in: accounts, API tokens, the login provider and machine groups." />
+
+In the list, each account has:
+
+- **Role**: a select list. A change takes effect at once and logs the user out.
+- **Set password**: a new password for somebody who forgot theirs. It logs the user out everywhere.
+- **Disable** and **Enable**: a disabled account cannot sign in, and its sessions end.
+- **Delete**: removes the account and its access to secret environments. A new account with the same name is a different account: an old session is not valid for it.
+
+The column **Secrets** shows which secret environments the account reaches. That is set on the **Secrets** page, not here.
+
+API tokens for scripts and agents are on the same page, in the card **API tokens**. They are covered in [Permissions for agents](/ai/permissions/).
+
+## Your own account
+
+<Ui path="Settings > Your account" /> holds your password. A click on your name at the foot of the side bar opens it.
+
+- A password has 8 to 1024 characters. The same limits hold in the web UI, the API and the CLI.
+- Changing your password logs out your other sessions. For the owner `admin` it logs out everyone.
+- Admins get one more switch there: **Also revoke all API tokens**. Use it when you suspect that a token leaked.
+- An account that signs in through a login provider has no password in Proxer.
+
+## Reset a password from the shell
+
+Whoever has root on the Proxmox host can always get back in. The command runs in the container, so it needs no login to Proxer.
+
+```bash title="On the Proxmox host"
+pct exec 150 -- proxer passwd
+```
+
+`150` is the ID of Proxer's container. The command asks for the new password of `admin`, logs out every session and lifts a login lock.
+
+| Command | What it does |
+|---------|--------------|
+| `proxer passwd` | Set the password of `admin`. |
+| `proxer passwd --user olga` | Set the password of another account. It logs that account out. |
+| `proxer passwd --stdin` | Read the password from standard input, for scripts. |
+| `proxer user remove olga` | Delete an account. |
+
+After 5 wrong passwords from one address, login from that address is locked for 15 minutes. The lock is per address, so other people are not affected. Channels with the event **Login locked** are told, see [Notifications](/setup/notifications/).
+
+## Login provider
+
+Optional. With an OpenID Connect provider (Authelia, Authentik, Keycloak and others), people sign in with the account they have there, and their groups at the provider decide their role in Proxer. The owner `admin` and the other local accounts keep working beside it.
+
+### Before you start
+
+- Proxer is reached under a fixed address over HTTPS, for example `https://proxer.home.arpa:8443`. The provider redirects the browser there.
+- The provider is reached over HTTPS. Proxer refuses a plain HTTP issuer.
+- The provider can send the groups of a user in a claim.
+
+### Set it up
+
+<Steps>
+
+1. At the provider, create a client for Proxer: authorization code flow, PKCE with S256, and the redirect URI `https://proxer.home.arpa:8443/api/auth/oidc/callback` (the address of your Proxer, then `/api/auth/oidc/callback`). Let it send the groups of the user. Note the client ID and the client secret.
+
+2. In Proxer, open <Ui path="Settings > Users" />, go to the card **Login provider** and choose **Set up**.
+
+3. Fill in the form:
+
+   | Field | Value |
+   |-------|-------|
+   | **Address of Proxer** | How browsers reach Proxer: scheme, host and port only, such as `https://proxer.home.arpa:8443`. |
+   | **Issuer** | The address of the provider. Proxer reads `<issuer>/.well-known/openid-configuration`. |
+   | **Client ID**, **Client secret** | From step 1. An empty secret means a public client, protected by PKCE alone. |
+   | **Name** | The text of the button on the login page: "Sign in with" and this name. |
+   | **Groups with the role admin**, **operator**, **viewer** | Comma separated, spelled as at the provider. The highest role counts. Somebody without one of these groups does not get in. |
+
+   Under the advanced fields: **Claim with the groups** (default `groups`; a dot reaches into objects, such as `realm_access.roles`), **Scopes** (default `openid`, `profile`, `email`, `groups`), **Session length in hours** (1 to 12, default 12) and **CA certificate (PEM)** for a provider with a certificate from a private CA.
+
+4. Choose **Test**. Proxer reads the configuration of the provider and reports what does not fit, for example a scope the provider does not offer.
+
+5. Choose **Save**. The login page now has a button for the provider, above the form for local accounts.
+
+</Steps>
+
+### How accounts and sessions behave
+
+- **Identity.** The first login creates an account in Proxer. From then on it is found by the provider and the user's ID there (issuer and subject). A new user name or e-mail address at the provider changes nothing. A login never takes over an account that was made in Proxer: if the name is taken, the new account gets a number, such as `olga_2`.
+- **Role.** It is set from the groups at every login. You cannot change the role or set a password for such an account in Proxer. In the list it carries the badge **provider**.
+- **Taking access away.** A group removed at the provider counts at the next login, at the latest when the session runs out. To end access at once, disable the account in Proxer.
+- **Logging out** ends the session in Proxer, not the one at the provider.
+- **If the provider is down** or set up wrongly, sign in as `admin` with its password. If that is lost, use `proxer passwd`.
+- **Turning the provider off**, removing it or entering another issuer signs its users out.
+- **API tokens** do not depend on the provider. Revoke them yourself when somebody leaves.
+
+The configuration with the client secret is stored in `/etc/proxer/oidc.json` (mode 600), not in the workspace.
+
+## Limit an account to some machines
+
+A **machine group** is a set of machines with a list of accounts and API tokens that have rights on them. Without groups, every account and token reaches every machine within its role. Whoever is named in a group is limited from then on: they see and change only the machines of their groups, in the web UI, over the API and through the MCP server.
+
+| Right | Allows, on the machines of the group |
+|-------|--------------------------------------|
+| `read` | See the machine, its status, updates, findings and runs. |
+| `run` | Change its size and software and start runs on it. Includes `read`. |
+| `delete` | Take it out of the workspace, destroy or replace the VM. Includes `read`. |
+
+<Steps>
+
+1. Open <Ui path="Settings > Users" />, go to the card **Machine groups** and choose **Add group**.
+
+2. Enter a **Name** and tick the machines.
+
+3. Under the access list, add a user or token and tick its rights. `read` is always included.
+
+4. Choose **Create**.
+
+</Steps>
+
+What to know before you rely on it:
+
+- **A right never adds to the role.** A viewer with `run` still starts nothing. Admins are never limited.
+- **A run is checked as a whole** before it starts. If one of its machines is outside the groups of whoever starts it, nothing runs.
+- **Some things stay with accounts that reach every machine:** adding machines, a machine's name, VM ID, node, network, login and tags, and everything that is about all machines at once: modules, the baseline, images, jobs, connections, schedules, the history and the files of the workspace. A limited account may run an existing job when all the machines it works on are theirs.
+- **Removing somebody from a group** takes these machines away and gives no others. They stay limited, now to nothing. To lift the limit, use **every machine…** next to the account on the card.
+- **Schedules run as they were set up**, whatever the limits of the people who can see them.
+- **A deleted account, token or machine leaves its groups**, so a new one with the same name starts without its rights.
+- If the file with the groups cannot be read, everybody but admins is limited to nothing. It never opens a machine to anyone.
+
+## Turn the built-in login off
+
+If a reverse proxy with its own login (Authelia, Authentik) sits in front of Proxer and the port of Proxer cannot be reached any other way, you can turn the built-in login off. Add the line `PROXER_AUTH=off` to `/etc/proxer/proxer.env` in the container and restart the service with `systemctl restart proxer`. An update keeps the line.
+
+:::danger
+With `PROXER_AUTH=off`, everybody who reaches the port can change everything, including the secrets. There are no accounts and no roles any more. Prefer the login provider: it gives single sign-on and keeps roles.
+:::
+
+## Check that it worked
+
+- Sign in as the new account in a private browser window. A viewer sees no save and run buttons. A limited account sees only its machines and, under **Settings**, only **Your account**.
+- With a login provider: the login page shows the button, and after the login the account appears on <Ui path="Settings > Users" /> with the badge **provider** and the role its groups give it.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| The provider refuses the redirect URI | The URI at the provider differs from **Address of Proxer** plus `/api/auth/oidc/callback`. | Make both the same, including scheme and port. |
+| The login through the provider is refused in Proxer | The user has none of the mapped groups, or the groups are not in the claim. | Check the group names, the scope that sends groups and **Claim with the groups**. |
+| A local account has the name the provider sends | A login never takes over a local account. | The provider account was created with a number. Use that one, or delete the local account first. |
+| Nobody can sign in through the provider | The provider is down or its certificate changed. | Sign in as `admin` with its password and correct the configuration. |
+| An account sees no machine | It is named in a group, or was, and has no group now. | Add it to a group, or lift the limit with **every machine…**. |
+| The login is locked | 5 wrong passwords from this address. | Wait 15 minutes, or run `proxer passwd` for `admin`. |
+
+## Next
+
+- [Permissions for agents](/ai/permissions/): API tokens, scopes and deletions that need approval.
+- [Secrets](/software/secrets/): who may read which environment.
+- [Security](/operate/security/)
