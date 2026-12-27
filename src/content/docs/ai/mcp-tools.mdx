@@ -3,11 +3,34 @@ title: MCP tools
 description: Every tool of Proxer's MCP server by area, with the token scope it needs, the guide topics, the limits and the routes that have no tool.
 ---
 
+<p class="lead">The reference of Proxer's MCP server: every tool with the token scope it needs and whether it changes anything, the topics of the built-in guide, the limits of the server, and the routes of the REST API that deliberately have no tool.</p>
+
+Your MCP client shows the same list with the full description and the input schema of each tool (`tools/list`). This page is for deciding which token an agent needs before you connect it, and for looking up whether a tool exists. To connect a client, see [Connect an MCP client](/ai/connect-mcp/).
+
+## How to read the tables
+
+Each tool is one call of the REST API, made inside Proxer with the token of the client. So a tool can do exactly what its route allows that token, and every call is in the audit log with the origin `mcp`.
+
+| Column | Meaning |
+|---|---|
+| Tool | The name the client calls. Some clients show it with a prefix, such as `mcp__proxer__list_vms` |
+| Scope | The lowest [scope](/ai/permissions/#what-each-scope-allows) that may call it: `read`, `write` or `admin`. `any` means the scope does not decide: the secret store goes by the access level the token has in each environment, and a token may always ask who it is and read its own waiting deletions |
+| Effect | What the server tells the client about the tool. **reads**: changes nothing. **changes**: saves to the workspace or starts a run. **removes or overwrites**: can take something away. Clients use this to decide when to ask you. The words "Needs `confirm: true`" mark tools that refuse to work until the agent passes that argument, as a reminder to ask you first |
+| What it does | The first sentence of the description the agent reads |
+
+The effect is a hint, and it describes the tool, not the run. `start_job` is one tool, and what it does depends on the action: a `check` reads, a `destroy` deletes. Whether a call waits for your approval is decided by Proxer for each call ([Deletions that need approval](/ai/permissions/#deletions-that-need-approval)), not by this column.
+
+A token limited to a [machine group](/ai/permissions/#limit-a-token-to-some-machines) sees the same tools, and is refused when a call goes beyond its machines.
+
+The tables are generated from the code of Proxer by `scripts/reference/mcp_tools.py` in the repository of this site, so they match the version named below.
+
 {/* generated:start */}
 
 {/* Written by scripts/reference/mcp_tools.py from proxer 0.23.0 (c829c76). Do not edit. */}
 
 Proxer 0.23.0 has **193 tools**. `tools/list` shows a token the tools its scope can use: 107 with `read`, 182 with `write`, 193 with `admin` and 16 with `secrets`.
+
+## Tools by area
 
 ### Orientation
 
@@ -246,7 +269,7 @@ Proxer 0.23.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
-| `list_certificates` | `read` | reads | Let’s Encrypt certificates Proxer issues and renews (DNS-01). |
+| `list_certificates` | `read` | reads | Let's Encrypt certificates Proxer issues and renews (DNS-01). |
 | `get_certificate` | `read` | reads | One certificate definition with its status. |
 | `save_certificate` | `write` | changes | Create or replace a certificate definition (`certificates/<id>.yaml`, committed). |
 | `delete_certificate` | `write` | removes or overwrites | Remove a certificate definition. |

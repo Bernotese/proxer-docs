@@ -170,7 +170,7 @@ The body is optional. With one, it sets parameters the job declares. The answer 
 
 | Detail | Value |
 |---|---|
-| Where the token goes | The header `X-Proxer-Token`. For systems that cannot set a header: `?token=…` in the URL. A URL ends up in logs more easily, so prefer the header |
+| Where the token goes | The header `X-Proxer-Token`. For systems that cannot set a header: `?token=…` in the URL. A URL is written to more logs than a header, so prefer the header |
 | The job has to | Be enabled and have the API trigger turned on. Otherwise the answer is `401`, the same as for a wrong token |
 | Rate limit | 20 calls a minute from one address, then `429` with `Retry-After` |
 | Wrong tokens | 10 from one address within 15 minutes lock that address out until they are older than 15 minutes (`429`) |

@@ -81,7 +81,7 @@ def cell(text: str, words: frozenset[str] = frozenset()) -> str:
         r"|[a-z]+\.[a-z_.]*[a-z](?![\w(])"                   # options.pilot, set.ask, proxer.yaml
         rf"|(?:{names})(?![\w-])"
         r")")
-    out = literal.sub(lambda m: f"`{m[1]}`", text).replace("Let's", "Let\u2019s")
+    out = literal.sub(lambda m: f"`{m[1]}`", text)
     return re.sub(r"`[^`]*`|([{}<>|])", lambda m: m[0] if m[1] is None else "\\" + m[1], out)
 
 
@@ -133,7 +133,7 @@ def main() -> int:
            f"{{/* Written by scripts/reference/mcp_tools.py from proxer {__version__} ({commit}). Do not edit. */}}", "",
            f"Proxer {__version__} has **{len(mcp.TOOLS)} tools**. `tools/list` shows a token the tools its scope can "
            f"use: {count['read']} with `read`, {count['write']} with `write`, {count['admin']} with `admin` and "
-           f"{count['secrets']} with `secrets`.", ""]
+           f"{count['secrets']} with `secrets`.", "", "## Tools by area", ""]
     for title, names in AREAS:
         out += [f"### {title}", "", "| Tool | Scope | Effect | What it does |", "|---|---|---|---|"]
         for name in names.split():

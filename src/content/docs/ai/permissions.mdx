@@ -5,7 +5,7 @@ description: What an API token lets an agent do, scope by scope, how deletions w
 import Ui from '../../../components/Ui.astro';
 import Shot from '../../../components/Shot.astro';
 
-<p class="lead">An agent is exactly as powerful as its API token. This page explains the four things that make up that power (scope, approval of deletions, secret environments, machine groups), and ends with a table that tells you which token to create for which job.</p>
+<p class="lead">An agent can do exactly what its API token allows. This page explains the four things that decide it (scope, approval of deletions, secret environments, machine groups), and ends with a table that tells you which token to create for which task.</p>
 
 Every request of an agent carries the header `Authorization: Bearer pxr_…`. Proxer checks the token in the same place for the REST API and for the [MCP server](/ai/connect-mcp/): an MCP tool call is a REST call that Proxer makes to itself with the agent's token. There is no second set of rules for agents.
 
@@ -68,7 +68,7 @@ sequenceDiagram
   participant A as Agent
   participant P as Proxer
   participant Y as You
-  A->>P: delete_vm("web01")
+  A->>P: delete_vm("docs01")
   P-->>A: 202 waiting_for_approval, id, page
   P-->>Y: Notification "Deletion waits for approval"
   A->>P: get_deletion(id, wait=50)
@@ -82,7 +82,7 @@ The agent gets the `id` of the request, a `page` to send you to and the text tha
 
 You decide on <Ui path="Activity > Deletions" />. The tab appears with the first request. A waiting request also shows on the **Overview**, and a notification channel with the event **Deletion waits for approval** tells you on your phone.
 
-<Shot name="deletions-waiting" alt="The Deletions page with one waiting request to destroy the machine web01, listing its disks, and the buttons Reject and Approve and delete" caption="The card lists what goes and what is lost: here the machine and each of its disks." />
+<Shot name="deletions-waiting" alt="The Deletions page with one waiting request to destroy the machine docs01, listing its disks, and the buttons Reject and Approve and delete" caption="The card lists what goes and what is lost: here the machine and each of its disks." />
 
 - **Approve and delete** sends the stored request once, with the rights its token has at that moment. Before that, Proxer looks again. If the request would now delete something else than the page showed (the machine got another disk, for example), nothing happens and the status is `changed`.
 - **Reject** drops it. Without an answer the request expires after 24 hours.
