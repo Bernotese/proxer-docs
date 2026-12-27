@@ -1,9 +1,77 @@
 ---
-title: What is proxer
-description: To be written.
-draft: false
+title: What Proxer is
+description: What Proxer manages in a Proxmox homelab, how it differs from Terraform and Ansible or from clicking in Proxmox, and when it is not the right tool.
 ---
+import Diagram from '../../../components/Diagram.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer is one LXC container on your Proxmox host that manages the machines of the homelab, their OS images and the software on them. You work in a web UI; what it writes is plain YAML in a git repository.</p>
 
-This page is being written.
+## The idea
+
+A homelab usually grows in two ways. Either you click machines together in the Proxmox UI and configure them
+by hand over SSH, and after a year nobody knows why `web01` is set up the way it is. Or you write Terraform
+and Ansible, which records everything but takes a toolchain, a state file and a habit of editing YAML for
+every small change.
+
+Proxer sits between the two. You create a machine in a form, tick the software it should run and press
+**Roll out**. Behind the form, each change is a commit of a readable YAML file. The repository is the
+desired state of the homelab. It can be read, diffed, mirrored to a private git server, edited by hand or
+handed to an AI agent, and the UI stays the place where changes are made.
+
+<Diagram name="architecture" alt="Proxer in one container on the Proxmox host: reached through the web UI, the CLI or an AI agent, it holds the workspace, the engine, the secret store and the runs, and drives Proxmox through its REST API, the machines over SSH and connected systems through their APIs." />
+
+## What it manages
+
+| Area | What Proxer does |
+|------|------------------|
+| Machines | Creates, changes, starts, stops, replaces and destroys VMs and LXC containers on Proxmox. Takes over VMs that exist already. Looks after physical Linux hosts over SSH. |
+| Images | Downloads a cloud image, verifies it, bakes packages into it and turns it into a Proxmox template that machines are cloned from. |
+| Software | Runs modules inside the machines over SSH: Docker, a database, a firewall, a Compose stack. A module checks each step first and changes only what differs. |
+| Apps | Sets up a whole application such as Paperless-ngx from an app set: the modules, its address, its proxy host and its backup. |
+| Network | Assigns addresses from subnets, keeps DNS records, proxy hosts and Let's Encrypt certificates on the systems you already run. |
+| Storage and backups | Backs machines up to a Proxmox Backup Server, tests restores, manages datasets and shares on TrueNAS. |
+| Staying healthy | Finds drift, pending updates and known vulnerabilities per machine, asks services whether they answer, and tells you when something fails. |
+| Automation | Runs jobs (pipelines of steps) by hand, on a schedule or from a webhook. |
+
+## How it works, in four sentences
+
+The git repository in the container, the **workspace**, holds what you want. Proxmox is read live for what
+is there, so there is no state file to drift or to lose. The engine compares the two and shows the
+difference as a **plan**; nothing changes until you roll it out. A rollout drives Proxmox through its REST
+API and then configures the machines over SSH with **modules**, without an agent on the machines.
+
+[Architecture](/concepts/architecture/) and [Plan and rollout](/concepts/plan-and-rollout/) go into each part.
+
+## What it does not do
+
+- **It does not replace Proxmox.** Proxer drives Proxmox through the same API the Proxmox UI uses. The
+  Proxmox UI keeps working, and machines Proxer does not manage are never touched.
+- **It does not use Terraform or Ansible.** Since version 0.2 Proxer has its own engine. Modules are a
+  small YAML format with ten kinds of step, not Ansible roles, and existing roles cannot be run.
+- **It manages Debian and Ubuntu.** Modules need apt and systemd. Other guests, for example Home Assistant OS,
+  can be created and powered as appliances, but nothing is configured inside them.
+- **It is not a monitoring system.** Service checks tell you whether a service answers and keep 24 hours of
+  results. Metrics, dashboards and alert rules belong to Prometheus and Grafana, which Proxer can install.
+- **It is not multi-tenant.** Users have roles and can be limited to groups of machines, but Proxer is built
+  for one homelab and the few people who run it.
+
+## What you need
+
+- A Proxmox VE host, version 8.4 or newer, or 9. A cluster works.
+- Root access to that host for the installation. Proxer creates its own container, its own Proxmox user and API
+  token with only the rights the engine needs, and a pool for the machines it creates.
+- Internet access from the host and the container, for images, packages and the hub.
+
+[Requirements](/setup/requirements/) has the exact list, and the [quick start](/start/quickstart/) takes you
+from there to a first machine.
+
+## How to read this documentation
+
+- New to Proxer: the [quick start](/start/quickstart/), then [the tour of the web UI](/start/tour/).
+- To understand before you install: **How Proxer works**, six pages starting with
+  [Architecture](/concepts/architecture/).
+- Setting something up once: the runbooks under **Set up** and **Operate Proxer**. Each has the steps, a
+  check that it worked, and what to do when it fails.
+- Day-to-day use: the guides under **Machines**, **Software**, **Network and storage** and **Automation**.
+- Connecting an AI agent: [AI agents](/ai/overview/).
+- Exact fields, flags and routes: **Reference**.

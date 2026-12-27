@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 452">
+  <defs>
+    <marker id="arch-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0 10 5 0 10z"/></marker>
+  </defs>
+
+  <text class="t-cap" x="20" y="24">You</text>
+  <rect class="box" x="20" y="38" width="150" height="48" rx="10"/>
+  <rect class="dot h-blue" x="34" y="56" width="10" height="10" rx="3"/>
+  <text class="t-title" x="54" y="67">Web UI</text>
+  <rect class="box" x="20" y="98" width="150" height="48" rx="10"/>
+  <rect class="dot h-teal" x="34" y="116" width="10" height="10" rx="3"/>
+  <text class="t-title" x="54" y="127">CLI, scripts</text>
+  <rect class="box" x="20" y="158" width="150" height="48" rx="10"/>
+  <rect class="dot h-purple" x="34" y="176" width="10" height="10" rx="3"/>
+  <text class="t-title" x="54" y="187">AI agent (MCP)</text>
+
+  <text class="t-cap" x="20" y="290">Outside</text>
+  <rect class="box" x="20" y="304" width="150" height="56" rx="10"/>
+  <text class="t-title" x="34" y="328">Hub</text>
+  <text class="t-sub" x="34" y="346">modules, images, apps</text>
+  <rect class="box" x="20" y="374" width="150" height="56" rx="10"/>
+  <text class="t-title" x="34" y="398">Private git repo</text>
+  <text class="t-sub" x="34" y="416">mirror, optional</text>
+
+  <rect class="group" x="236" y="38" width="350" height="392" rx="14"/>
+  <text class="t-cap" x="236" y="24">Proxer: one LXC container on the Proxmox host</text>
+
+  <rect class="box" x="254" y="56" width="314" height="50" rx="10"/>
+  <text class="t-title" x="270" y="78">REST API and web UI</text>
+  <text class="t-sub" x="270" y="95">login, roles, API tokens, audit log</text>
+
+  <rect class="box" x="254" y="124" width="314" height="72" rx="10"/>
+  <rect class="dot h-green" x="270" y="141" width="10" height="10" rx="3"/>
+  <text class="t-title" x="290" y="151">Workspace</text>
+  <text class="t-sub" x="270" y="170">YAML files in a git repository:</text>
+  <text class="t-sub" x="270" y="186">the desired state, one commit per change</text>
+
+  <rect class="box" x="254" y="214" width="314" height="72" rx="10"/>
+  <rect class="dot h-blue" x="270" y="231" width="10" height="10" rx="3"/>
+  <text class="t-title" x="290" y="241">Engine</text>
+  <text class="t-sub" x="270" y="260">compares desired and actual state,</text>
+  <text class="t-sub" x="270" y="276">plans, runs, checks on a schedule</text>
+
+  <rect class="box" x="254" y="304" width="148" height="108" rx="10"/>
+  <rect class="dot h-amber" x="270" y="321" width="10" height="10" rx="3"/>
+  <text class="t-title" x="290" y="331">Secret store</text>
+  <text class="t-sub" x="270" y="350">encrypted file,</text>
+  <text class="t-sub" x="270" y="366">key outside the</text>
+  <text class="t-sub" x="270" y="382">workspace</text>
+
+  <rect class="box" x="420" y="304" width="148" height="108" rx="10"/>
+  <rect class="dot h-coral" x="436" y="321" width="10" height="10" rx="3"/>
+  <text class="t-title" x="456" y="331">Runs</text>
+  <text class="t-sub" x="436" y="350">log and events of</text>
+  <text class="t-sub" x="436" y="366">every run, kept</text>
+  <text class="t-sub" x="436" y="382">across restarts</text>
+
+  <text class="t-cap" x="660" y="24">Your homelab</text>
+  <rect class="box" x="660" y="38" width="220" height="92" rx="10"/>
+  <text class="t-title" x="676" y="62">Proxmox VE</text>
+  <text class="t-sub" x="676" y="80">the actual state: VMs,</text>
+  <text class="t-sub" x="676" y="96">containers, templates,</text>
+  <text class="t-sub" x="676" y="112">storage, read live</text>
+
+  <rect class="box" x="660" y="170" width="220" height="92" rx="10"/>
+  <text class="t-title" x="676" y="194">Machines</text>
+  <text class="t-sub" x="676" y="212">Ubuntu and Debian guests,</text>
+  <text class="t-sub" x="676" y="228">physical hosts: no agent,</text>
+  <text class="t-sub" x="676" y="244">configured by modules</text>
+
+  <rect class="box" x="660" y="302" width="220" height="128" rx="10"/>
+  <text class="t-title" x="676" y="326">Connections</text>
+  <text class="t-sub" x="676" y="344">DNS server, Nginx Proxy</text>
+  <text class="t-sub" x="676" y="360">Manager, TrueNAS, Proxmox</text>
+  <text class="t-sub" x="676" y="376">Backup Server, Let's Encrypt,</text>
+  <text class="t-sub" x="676" y="392">notification channels</text>
+
+  <path class="line" marker-end="url(#arch-a)" d="M170 62H250"/>
+  <path class="line" marker-end="url(#arch-a)" d="M170 122H206V76H250"/>
+  <path class="line" marker-end="url(#arch-a)" d="M170 182H218V90H250"/>
+  <text class="t-label" x="178" y="54">HTTPS</text>
+
+  <path class="line" marker-end="url(#arch-a)" d="M170 332H212V176H250"/>
+  <text class="t-label" x="176" y="298">install</text>
+  <path class="line dashed" marker-end="url(#arch-a)" d="M254 186H226V402H174"/>
+  <text class="t-label" x="182" y="446">git push</text>
+
+  <path class="line" marker-end="url(#arch-a)" marker-start="url(#arch-a)" d="M572 232H616V84H656"/>
+  <text class="t-label" x="592" y="74">REST API</text>
+  <path class="line" marker-end="url(#arch-a)" d="M572 250H656"/>
+  <text class="t-label" x="602" y="243">SSH</text>
+  <path class="line" marker-end="url(#arch-a)" d="M572 268H616V366H656"/>
+  <text class="t-label" x="592" y="384">their APIs</text>
+</svg>

@@ -1,9 +1,133 @@
 ---
-title: Workspace
-description: To be written.
-draft: false
+title: The workspace
+description: The git repository that holds the desired state of the homelab, its files, how saves become commits, and what is deliberately kept out of it.
 ---
+import { FileTree } from '@astrojs/starlight/components';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Everything you set in Proxer ends up as a file in one git repository, the workspace. This page shows its layout, explains how a save becomes a commit, and says what is kept out of git on purpose.</p>
 
-This page is being written.
+## One repository, one file per thing
+
+The workspace is an ordinary git repository in the Proxer container, at `/var/lib/proxer/workspace`.
+
+<FileTree>
+- proxer.yaml settings: Proxmox endpoint, defaults for new machines, intervals of the checks
+- baseline.yaml modules every machine gets before its own
+- hub.lock.yaml what was installed from the hub, with version and checksum
+- AGENTS.md a guide to the workspace for people and AI agents, rewritten on every start
+- vms/
+  - web01.yaml one file per VM or container
+  - db01.yaml
+- hosts/ one file per physical host
+- images/ one file per OS image
+- modules/
+  - docker/ one folder per module
+    - module.yaml
+    - templates/
+    - files/
+- jobs/ one file per job
+- integrations/ one file per connection to an external system
+- certificates/ one file per Let's Encrypt certificate
+- subnets/ one file per network Proxer assigns addresses from
+- apps/ one file per app
+- sets/ the app sets of the workspace, a folder per version
+- .proxer/ runtime data, not in git
+</FileTree>
+
+The folder of the connections is named `integrations/` for historical reasons; the web UI calls them
+connections.
+
+A machine is a short file. This one is a VM with 2 cores, 4 GB of memory and a fixed address that runs
+Docker:
+
+```yaml title="vms/web01.yaml"
+name: web01
+description: Web server for the internal sites
+image: ubuntu-24.04
+cores: 2
+memory_mb: 4096
+disk:
+  size_gb: 32
+networks:
+  - mode: static
+    address: 10.0.0.21/24
+    gateway: 10.0.0.1
+modules:
+  - id: docker
+vmid: 104
+```
+
+Fields you leave out take their default from the settings: the node, the storage, the bridge. `vmid` is the
+one line Proxer writes itself, after it created the machine. The fields of every kind of file are listed in
+[Workspace files](/reference/workspace-files/), and Proxer serves a JSON Schema for each at
+`/api/schema/<kind>`.
+
+## A save is a commit
+
+When you save in the web UI, through the API or through an AI agent, Proxer validates the input against the
+model of the file, writes the YAML and commits exactly the files that save wrote, under the name of the
+account or token that saved. The **History** page shows these commits with their diffs, and the **Code** page
+shows the files as they are now, read-only.
+
+This gives you three things without extra work:
+
+- **A record.** Who changed the memory of `db01`, and when, is a line in the history.
+- **A diff before a rollout.** The Rollout page lists the commits since the last rollout, so you see what you
+  are about to carry out.
+- **A copy elsewhere.** With a [git remote](/setup/git-remote/) set, Proxer pushes every commit to a private
+  repository of yours. It only pushes, never pulls and never forces.
+
+A commit changes the desired state only. What is on Proxmox changes when you
+[roll out](/concepts/plan-and-rollout/).
+
+## Editing files by hand
+
+The files are the source, not an export. Proxer reads them on every request, so you can edit them in the
+container with an editor and commit yourself:
+
+```bash title="In the Proxer container"
+su - proxer -s /bin/bash
+cd /var/lib/proxer/workspace
+vim vms/web01.yaml
+git commit -am "web01: 4 GB of memory"
+```
+
+If you do not commit, Proxer does it after the next run and on its next start, as "Proxer". Two things to
+know before you work this way:
+
+- The API validates before it writes; an editor does not. A machine file that does not load is left out of
+  every list until you fix it, and the Overview names the file. While any machine file does not load, Proxer
+  destroys nothing, because the machine of that file would look like one that was removed from the spec. A
+  broken `proxer.yaml` or `baseline.yaml` makes most pages fail.
+- A secret that a module uses needs an [approval](/concepts/secrets/#approvals). A save through the UI gives it
+  when you may read the secret. An edit by hand cannot, so the run stops at that module until somebody
+  approves it on the **Secrets** page.
+
+For scripts and agents the API is the better way in, because it validates first and records who it was.
+
+## What is not in git
+
+The folder `.proxer/` inside the workspace is ignored by git. It holds what Proxer learns and produces while
+it runs: the logs of the runs, the results of drift, update and service checks, the addresses of the
+machines, the state of schedules, the audit log, and the encrypted secret store `vault.enc`.
+
+Three kinds of data are kept out of the repository deliberately:
+
+| What | Where it is | Why |
+|------|-------------|-----|
+| Secrets | `.proxer/vault.enc`, encrypted; its key is `/etc/proxer/vault.key` | The repository is meant to be mirrored and read. A machine file holds a reference such as `${secret:apps/db}`, never the value. |
+| The keys of Proxer itself | `/etc/proxer/`: the Proxmox API token, the SSH key, logins, API tokens | They belong to this installation, not to the description of the homelab. |
+| Results | `.proxer/`: runs, check results, caches | They are facts about a moment, not something you want. |
+
+So a clone of the workspace describes the homelab completely and reveals nothing. To rebuild Proxer itself
+you need the workspace **and** `/etc/proxer`, which is what [a backup of Proxer](/operate/backup/) contains.
+
+## Why files and not a database
+
+- Readable without Proxer. If the container is gone, the repository still says what ran where and with
+  which settings.
+- Reviewable. A change is a diff of a few lines, for you and for an agent.
+- The same for every client. The web UI, the CLI, the API and an AI agent all end up writing the same files,
+  so there is one truth and no export step.
+- Nothing to migrate by hand. When a version of Proxer changes a format, it rewrites the files on its first
+  start and commits the change, where you can read it.

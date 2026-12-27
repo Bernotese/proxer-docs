@@ -1,8 +1,53 @@
 ---
 title: Proxer documentation
-description: Manage the machines, images and software of a Proxmox homelab from one web UI, with everything kept as YAML in git.
+description: Manage the machines, images and software of a Proxmox homelab from one web UI, with everything kept as readable YAML in a git repository.
+template: splash
+hero:
+  tagline: Proxer manages the VMs and containers of a Proxmox homelab, their OS images and the software on them from one web UI. Every change is a commit of readable YAML in a git repository, and nothing changes on Proxmox before you have seen the plan.
+  actions:
+    - text: Quick start
+      link: /proxer-docs/start/quickstart/
+      variant: primary
+    - text: How Proxer works
+      link: /proxer-docs/concepts/architecture/
+      variant: secondary
+    - text: Proxer on GitHub
+      link: https://github.com/Bernotese/proxer
+      icon: external
+      variant: minimal
 ---
+import Shot from '../../components/Shot.astro';
+import Diagram from '../../components/Diagram.astro';
 
-{/* STUB: this page is not written yet */}
+<Shot name="overview" alt="The Overview page of Proxer: what needs you, and every machine with its state, services, load and last backup" />
 
-This page is being written.
+## Where to start
+
+<div class="px-grid not-content">
+  <a class="px-card hue-blue" href="/proxer-docs/start/what-is-proxer/"><span class="t">What Proxer is</span><span class="d">What it manages, what it leaves alone, and whether it fits your homelab.</span></a>
+  <a class="px-card hue-green" href="/proxer-docs/start/quickstart/"><span class="t">Quick start</span><span class="d">From an empty Proxmox host to a first machine that is rolled out.</span></a>
+  <a class="px-card hue-teal" href="/proxer-docs/setup/install/"><span class="t">Set up</span><span class="d">Runbooks for the installation, the first image, users, connections and notifications.</span></a>
+  <a class="px-card hue-purple" href="/proxer-docs/ai/overview/"><span class="t">AI agents</span><span class="d">Let an agent run the homelab through Proxer, with the rights you give it.</span></a>
+  <a class="px-card hue-amber" href="/proxer-docs/operate/backup/"><span class="t">Operate Proxer</span><span class="d">Back up, restore, update and roll back Proxer itself.</span></a>
+  <a class="px-card hue-coral" href="/proxer-docs/reference/cli/"><span class="t">Reference</span><span class="d">CLI, API, the files of the workspace, settings and environment variables.</span></a>
+</div>
+
+## How it fits together
+
+Proxer runs in one LXC container on the Proxmox host. The git repository in that container, the workspace,
+holds what you want. Proxmox is read live for what is there. The engine compares the two, shows the
+difference as a plan and carries it out: on Proxmox through its API, inside the machines over SSH with
+small YAML modules. [How Proxer works](/concepts/architecture/) explains each part.
+
+<Diagram name="architecture" alt="You reach Proxer through the web UI, the CLI or an AI agent. Proxer holds the workspace, the engine, the secret store and the runs in one container. It drives Proxmox through its REST API, the machines over SSH and connected systems through their APIs. Modules come from the hub, and the workspace can be mirrored to a private git repository." />
+
+## What you can do with it
+
+<div class="px-grid not-content">
+  <a class="px-card hue-teal" href="/proxer-docs/machines/create/"><span class="t">Machines</span><span class="d">Create VMs and LXC containers, import the ones you have, look after physical hosts.</span></a>
+  <a class="px-card hue-blue" href="/proxer-docs/software/modules/"><span class="t">Software</span><span class="d">Put Docker, a database or a whole app on a machine with modules from the hub or your own.</span></a>
+  <a class="px-card hue-green" href="/proxer-docs/network/dns/"><span class="t">Network</span><span class="d">Addresses, DNS records, proxy hosts and certificates on the systems you already run.</span></a>
+  <a class="px-card hue-amber" href="/proxer-docs/storage/machine-backups/"><span class="t">Backups</span><span class="d">Back up machines to a Proxmox Backup Server and test that a restore works.</span></a>
+  <a class="px-card hue-coral" href="/proxer-docs/automation/jobs/"><span class="t">Automation</span><span class="d">Jobs on a schedule or from a webhook, repeating checks, and a message when something fails.</span></a>
+  <a class="px-card hue-purple" href="/proxer-docs/machines/drift/"><span class="t">Staying in sync</span><span class="d">Drift, pending updates and known vulnerabilities per machine.</span></a>
+</div>

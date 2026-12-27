@@ -7,8 +7,8 @@ import { join } from 'node:path';
 const strict = process.argv.includes('--strict');
 const root = 'src/content/docs';
 const files = readdirSync(root, { recursive: true }).filter((f) => /\.mdx?$/.test(f)).map((f) => join(root, f));
-const BANNED = [/—/, /\bsimply\b/i, /\beasily\b/i, /\bseamless(ly)?\b/i, /\bpowerful\b/i, /\brobust\b/i, /\bleverag(e|ing)\b/i,
-	/\bin order to\b/i, /\bworth noting\b/i, /\bunder the hood\b/i, /\bout of the box\b/i, /\bdive in\b/i, /\blet's\b/i, /\bintegrations?\b/];
+const BANNED = [/\u2014/, /\bsimply\b/i, /\beasily\b/i, /\bseamless(ly)?\b/i, /\bpowerful\b/i, /\brobust\b/i, /\bleverag(e|ing)\b/i,
+	/\bin order to\b/i, /\bworth noting\b/i, /\bunder the hood\b/i, /\bout of the box\b/i, /\bdive in\b/i, /\blet's\b(?! Encrypt)/i, /\bintegrations?\b(?!\/)/];
 let errors = 0, warnings = 0;
 const say = (kind, file, line, text) => { console.log(`${kind}  ${file}${line ? ':' + line : ''}  ${text}`); kind === 'error' ? errors++ : warnings++; };
 

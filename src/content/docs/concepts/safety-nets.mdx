@@ -1,9 +1,118 @@
 ---
 title: Safety nets
-description: To be written.
-draft: false
+description: The rules that keep Proxer from destroying a machine or its data by accident, and what you can fall back on when something goes wrong anyway.
 ---
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer holds an API token that can create and destroy machines. This page lists the rules that keep a wrong click, a broken file or an eager AI agent from doing damage, and the limits of those rules.</p>
 
-This page is being written.
+## Nothing happens on save
+
+Saving writes a file and makes a commit. Proxmox and the machines are untouched until a run is started. The
+Rollout page shows the plan first, read live from Proxmox, and opening it changes nothing. The step between
+"I changed something" and "it is carried out" always exists, for the web UI, the API and agents alike.
+
+## Proxer only touches what is tagged
+
+A VM is Proxer's when it carries the Proxmox tag `proxer`, a container when it carries `proxer` and
+`proxer-ct`. The tag is checked live on Proxmox before every change, not taken from the workspace. Machines
+without it are never changed, powered on or off, or destroyed. Proxer's own container has only `proxer`, so
+Proxer can never plan, import or destroy itself.
+
+To stop Proxer from managing a machine without deleting it, remove the tag in the Proxmox UI.
+
+VMs that existed before and were [imported](/machines/import/) get a file in the workspace, but stay
+`unmanaged` and are skipped by every run until you hand them over. A VM that Proxer did not build is never
+replaced.
+
+## Destroying and replacing need a tick per run
+
+A machine removed from the spec appears in the plan as `destroy`. A change of the image, the disk storage or
+the node appears as `replace`: destroy and build again, and the data on its disks is lost. Neither is carried
+out by a normal rollout. Each needs its tick on the Rollout page, **Allow destroying** or **Allow replacing**,
+for that one run.
+
+A replace is also bound to what you confirmed. The run stores the VM IDs, the reasons and every disk you saw.
+At its start it makes a fresh plan and compares. If another machine, another reason or another disk has
+appeared in the meantime, it stops before the first write.
+
+More rules of the same kind:
+
+- **A job can never destroy or replace a machine.** The options for it are refused in the steps of a job, so
+  nothing that runs on a schedule or from a webhook can do it.
+- **A backup is looked up before a replace.** The plan shows the newest backup of the machine. With the
+  setting `replace_backup` on `block`, a machine without a current backup is not replaced; the default `warn`
+  tells you.
+- **A replace checks first that the new machine can be built.** If the template or the node is missing, the
+  old machine stays.
+- **Disks only grow.** A smaller size in the spec shrinks nothing. A data disk that left the spec stays
+  attached. Inside the machine, the disk module partitions only an empty disk and never formats a partition
+  that holds a file system.
+- **Templates are never destroyed by machine actions.**
+
+## A broken file stops destruction
+
+A machine file that does not load would make its machine look like one that was removed from the spec. So
+while any file in `vms/` does not load, nothing is destroyed at all. Two files that claim the same machine
+are an error for both: the plan names them, leaves those machines alone, and the run destroys and replaces
+nothing until one file is gone.
+
+## Deletions by a token can wait for a person
+
+An API token can carry the property **Deletions need approval**, and new tokens do unless you switch it off.
+Such a token creates and changes on its own. Whatever deletes is stored instead of carried out: destroying or
+restoring a machine, removing a module or an app, deleting a secret, removing a file of the workspace, an
+apply that would remove DNS records or shares. The caller gets the answer `waiting_for_approval`.
+
+```mermaid
+sequenceDiagram
+  participant A as Agent with a token
+  participant P as Proxer
+  participant Y as You
+  A->>P: Destroy web01
+  P-->>A: 202 waiting_for_approval
+  P->>Y: Entry under Activity > Deletions, and a notification if a channel is set
+  Y->>P: Approve and delete
+  P->>P: Look again: is it still exactly what was asked?
+  P-->>A: get_deletion: done, with the run
+```
+
+You decide on the page **Deletions**, which shows what goes, which disks or data are lost and which token
+asked. Before an approved request runs, Proxer looks again; if it would now delete something else, nothing
+happens. A request without an answer ends after 24 hours. Such a token also cannot change accounts or tokens,
+so it cannot give itself a token without the property.
+
+This net has a limit you should know. Proxer watches its own actions, not what a script does inside a
+machine. A module or a `command` step can delete files with shell commands of its own.
+[Permissions for agents](/ai/permissions/) describes how to scope a token.
+
+## Secrets need an approval per use
+
+A module gets a secret only when that use was approved, for that place and that version of the module. An
+edit of the workspace cannot approve itself. [Secrets](/concepts/secrets/#approvals) explains the mechanism.
+
+## Runs do not collide
+
+Two runs that could get in each other's way never go at the same time. What reads can run next to what
+changes other machines; anything that destroys or replaces, and anything Proxer cannot work out, runs alone.
+A run that has to wait is queued and says what it waits for.
+
+## When something went wrong anyway
+
+| What happened | What you have |
+|---------------|---------------|
+| Somebody changed a machine by hand | The [drift check](/machines/drift/) runs every 15 minutes by default and shows the difference. You adopt it into the spec or revert it. |
+| A change in the workspace was wrong | Every save is a commit. The **History** page shows who changed what, and the old values. |
+| A machine is broken or was destroyed | [Backups of the machines](/storage/machine-backups/) on a Proxmox Backup Server, and [restore tests](/storage/restore-tests/) that prove they can be restored. |
+| The Proxer container is lost | [A backup of Proxer](/operate/backup/): the workspace, the secret store and `/etc/proxer` in one encrypted archive, written daily. [Restore](/operate/restore/) brings it back on a new container. |
+| An update of Proxer fails | The update sets a rollback point first and [rolls back](/operate/rollback/) by itself when the new version does not start. |
+| You want to know who did it | The audit log records who changed or started what, when, and through which way in: the web UI, a token, the CLI or a schedule. |
+
+## What Proxer does not protect against
+
+- The Proxmox UI and the shell of the host stay as open as they were. Proxer's rules hold for what goes
+  through Proxer.
+- A module runs as root inside a machine. Read a module before you install it; the hub shows its steps and
+  commands in the preview for that reason.
+- An admin account or an admin token without the approval property can do everything described above with
+  the right ticks. Give scripts and agents the smallest token that does the job.
+- Backups you never restored are a hope, not a safety net. Turn on the restore tests.
