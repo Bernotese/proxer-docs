@@ -1,9 +1,132 @@
 ---
 title: Triggers and schedules
-description: To be written.
-draft: false
+description: Start jobs at fixed times with cron expressions, or from scripts, CI and webhooks with a token for this one job.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+A job can start at fixed times, or when another program calls its URL. Both are part of the job and stand in its file.
+</p>
 
-This page is being written.
+```yaml title="jobs/weekly-upgrade.yaml (excerpt)"
+enabled: true
+triggers:
+  schedules: ["0 6 * * 0"]     # Sunday, 06:00
+  api: true                    # may be started with its trigger token
+```
+
+With `enabled: false` neither starts the job. You can still run it by hand.
+
+## Run a job on a schedule
+
+<Steps>
+
+1. Open the job under <Ui path="Activity > Jobs" /> and choose **Edit**.
+
+2. In the card **Schedules**, choose **+ Add** and enter a cron expression. The editor shows it in words, together with the
+   next times.
+
+3. Save.
+
+</Steps>
+
+A cron expression has five fields: minute, hour, day of the month, month, weekday (0 is Sunday).
+
+| Expression | When |
+|---|---|
+| `0 3 * * *` | every day at 03:00 |
+| `*/30 * * * *` | every 30 minutes |
+| `0 6 * * 0` | every Sunday at 06:00 |
+| `0 9 * * 1-5` | Monday to Friday at 09:00 |
+| `@hourly` | every full hour |
+| `@daily` | every day at 03:00 |
+| `@weekly` | every Sunday at 04:00 |
+| `@monthly` | on the first of each month at 04:00 |
+
+The short forms do not start at midnight as in other cron programs. A job can have several schedules. The times are in the time zone of Proxer's container. Look at it with `timedatectl`
+there. If the times on the page are not what you expect, that is the first thing to check.
+
+Runs from a schedule use the default values of the [parameters](/automation/jobs/#parameters).
+
+## Start a job from another program
+
+Use this for a CI pipeline, a Git hook or a script. The trigger token starts this one job and can do nothing else. Prefer
+it to an API token, which can do everything its scope allows.
+
+<Steps>
+
+1. Open the job in the editor and select **Allow starting this job with its trigger token**. Save.
+
+2. Choose **Create token**. The token starts with `pxj_` and is shown once. Proxer keeps only a hash of it.
+
+3. Call the URL of the job:
+
+   ```bash title="On your computer"
+   curl -X POST https://proxer.home.arpa/api/hooks/jobs/deploy-app \
+     -H "X-Proxer-Token: $TRIGGER_TOKEN"
+   ```
+
+   With parameters:
+
+   ```bash title="On your computer"
+   curl -X POST https://proxer.home.arpa/api/hooks/jobs/deploy-app \
+     -H "X-Proxer-Token: $TRIGGER_TOKEN" -H "Content-Type: application/json" \
+     -d '{"params": {"version": "1.4.2"}}'
+   ```
+
+4. Look at <Ui path="Activity > Runs" />. The run is there, started by the trigger token.
+
+</Steps>
+
+Senders that cannot set a header can put the token into the URL: `/api/hooks/jobs/deploy-app?token=pxj_…`. Prefer the
+header. URLs end up in the logs of proxies and of the sender.
+
+Proxer reads only `params` from the body. A Git server that sends JSON of its own can start the job, but the job sees
+nothing of what was sent. A body that is not JSON is refused, so choose JSON as the content type there.
+
+| Answer | Meaning |
+|---|---|
+| `200` | The run was started. The answer describes it, with its `id`. |
+| `401` | Wrong token, no such job, the job is disabled, or the trigger is off. The answer does not say which. |
+| `409` | Another run is in the way. A trigger never waits in the queue: call again later. |
+| `422` | The body is not JSON in the form above, or it has a parameter the job does not declare |
+| `429` | More than 20 calls in a minute, or 10 wrong tokens in 15 minutes, from one address. `Retry-After` says how long to wait. |
+
+**Rotate** replaces the token, and the old one stops working at once. **Revoke** removes it.
+
+## Start a job after a certificate was renewed
+
+A [certificate](/network/certificates/#roll-out-a-renewed-certificate) can name a job that starts after each renewal.
+That is set in the certificate, not in the job.
+
+## See all schedules
+
+<Ui path="Activity > Schedules" /> lists everything that starts by itself, the next one first, with the result of the
+last time. You change an entry where it belongs.
+
+<Shot name="schedules-list" alt="The Schedules page with jobs, an image rebuild, the drift check, the update check and the certificate renewal, each with the next run and the last result" caption="Jobs are only one part of the timetable." />
+
+| Entry | Where you change it |
+|---|---|
+| Jobs | In the job |
+| Rebuilds of images | **Schedule** of the image, under <Ui path="Machines > Images" /> |
+| Drift check | <Ui path="Activity > Checks" /> |
+| Update and vulnerability check | <Ui path="Activity > Checks" /> |
+| Certificate renewal | Every night at 03:43, as long as a certificate renews itself |
+
+## When a run cannot start on time
+
+If another run is in the way, a scheduled run waits in the [queue](/automation/runs-and-history/#when-a-run-waits) and starts when
+its turn comes. If Proxer is restarted meanwhile, it starts again, provided it was due less than 30 minutes ago.
+
+There are two cases in which it waits outside the queue: when Proxer is set to one run at a time, and when the queue is
+full. Then it waits up to 30 minutes. After that it is recorded as <Lamp tone="warn">missed</Lamp> with the reason, and
+the event **Schedule missed** goes to your notification channels. The next time is not affected.
+
+While Proxer is switched off, nothing starts, and a time that passes meanwhile is not made up for.
+
+If a job is often late, its time collides with a long run. Backups, restore tests and image builds are the usual ones.
+Move one of the two.

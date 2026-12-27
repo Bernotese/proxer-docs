@@ -1,9 +1,148 @@
 ---
 title: Restore tests
-description: To be written.
-draft: false
+description: Let Proxer restore a backup as an isolated copy, start it, check its services and write a report, once or on a schedule.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+A restore test answers whether a backup gives you a working machine. Proxer restores it as a copy without a network,
+starts the copy, checks what runs in it, writes a report and deletes the copy.
+</p>
 
-This page is being written.
+The original keeps running and is only read. The copy has the same name and the same addresses, but it is connected to a
+bridge that leads nowhere, so the two cannot meet.
+
+```mermaid
+flowchart LR
+  backup[(Backup)] -->|restored as a copy| copy[Copy, VM ID 99000 to 99099]
+  copy --- bridge[Bridge vmbrtest, no port, no address]
+  proxer[Proxer container] ---|card restore0| bridge
+  lan[Your network] --- original[Original machine]
+  lan --- proxer
+```
+
+## Before you start
+
+- The [rights for backups](/storage/machine-backups/) are granted, and the machine has a backup.
+- The bridge `vmbrtest` exists. A new installation of Proxer creates it, unless it was started with
+  `PROXER_RESTORE_NET=no`. If it is missing, the page **Backups** shows a command that root runs once on the Proxmox
+  host. The command adds the bridge, and a second network card `restore0` to Proxer's container.
+- There is room for the disks of the copy on the default storage, and free memory on the node.
+
+## Run a test
+
+<Tabs>
+<TabItem label="Web UI">
+
+<Steps>
+
+1. Open <Ui path="Storage and backups > Backups" /> and choose **Test the backup…** in the menu of a machine.
+
+2. Choose under **Afterwards** whether the copy is deleted at once or kept for 15, 30 or 60 minutes, so that you can
+   look into it. With **Memory of the copy (MB)** it can get less memory than the original.
+
+3. Choose **Start the test**. The run ends with the result, and the report appears under **Restore tests**.
+
+</Steps>
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "restore-test", "target": "db01", "options": {"memory_mb": 2048}}'
+
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa/api/restore-tests
+```
+
+The second call lists the reports.
+
+</TabItem>
+</Tabs>
+
+A test takes as long as it takes to read the whole backup. Other runs wait until it is done.
+
+| Option | Default | What it does |
+|---|---|---|
+| `backup` | the newest | The volume ID of another backup. Not possible in a job. |
+| `storage` | the default storage | Where the disks of the copy are created |
+| `memory_mb` | as the original | Memory of the copy |
+| `boot_min` | `10` | Minutes until somebody has to be able to log in |
+| `hold_min` | `0` | Keep the copy for this many minutes, at most 60. Not possible in a job. |
+| `count` | all | Without a target: test only this many machines, those that waited longest. Appliances and the backup server are left out. |
+
+## What is checked
+
+1. The backup can be restored, and the machine starts.
+2. Proxer can log in over SSH.
+3. No system service has failed.
+4. The disks from `/etc/fstab` are mounted.
+5. Docker runs. Its containers are listed; one that does not run counts as *not checked*, because it may miss the network.
+6. The databases it finds answer.
+7. The [service checks](/software/service-checks/) of the modules on the machine pass.
+
+When a check fails, Proxer asks the original as well. If the same thing does not work there either, the backup is not to
+blame, and the check does not count.
+
+| Result | Meaning |
+|---|---|
+| <Lamp tone="ok">passed</Lamp> | Everything that was asked works |
+| <Lamp tone="ok">passed, with gaps</Lamp> | Nothing failed. Some things could not be checked, because they need a network or do not work on the original either. |
+| <Lamp tone="bad">failed</Lamp> | The backup cannot be restored, the copy does not start, or something in it does not work |
+| <Lamp tone="warn">not carried out</Lamp> | No backup, no space, no bridge. This says nothing about the backup. |
+
+<Shot name="restore-test-report" alt="The report of a restore test of db01 with the result passed, with gaps, the facts about backup and copy, and the list of checks" caption="Each check says what was asked and what came back." />
+
+The report also names disks that are not in the backup. Read that part once for every machine: it is where a forgotten
+data disk shows up. **Copy as Markdown** gives you the report as text. Proxer keeps the last 20 reports of each machine.
+
+## Look into a copy
+
+If you kept the copy, its report has the section **Look into the copy**. You can read its services, logs, disks, open
+ports, containers, and the names and sizes of the files in a folder. There is no shell, and nothing in the copy can be
+changed. Write down what you find as a note: it becomes part of the report, next to the measured result.
+
+The copy is deleted when its time is up, or with **Delete the copy now**.
+
+## Test on a schedule
+
+Open <Ui path="Activity > Checks" /> and choose **Switch on** in the row **Restore tests**. Proxer creates an ordinary job
+that tests two machines every Sunday at 04:00, those that waited longest:
+
+```yaml title="jobs/restore-test.yaml"
+id: restore-test
+name: Restore test
+stages:
+  - name: Test
+    steps:
+      - name: Two machines
+        action: restore-test
+        hosts: {all: true}
+        options: {count: 2}
+triggers:
+  schedules: ["0 4 * * 0"]
+```
+
+Choose `count` so that every machine has its turn within a period you are comfortable with. With ten machines and a count
+of two that is five weeks.
+
+## What a test does not prove
+
+- **The content of your data.** Proxer checks that a database answers. It does not compare its rows with the original.
+- **Machines with hardware of the host.** Only root may restore a machine with a passed-through device or a folder of the
+  host. Such a machine cannot be tested, and the same goes for a privileged container.
+- **Machines that depend on others.** An app whose database runs on another machine cannot reach it from the copy. The
+  report shows that as a gap or as failed.
+
+## How the copy is kept apart
+
+Before the copy starts, Proxer reads its configuration back. Every network card has to be on `vmbrtest` and every disk has
+to belong to the copy, or the copy is deleted without having run. If the bridge has a port or an address, no test starts.
+In Proxer's container a firewall lets the copies answer Proxer and nothing more.
+
+Copies carry the tag `proxer-restore-test`. Proxer deletes one only when the VM ID, the ID of the test in its description and
+its own report agree. When Proxer is restarted during a test, it finds the copy afterwards and deletes it.

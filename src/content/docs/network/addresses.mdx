@@ -1,9 +1,149 @@
 ---
-title: Addresses
-description: To be written.
-draft: false
+title: Subnets and addresses
+description: Describe your networks once, let Proxer pick the next free address for a machine, and see who uses which address.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+A subnet tells Proxer which addresses it may give to machines. The page <Ui path="Network > Addresses" /> then shows
+every address it knows to be in use, who uses it, and where two devices are in each other's way.
+</p>
 
-This page is being written.
+<Shot name="addresses-subnet" alt="The Addresses page with one subnet: a bar with the range Proxer assigns from, the DHCP range and the used addresses, and below it a table of addresses with their users and DNS names" caption="The bar shows the whole network. The table names the user of each address." />
+
+## Add a subnet
+
+You need a range of addresses that your router does **not** hand out over DHCP. If your router uses the whole
+network for DHCP, make its range smaller first.
+
+<Steps>
+
+1. Open <Ui path="Network > Addresses" /> and choose **New subnet**. If Proxer found a network on a bridge of the
+   Proxmox node that has no subnet yet, it is listed under **Not in a subnet**. **Create this subnet** there fills in
+   the network, the gateway and the bridge.
+
+2. Enter an **ID**, which becomes the file name, and the **Network (CIDR)**, for example `10.0.0.0/24`. The prefix
+   length has to be between `/8` and `/30`. Only IPv4 is supported.
+
+3. Enter the **Gateway**. Leave it empty for a network without a way out. Choose the **Bridge** and enter the **VLAN
+   tag** when they are not the defaults.
+
+4. Under **Proxer assigns from**, enter one or more ranges, one per line. Proxer uses them in this order. The short
+   form `10.0.0.50-99` works.
+
+5. Under **DHCP range of your router**, enter what the router hands out. Proxer never assigns from there and warns
+   about static addresses inside it.
+
+6. Choose **Save & commit**.
+
+</Steps>
+
+Proxer writes one file and commits it:
+
+```yaml title="subnets/lan.yaml"
+id: lan
+name: Home network
+cidr: 10.0.0.0/24
+gateway: 10.0.0.1
+bridge: vmbr0
+ranges:
+  - 10.0.0.50-10.0.0.99
+dhcp:
+  - 10.0.0.100-10.0.0.199
+reserved:
+  - address: 10.0.0.5
+    note: Printer
+```
+
+Two subnets cannot overlap, and neither can an assigned range and a DHCP range. A subnet without a range is allowed:
+Proxer then shows its addresses but assigns none.
+
+The DHCP range is a note for Proxer. It does not configure your router.
+
+## Give a machine a free address
+
+In the machine editor, go to **Network & access** and set the card to **Static IP**. Then choose the **Subnet**.
+Proxer fills in the next free address, the bridge and the VLAN tag, and on the first card also the gateway.
+**Next free address** takes another one. The field stays editable: you can type any address yourself.
+
+What is saved in the machine's file is the address, not the subnet:
+
+```yaml title="vms/web01.yaml (excerpt)"
+networks:
+  - mode: static
+    address: 10.0.0.50/24
+    gateway: 10.0.0.1
+    bridge: vmbr0
+```
+
+This is why there is no list of leases that can become outdated: Proxer works out what is free from the files of the
+machines each time. It also means that changing or removing a subnet changes no machine.
+
+Over the API you can leave the choice to Proxer. A card `{"mode": "static", "subnet": "lan"}` without an address gets
+one while the machine is saved. Two requests at the same time never get the same address.
+
+## What counts as taken
+
+Proxer combines what it knows with a question to the network. An address is not assigned when it
+
+- belongs to a machine or a [physical host](/machines/physical-hosts/) in the workspace,
+- is the gateway, or is reserved in the subnet,
+- was last seen on a machine that uses DHCP,
+- belongs to a Proxmox node, to a guest on Proxmox that Proxer's token can see, or to a
+  [connection](/setup/connections/),
+- answered the last scan.
+
+The first free address is then checked on the network before it is given out: with a ping, an ARP lookup and a TCP
+connection to the ports `22`, `80` and `443`. If something answers, Proxer skips the address and says so.
+
+:::caution
+A device that is switched off and that nobody wrote down looks free. Reserve its address.
+:::
+
+If Proxmox does not answer, the page says that addresses of guests outside Proxer may be missing.
+
+## Reserve an address for another device
+
+Use a reservation for what Proxer does not manage: a printer, a switch, a virtual IP. Choose **Reserve address** on
+the subnet, enter what it is for, and an address or a range. An empty address field takes the next free one.
+
+A machine cannot be given a reserved address until you choose **Release** in the list. The reservation stands in the
+file of the subnet, with a commit for each change.
+
+## Find unknown devices with a scan
+
+**Scan** asks every address of the subnet once, with the same questions as above. It takes a few seconds. What answers
+and is not known appears as an **unknown device**, marked **found by the scan**, and is no longer assigned.
+**Reserve** gives it a name.
+
+A scan runs only when you start it. It works for private networks with up to 1024 addresses (`/22`).
+
+## Read the list
+
+| The list says | Meaning |
+|---|---|
+| **machine** | A static address from a machine's file (`net0`, `net1`, …), or, with the note *from DHCP*, the address Proxer last saw on it |
+| **physical host** | The address of a host in the workspace |
+| **on Proxmox, not in Proxer** | A guest on Proxmox that is not in the workspace |
+| **Proxmox node** | An address of the node itself |
+| **gateway**, **reserved**, **service** | From the subnet, or the address of Proxmox or of a connection |
+| **found by the scan** | Something answered, and nobody wrote it down |
+
+The column **DNS name** shows the names Proxer wants for this address on your [DNS connections](/network/dns/).
+
+Two problems are marked in the list:
+
+- **used twice**: two machines, hosts or guests have the same address. Change one of them.
+- **a static address inside the DHCP range**: the router could give the same address to another device. Move the
+  machine, or make the DHCP range smaller.
+
+Static addresses that lie in no subnet are listed at the end of the page.
+
+## Limits
+
+- A machine with DHCP gets its address from your router. Proxer only reads it.
+- Accounts that are [limited to some machines](/setup/users-and-login/) do not see this page. They type addresses by
+  hand.
+- A change of the address in a machine's file reaches the machine with the next [rollout](/machines/rollout/).
