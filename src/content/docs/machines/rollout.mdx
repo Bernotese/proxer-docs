@@ -1,9 +1,211 @@
 ---
-title: Rollout
-description: To be written.
-draft: false
+title: Roll out changes
+description: From a saved change to a machine that matches it. The bar of open changes, the four stages of the Rollout page, the plan, and what a replace does.
+sidebar:
+  label: Rollout
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Saving changes a file in the workspace and nothing else. A rollout is the run that makes Proxmox VE and the guests match the files. This page covers how to see what is waiting, how to read the plan, how to start the run, and what happens when a machine has to be deleted or rebuilt.</p>
 
-This page is being written.
+The idea behind plan and rollout is on [Plan and rollout](/concepts/plan-and-rollout/). This page is about the buttons.
+
+## See what is waiting
+
+After a save, a bar appears at the top of every page: **N changes not rolled out**. It lists the machines and what changed on each, for example `web01: cores 2 → 4, add nginx`, and has the button **Review and roll out** (**Review** for an account that can only read).
+
+The bar compares the workspace with what Proxer rolled out last. It asks neither Proxmox nor a guest, so it is fast and also there when Proxmox is not reachable. It counts machines, their modules and the inputs of those modules. DNS records, proxy hosts, NAS folders, certificates and images have pages of their own and are not counted. A module you take off a machine's list is not counted either: Proxer does not uninstall software.
+
+From the API, `GET /api/open-changes` returns the same list.
+
+## Read the Rollout page
+
+Open <Ui path="Machines > Rollout" />. The selector at the top switches between **All machines** and one machine; the address `#/rollout/web01` opens the page for `web01` directly. **Refresh** reads Proxmox again.
+
+The page shows a rollout as four stages, in the order a run goes through them:
+
+| Stage | Card | What it shows |
+|---|---|---|
+| 1 **Spec** | **Spec: what you changed** | The commits in the workspace since the last rollout, with a link to the full history |
+| 2 **Proxmox** | **Proxmox: infrastructure** | The plan: what would be created, changed, grown, started, stopped, replaced or destroyed on Proxmox |
+| 3 **Guests** | **Guests: software** | The modules of each machine, baseline first, and what the last check found |
+| 4 **Verify** | **Verify: does reality match the spec?** | The differences the last check found, with a link to the [drift](/machines/drift/) page |
+
+<Shot name="rollout-plan" alt="The Rollout page for all machines with the four stages and a plan that creates one machine and changes another" caption="Stage 2 holds the plan. Each line names a machine, what happens to it, and the fields behind it." />
+
+For a [physical host](/machines/physical-hosts/) the Proxmox stage reads "not used": a host has only the software part.
+
+### The lines of the plan
+
+Proxer reads every managed machine from Proxmox, compares it with its file and writes one line per difference.
+
+| Line | Meaning |
+|---|---|
+| **create** | The machine is in the workspace and not on Proxmox. A VM is cloned from the template of its image, a container is created from its system template. |
+| **change** | Fields differ: cores, memory, network cards, tags, description, user, SSH keys. The line lists each field with its value now and the wanted one. |
+| **grow disk** | A disk is smaller on Proxmox than in the file. |
+| **start**, **stop** | The power state differs from `started` in the file. |
+| **replace** | A field differs that cannot be changed on an existing machine. See [What a replace is](#what-a-replace-is). |
+| **destroy** | A machine on Proxmox carries Proxer's tag, and no file in the workspace describes it. |
+| **not managed** | An imported machine that does not carry the tag yet. Proxer reads it and changes nothing. |
+| **error** | The file asks for something Proxer refuses. The line says what and how to get out of it. |
+
+A change to cores, memory, the user, SSH keys, an address or the name is written to the VM's configuration at once and marked **takes effect after a reboot** when the VM runs. Proxer does not reboot a machine for it. On a container only the name and nesting wait for a restart.
+
+Typical errors:
+
+- **Disks can only grow.** The file asks for a smaller disk than the machine has. Set the size back.
+- **No template for the image.** The image was never built. Build it under <Ui path="Machines > Images" />.
+- **The VM ID exists and is not managed.** Another guest on Proxmox has the ID from the file. [Import it](/machines/import/) or pick another ID.
+- **The imported VM no longer exists on Proxmox.** Proxer has no image to build it from. Remove the machine from the workspace.
+- **Two files claim the same VM**, or **a file does not load.** Until that is fixed, Proxer destroys nothing.
+
+While the plan has an error, the rollout button is locked. The software part can still run: choose **Software only** under **More options**.
+
+Below the plan, Proxer lists [warnings](/machines/create/#read-the-fit-warnings) when the plan does not fit on Proxmox: memory, cores, storage, or an address that is taken. They stop nothing.
+
+## Start the rollout
+
+<Tabs>
+<TabItem label="Web UI">
+<Steps>
+
+1. Open <Ui path="Machines > Rollout" />, or choose **Review and roll out** in the bar. Pick one machine in the selector if only that one should change.
+
+2. Read stage 2. If the plan destroys or replaces a machine, tick the box that allows it (see below).
+
+3. Choose **Roll out** (for one machine the button reads **Roll out web01**). The page of the run opens and shows the same four stages with the log of each step.
+
+</Steps>
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer plan              # the plan, nothing is changed
+proxer deploy            # Proxmox part, then the software, all machines
+proxer deploy web01      # one machine
+proxer apply web01       # Proxmox part only
+proxer configure web01   # software only
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "deploy", "target": "web01", "options": {}}'
+```
+
+`target` is one machine; leave it out for all. The answer holds the run with its `id`; read its progress from `GET /api/jobs/<id>`. The plan alone is `GET /api/plan`, the four stages are `GET /api/rollout?vm=web01`.
+
+</TabItem>
+</Tabs>
+
+**More options** opens **What to roll out**:
+
+| Choice | Action | What runs |
+|---|---|---|
+| **Everything** | `deploy` | The Proxmox part, then the modules on every guest that is up |
+| **Infrastructure only** | `apply` | The Proxmox part. No login on a guest. |
+| **Software only** | `configure` | The modules. Proxmox is not changed. |
+
+The button names the choice, for example **Roll out web01: infrastructure only**.
+
+A machine whose Proxmox part fails gets no software in that run. The other machines are still configured, and the run counts as failed. On each guest the baseline runs first, then the machine's modules in the order their requirements give. What a module does on the guest is on [Modules](/software/modules/).
+
+### Check without changing
+
+The second area of the page compares and changes nothing. Under **What to compare**, pick **Software on web01** (action `check`: every module's steps are checked on the guest, none is fixed) or **Proxmox and software, all machines** (action `drift`, the result is on the [Drift](/machines/drift/) page), then choose **Check without changing**. From the command line the first is `proxer configure web01 --check`.
+
+## Allow a destroy
+
+When you [remove a machine](/machines/change-rename-delete/#delete-a-machine) from the workspace, the VM stays on Proxmox and the plan gets a **destroy** line. The line alone does nothing. The page shows a box:
+
+> **Allow destroying web01**: no longer in the spec, the machine and its disks are deleted
+
+Without the tick the rollout leaves the machine as it is, and the run does not fail because of it. With the tick the run stops the machine and deletes it with all its disks.
+
+Three limits hold whatever you tick:
+
+- A run deletes only the machines that were named when you ticked the box. A machine that loses its file between your look at the plan and the start is not deleted.
+- Started without a list of names (from the CLI with `--allow-destroy`), a run deletes at most three machines, and none when the workspace holds no machine at all. An empty or broken workspace does not clear Proxmox.
+- A [job](/automation/jobs/) can never destroy or replace a machine. The options are refused in job steps.
+
+## What a replace is
+
+Proxer changes most fields on the existing machine. Three things cannot be changed on a clone, and the plan then says **replace**:
+
+- The **image**: the machine was built from another image than the file names now. A new build of the same image is no reason; existing machines keep the disk they were cloned with.
+- The **storage** of the boot disk, when the file names one and the disk is on another.
+- The **node**, when the machine is on another node than the file says.
+
+A replace deletes the machine with every disk, data disks and container volumes included, and builds it again from the file under the same name and VM ID. The software comes back with the modules. Data that existed only on the disks is gone.
+
+```mermaid
+flowchart TD
+  A[Plan says replace] --> B{Template and node exist?}
+  B -- no --> X[Error, the old machine stays]
+  B -- yes --> C{Backup rule}
+  C -- "block, no current backup" --> X
+  C -- ok --> D[Stop and delete the machine with its disks]
+  D --> E[Create it again, same name and VM ID]
+  E --> F[Start, wait for the address]
+  F --> G[Run baseline and modules]
+```
+
+The page asks twice. First the box:
+
+> **Allow replacing web01**: … All data on its disks is lost
+
+Then, after **Roll out**, the dialog **Destroy and rebuild** lists each machine with the reason, the disks that are deleted with it and its last backup. The run is bound to what the dialog showed. If the plan is a different one when the run starts, it fails before it changes anything ("the plan is not the one that was confirmed").
+
+<Shot name="rollout-replace" alt="The dialog Destroy and rebuild for one machine with the reason, the disks deleted with it and the last backup" caption="The dialog names what is lost. The run replaces exactly the machines listed here." />
+
+Without the tick the machine is not replaced and the run fails, so a replace you did not confirm never passes for a finished rollout. The other changes on Proxmox are still made. The machine that was not replaced gets no software in that run.
+
+Under <Ui path="Settings > Settings" />, the card **Runs** has **Backup before a VM is replaced**:
+
+| Setting | Effect |
+|---|---|
+| **Show the last backup and warn** | The default. The dialog shows the newest backup and warns when it is older than the limit. |
+| **Do not replace without a current backup** | The run refuses to replace a machine whose newest backup is older than **Current means at most (hours)** (24 by default). |
+| **Do not check** | No look at the backups. |
+
+An [imported machine](/machines/import/) is never replaced. Proxer has no image to build it from, so a differing node is an error that asks you to migrate the machine in Proxmox or adopt the node.
+
+To get out of a replace you did not intend, set the field back. The [Drift](/machines/drift/) page does that with **Adopt** on the line of the image, storage or node.
+
+From the command line a replace needs `--allow-replace`, and `--replace-vmid ID` limits it to one machine:
+
+```bash title="In the Proxer container"
+proxer deploy web01 --allow-replace --replace-vmid 120
+```
+
+## Several machines and several runs
+
+A rollout of **All machines** is one run. It works through the Proxmox part machine by machine and then configures the guests. One machine that fails does not stop the others; the run is marked failed at the end and names the machine.
+
+A run you start while another one is going waits in the queue instead of being refused. Runs that cannot meet go at the same time: a rollout of `web01` and one of `db01` do, two runs on the same machine do not. Up to 20 runs can wait; you can take a waiting run back on <Ui path="Activity > Runs" />. How many go at once is **Runs at the same time** under <Ui path="Settings > Settings" /> (2 by default). **Machines checked at once** (4 by default) is for runs that only read, such as a drift check.
+
+An API call has to ask for the queue with `"queue": true`. Without it, a run that cannot start at once is refused with status 409.
+
+## Power and software from the list
+
+Not everything needs the Rollout page. On <Ui path="Machines > Machines" />, the menu at the end of each row has **Review rollout**, **Check software**, **Roll out software**, **Reboot…**, **Shut down…** and **Start**.
+
+**Shut down…** opens a dialog with **Shut down** and **Stop (hard)**. It is a one-off action: the file is not changed, so the next rollout starts a machine again whose file says `started: true`. To keep it off, tick **Also set `started: false` in the spec (one commit)**.
+
+Tick several rows, or **Select all**, and a bar offers **Start…**, **Shut down…**, **Check for updates…**, **Roll out software…** and **Tags…** for all of them. The dialog names the machines the action fits and lists the rest under **Left out** with the reason, for example a machine that is not created yet. It is one run; a machine that fails does not hold up the others.
+
+<Shot name="machines-bulk" alt="The Machines page with three rows ticked and the bar with Start, Shut down, Check for updates, Roll out software and Tags" caption="Actions for several machines start one run." />
+
+## Next
+
+- [Change, rename, delete](/machines/change-rename-delete/): which change does what to a machine
+- [Drift](/machines/drift/): when a machine no longer matches its file
+- [Runs and history](/automation/runs-and-history/): the log of a run and how to run it again
+- [Safety nets](/concepts/safety-nets/): every rule that keeps a run from deleting too much

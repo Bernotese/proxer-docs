@@ -1,9 +1,201 @@
 ---
-title: Updates
-description: To be written.
-draft: false
+title: Updates and vulnerabilities
+description: See pending packages and container images on every machine, update one machine or all of them in stages, and read the vulnerability scan.
+sidebar:
+  label: Updates
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer looks into every running machine for packages and container images that have a newer version, and matches what is installed against a database of known vulnerabilities. It installs nothing by itself. This page covers the check, the update of one machine, the staged update of all, and how to read the findings.</p>
 
-This page is being written.
+This page is about software on the machines. The update of Proxer itself is on [Update Proxer](/operate/update/).
+
+## What the update check reads
+
+The check logs in to each machine over SSH and reads four things. It refreshes the package lists and changes nothing else.
+
+| What | How |
+|---|---|
+| **Packages** | `apt` is asked what an upgrade would install. Security updates are counted apart. Packages that apt holds back, for example in a phased rollout of Ubuntu, are listed and not counted as pending. |
+| **Containers** | For each running Docker container, the digest of its image is compared with the one the registry has for the same tag. |
+| **Reboot** | Whether the system asks for one (`/var/run/reboot-required`), and for which packages |
+| **Inventory** | The installed packages with versions, for the vulnerability scan |
+
+Machines that are stopped, [appliances](/machines/images/#appliances), imported machines that are not managed yet and physical hosts without a connection check are left out. Several machines are asked at the same time (four by default).
+
+## Run the check
+
+<Tabs>
+<TabItem label="Web UI">
+
+Open <Ui path="Machines > Updates" /> and choose **Check all for updates**. For one machine, use **Check for updates** in its row.
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "updates", "options": {}}'
+
+# the last result per machine
+curl https://proxer.home.arpa/api/updates \
+  -H "Authorization: Bearer $PROXER_TOKEN"
+```
+
+Add `"target": "web01"` for one machine. `"options": {"vulns": false}` leaves the vulnerability scan out.
+
+</TabItem>
+</Tabs>
+
+Proxer repeats the check on its own when an interval is set. A fresh installation checks every 24 hours. The interval and the switch are on <Ui path="Activity > Checks" /> under **Updates and vulnerabilities**. With a [notification channel](/setup/notifications/), the event **New updates** reports what the last check did not have.
+
+<Shot name="updates-list" alt="The Updates page with four machines: pending packages, one container with an update available, and one machine that needs a reboot" caption="One row per machine. The numbers are from the last check, whose time is in the last column." />
+
+### Read the table
+
+| Column | Shows |
+|---|---|
+| **Machine** | The machine with a link to its page |
+| **Packages** | Pending packages, the security updates among them |
+| **Containers** | The containers and the state of each image |
+| **Reboot** | Whether the system asks for a reboot |
+| **Checked** | When the machine was last asked |
+
+A container image is in one of these states:
+
+| State | Meaning |
+|---|---|
+| **up to date** | The registry has the same image for the tag |
+| **update available** | The registry has a newer image for the same tag |
+| **newer image pulled** | The newer image is on the machine, and the container still runs the old one |
+| **pinned** | The container names a digest. It never changes by itself. |
+| **local build** | The image was built on the machine and has no registry to compare with |
+| **unknown** | Proxer could not compare, for example because the registry did not answer |
+
+Above the table, two cards cover what is not on a machine: **Hub** shows modules and images with a newer version in the [hub](/software/hub/) (**Check the hub**, **Review & update…**), and **NAS** shows a pending update of a connected NAS.
+
+## Update one machine
+
+<Steps>
+
+1. On <Ui path="Machines > Updates" />, choose **Update…** in the row of the machine.
+
+2. Pick what to update:
+   - **apt packages** runs `apt-get upgrade --with-new-pkgs`. It installs new dependencies such as a new kernel, and never removes a package the way `dist-upgrade` can.
+   - **Docker compose stacks** pulls the images of each stack and runs `up -d`, which recreates the containers whose image changed.
+   - **Remove dangling images afterwards** runs `docker image prune -f`.
+   - **Reboot if required afterwards** reboots the machine when the system asks for it after the update.
+
+3. Choose **Update**. The page of the run shows the output of each step.
+
+</Steps>
+
+From the API the action is `upgrade`:
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "upgrade", "target": "web01", "options": {"apt": true, "docker": true, "reboot": true}}'
+```
+
+Without **Reboot if required afterwards**, a new kernel waits. The **Reboot** column shows it, and **Reboot…** in the row menu of <Ui path="Machines > Machines" /> restarts the machine when it suits you.
+
+Only Compose stacks are updated. A container started with `docker run` shows in the table, and Proxer does not recreate it: it does not know the options it was started with.
+
+## Update all machines in stages
+
+**Update all…** does not update everything at once. It takes one machine first, checks that it is healthy, and only then goes on.
+
+```mermaid
+flowchart TD
+  A[Update the pilot machine] --> B{Healthy within the time?}
+  B -- no --> X[Stop. No other machine is touched.]
+  B -- yes --> C[Update the next machine]
+  C --> D{Healthy?}
+  D -- no --> Y[Stop. The rest stays as it is.]
+  D -- yes --> E{More machines?}
+  E -- yes --> C
+  E -- no --> F[Done]
+```
+
+<Steps>
+
+1. Choose **Update all…**. The dialog **Update all machines, staged** opens.
+
+2. Pick the **Pilot machine**: one whose failure you can live with and that resembles the others, not the one that runs your DNS server.
+
+3. Set **Health check (seconds)**, between 10 and 1800 (120 by default): how long a machine may take to come back.
+
+4. Pick what to update, as for one machine, and choose **Update &lt;pilot&gt; first**.
+
+</Steps>
+
+Before the update, Proxer notes the state of each machine: which systemd units have failed and which containers run. After the update it asks until all of this holds, at most for the time you set:
+
+- the machine answers over SSH and the system has finished starting,
+- no unit has failed that was fine before,
+- every container that ran before runs again.
+
+Only what got worse counts. A unit that had failed before the update is not held against it.
+
+The first machine that fails its update or its health check stops the run. Machines after it are not touched, and the ones before it stay updated: there is no rollback of packages. The run log names the machine and the reason.
+
+From the API, a staged update is the action `upgrade` without a target and with `"all": true`, `"pilot": "web01"` and, if wanted, `"health_timeout": 300` in the options. A [job](/automation/jobs/) can run the same step on a schedule, for example every Sunday night.
+
+## Newer versions of container images
+
+The check above compares digests of the same tag: it finds a rebuilt `nginx:1.27`. A container with a fixed tag such as `immich-server:v2.4.1` never has that kind of update. For those, Proxer asks the registry for all tags of the repository and looks for higher ones of the same form. It asks without a login, so a private repository stays without an answer.
+
+Where one exists, the row of the container shows **newer version** and the button **Take over…**. The dialog **Newer version of &lt;container&gt;** offers up to two versions: the newest with the same first number ("same major version") and the newest of all ("a new major version"). For a database image such as `postgres` or `mariadb` only the first is offered, because its data does not move to a new major version by itself.
+
+The dialog then shows **What changes**: the place in the workspace where the tag is written (an input of a module, or the file of an [app](/software/apps/)) with the tag before and after. **Back up … first** is offered for a machine on Proxmox; when the backup fails, nothing is updated. **Update to &lt;tag&gt;** writes the new tag into the workspace in one commit and starts the run that brings it to the machine.
+
+Read the release notes of the image first. Some versions need more than a new image, and Proxer cannot know that.
+
+A container whose tag is nowhere in the workspace, because it was started by hand, has no place to write to. The dialog says so, and nothing is changed.
+
+## Known vulnerabilities
+
+With every update check, Proxer sends the list of installed packages and their versions to [OSV.dev](https://osv.dev/), a public vulnerability database, and stores the matches. Only package names and versions leave your network. On 32-bit Raspberry Pi OS there is no scan, because OSV.dev does not cover it.
+
+The lower part of the Updates page has four cards:
+
+- **Known vulnerabilities**: counts by severity, and how many are **fixable by an update**
+- **Proposed updates**: per machine, the packages whose update closes a finding, with **Install N fixes…**. Nothing is installed until you confirm.
+- **Linux kernel**: kernel findings apart. Only the running kernel counts, so they go away with a reboot into the fixed one.
+- **Findings**: every finding with its ID, package, installed and fixed version, and the machines it is on
+
+<Shot name="updates-vulns" alt="The lower part of the Updates page with the severity tiles, the card Proposed updates with one machine, and the list of findings" caption="Proposed updates are the short way: only the packages that close a known finding." />
+
+Each finding has a state that says what you can do:
+
+| State | What to do |
+|---|---|
+| **update available** | Install it: **Install N fixes…**, or a full update of the machine |
+| **fix released, not installable yet** | A fixed version exists, and the machine's package sources do not offer it yet. Check again later. |
+| **no fix yet** | The distribution has not released a fix. Nothing to install. |
+| **fixed kernel installed, reboot needed** | Reboot the machine |
+| **newer image available** | The finding is in a container image, and a newer image is there. Update the stack. |
+| **fixed upstream, image not rebuilt yet** | The publisher of the container image has not rebuilt it |
+
+**Install N fixes…** opens **Install security fixes on &lt;machine&gt;** and upgrades only the named packages (`apt-get install --only-upgrade`). Everything else on the machine stays at its version.
+
+A long list of findings is normal on any Linux system and says little by itself. Read it by state first: what is fixable by an update is work to do now, a finding with no fix yet is one to know about. The scan matches versions; it does not test whether a weakness can be reached on your machine.
+
+From the API, `GET /api/vulns` returns the last result.
+
+## Where the results are kept
+
+The results of the last check are files in the workspace folder that are not in git: `.proxer/updates.json` and `.proxer/vulns.json`, with a cache of the database answers in `.proxer/osv/`. They hold no secret, and a new check overwrites them.
+
+## Next
+
+- [Checks](/automation/checks/): the interval of the update check
+- [Jobs](/automation/jobs/): updates on a schedule
+- [Machine backups](/storage/machine-backups/): a backup before a larger update
+- [Update Proxer](/operate/update/): the update of Proxer itself

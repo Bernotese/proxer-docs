@@ -1,9 +1,178 @@
 ---
-title: Change rename delete
-description: To be written.
-draft: false
+title: Change, rename and delete machines
+description: Which change Proxer makes on the running machine and which one rebuilds it, how a rename reaches every place, and how a machine is deleted.
+sidebar:
+  label: Change, rename, delete
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">A machine lives longer than its first rollout. This page covers what happens when you edit its file, give it another name or take it out of the workspace, and how to see what else depends on it before you do.</p>
 
-This page is being written.
+## Change a machine
+
+Open <Ui path="Machines > Machines" />, choose the machine and edit it. **Save & commit** writes `vms/<name>.yaml` and commits it. The change reaches Proxmox VE with the next [rollout](/machines/rollout/); the bar at the top of the page takes you there.
+
+What the rollout does depends on the field:
+
+| You change | On Proxmox | Takes effect |
+|---|---|---|
+| Cores, memory | Set on the existing machine | VM: after a reboot. Container: at once. |
+| Boot disk, a data disk, a volume (larger) | The disk grows | At once. A smaller size is refused. |
+| A new data disk or volume | Added | At once. The module `disks` partitions and mounts a data disk. |
+| Network card: bridge, VLAN, firewall, MAC | Set on the card | At once on the virtual card |
+| Address, gateway, DNS | cloud-init is written again (VM), or the card is set (container) | VM: after a reboot. Container: at once. |
+| User, SSH keys | cloud-init is written again | After a reboot. The keys cloud-init wrote before stay on the guest. |
+| Tags, description, start at boot | Set | At once |
+| **Started** | The machine is started or shut down | At once |
+| Modules and their inputs | Nothing | With the software part of the rollout |
+| **Image**, **storage** of the boot disk, **node** | The machine is **replaced** | See below |
+
+Proxer never reboots a machine to finish a change. The plan marks the field with "takes effect after a reboot", and the reboot is yours: **Reboot…** in the row menu of the machine list.
+
+A module you remove from a machine is no longer checked or applied. The software it installed stays on the guest; Proxer does not uninstall.
+
+### When a change means a replace
+
+The image, the storage of the boot disk and the node cannot be changed on an existing clone. The editor says so before you save, in a red banner: **Saving this change means the VM is replaced**, with the field, the value now and the wanted one. If you save anyway, the plan holds a **replace** line, and the machine is deleted with all its disks and built again once you allow it. Everything about that is under [What a replace is](/machines/rollout/#what-a-replace-is).
+
+Two ways out:
+
+- Set the value back in the editor before or after saving.
+- On <Ui path="Machines > Drift" />, choose **Adopt** on the line of the image, storage or node. That writes the value the machine has into the file.
+
+To move a machine to another node without a rebuild, migrate it in Proxmox and then adopt the node.
+
+### From a file or the API
+
+The editor is one way to change the file. The same change through the API is a `PUT` of the whole machine:
+
+```bash title="On your computer"
+curl -X PUT https://proxer.home.arpa/api/vms/web01 \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @web01.json
+```
+
+`GET /api/vms/web01` returns the machine in the form `PUT` takes. `POST /api/plan/preview` with a machine in the body answers what saving it would mean, replace included, without saving. If you edit the files in a clone of the [workspace](/concepts/workspace/) instead, Proxer validates each file when it reads it; a file that does not load shows as an error in the plan.
+
+## Rename a machine
+
+A machine's name is in more places than its file: jobs target it, apps are placed on it, DNS records carry it, secrets and approvals are stored under it. A rename moves all of them in one go.
+
+<Steps>
+
+1. Save or discard open changes in the editor. The rename is locked while there are unsaved ones.
+
+2. On <Ui path="Machines > Machines" />, open the menu at the end of the row and choose **Rename…**.
+
+3. Enter the **New name** and choose **Rename**.
+
+</Steps>
+
+<Shot name="machine-rename" alt="The dialog Rename web01 with the field New name" caption="One commit changes the name everywhere in the workspace, then a run changes it on Proxmox." />
+
+What happens:
+
+1. **One commit** in the workspace: the file `vms/<name>.yaml` moves, and the name changes in jobs, apps, connections, certificates and the baseline.
+2. What Proxer keeps outside git moves along: the machine's secrets with their approvals, its place in machine groups, the last results of checks, updates and drift.
+3. A run named `vm-rename` sets the new name on Proxmox and moves the machine's DNS records. It fails when a record with the new name exists that Proxer does not own.
+
+The VM ID, the disks and the addresses stay as they are. Nothing is rebuilt.
+
+Proxer writes a journal (`.proxer/rename.json`) before the first step. If Proxer stops in the middle, the rename is rolled forward at the next start: it is never left half done and never rolled back.
+
+Things to know:
+
+- **The host name inside the guest** changes at the next restart of a VM, when cloud-init reads its data again. A physical host keeps the host name it gave itself.
+- **Free text is not rewritten.** Where the old name appears in a description, a command of a job step or a module input, the dialog lists the place under "These texts still have the old name" and leaves the text alone.
+- **No run may be going**, and your account has to reach every machine. An account limited to a machine group cannot rename.
+
+From the API, the rename is `POST /api/machines/web01/rename` with `{"name": "web02"}`.
+
+## Delete a machine
+
+Deleting takes two steps on purpose. The first takes the machine out of the workspace, the second deletes it on Proxmox, and only the second cannot be undone.
+
+<Tabs>
+<TabItem label="Web UI">
+<Steps>
+
+1. Open the machine and choose **Remove**. The question names what still uses the machine (see [See what depends on a machine](#see-what-depends-on-a-machine)).
+
+2. Confirm. Proxer deletes the file, commits, and opens the **Rollout** page. The VM is still on Proxmox and still runs.
+
+3. Stage 2 shows a **destroy** line. Tick **Allow destroying web01** and choose **Roll out**.
+
+</Steps>
+</TabItem>
+<TabItem label="CLI">
+
+After the file is gone from the workspace:
+
+```bash title="In the Proxer container"
+proxer plan
+proxer apply --allow-destroy
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X DELETE https://proxer.home.arpa/api/vms/web01 \
+  -H "Authorization: Bearer $PROXER_TOKEN"
+
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "apply", "options": {"allow_destroy": true, "destroy_vmids": [120]}}'
+```
+
+`destroy_vmids` limits the run to the machines you name. A token created with deletion approval does not delete at once: the call waits under <Ui path="Activity > Deletions" /> until a person confirms it.
+
+</TabItem>
+</Tabs>
+
+The destroy stops the machine and deletes it with every disk. Proxer does not make a backup first and does not delete existing backups: they stay on the backup storage, and [restoring](/storage/restore-a-machine/) from them is still possible in Proxmox.
+
+Until the destroy, the first step can be undone. Save the machine again under the same name and with the same **VM ID** (<Ui path="Activity > History" /> shows the file as it was), and the plan has nothing left to destroy.
+
+:::caution
+Proxer deletes the machine on Proxmox, not what names it in the workspace. A job, a DNS record or a proxy host that points to the machine is not cleaned up with it. Check the **References** card first.
+:::
+
+### Keep the machine, stop managing it
+
+To take a machine out of Proxer and keep it running, remove the tag `proxer` from it in Proxmox first (for a container also `proxer-ct`), then choose **Remove** in Proxer. Proxer touches only guests that carry its tag, so the plan shows no **destroy** line and the machine stays as it is.
+
+### Physical hosts
+
+**Remove** on a [physical host](/machines/physical-hosts/) deletes its file, its stored secrets and its check results. Nothing changes on the host. Proxer's login stays there until you run `sudo bash bootstrap.sh --remove` on it.
+
+## See what depends on a machine
+
+Two places answer "what breaks if I change this".
+
+The card **References** on the page of a machine lists **Used by** (jobs that target it, apps placed on it, DNS records and proxy hosts that point to it, certificates deployed to it) and **Uses** (its image, modules, secrets, subnets). The same card is on the pages of modules and jobs. The question before a removal reads from it. From the API: `GET /api/usage/machine/web01`.
+
+<Ui path="Machines > What runs where" /> turns the view around: one row per machine, with everything the workspace sets for it.
+
+| Column | Shows |
+|---|---|
+| **Apps** | The apps placed on the machine |
+| **Software** | Its modules, how many come from the baseline, and which job applies them ("applied by hand, by no job" when none does) |
+| **DNS records**, **Proxy hosts** | The names that lead to the machine, and the job or app that declares each |
+| **NAS folders** | Shares mounted on the machine |
+| **Backup** | The backup job that includes it |
+| **Other jobs** | Every other job that targets it |
+
+<Shot name="what-runs" alt="The page What runs where with one row per machine and the columns Apps, Software, DNS records, Proxy hosts, NAS folders, Backup and Other jobs" caption="Each entry links to the place where it is written down." />
+
+The page shows what is set, not whether it is so already: that is on the page of each part. The section **Not about a machine** below the table holds jobs and records that target no machine. From the API: `GET /api/what-runs`, or `GET /api/what-runs?machine=web01` for one.
+
+## Next
+
+- [Rollout](/machines/rollout/): the plan, the ticks, and the replace in detail
+- [Drift](/machines/drift/): adopt a value from Proxmox instead of changing the machine
+- [Machine backups](/storage/machine-backups/): make sure there is one before a replace or a destroy

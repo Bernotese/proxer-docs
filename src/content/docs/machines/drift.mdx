@@ -1,9 +1,143 @@
 ---
 title: Drift
-description: To be written.
-draft: false
+description: Find where a machine no longer matches the workspace, and decide per difference whether the file or the machine is right. Adopt, revert, fix.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Drift is a difference between a machine and its file that no pending change explains: somebody raised the memory in Proxmox, edited a configuration file over SSH, or stopped a service. This page covers how Proxer finds drift and the three ways to settle it.</p>
 
-This page is being written.
+## Drift and open changes
+
+Both mean "the machine and the workspace differ". The cause is on opposite sides:
+
+| | Open change | Drift |
+|---|---|---|
+| What changed | The file | The machine |
+| Found by | Comparing the workspace with the last rollout. No look at Proxmox. | A drift check that reads Proxmox and, where switched on, the guests |
+| Shown | In the bar at the top of every page | On <Ui path="Machines > Drift" />, and as a badge on the machine |
+| Settled by | A [rollout](/machines/rollout/) | **Adopt**, **Revert…** or **Fix** |
+
+A drift check cannot tell the two apart by itself: a field you changed and have not rolled out also shows in its list. Roll out first when the bar shows open changes, and what remains is drift.
+
+## What a drift check compares
+
+A drift check is a run that reads and changes nothing. It has two parts.
+
+**On Proxmox** it computes the [plan](/machines/rollout/#the-lines-of-the-plan) and lists every line of a machine that exists: a field that differs (cores, memory, a disk size, a network card, tags, the description, start at boot), a power state, a pending replace, a machine on Proxmox without a file (`destroy`), a machine that has a VM ID in its file and is gone from Proxmox (`missing`), and errors such as a disk that would shrink. A machine that waits to be created is not drift, and neither is an imported machine before its hand-over. This part covers every machine and needs no login on a guest.
+
+**On the guests** it runs the check of every module step, the same check a rollout runs before it fixes something: is the package installed, does the file have this content, is the service running. A step that differs becomes one line with the module and the step. This part is off by default and switched on per machine with **Check the modules on the guest during drift checks** in the editor (`guest_drift: true` in the file). It skips machines whose file says stopped, and [appliances](/machines/images/#appliances), which have no modules.
+
+Not every step can be checked without running it. A `command` step is checked through its `creates`, `unless` or `onlyif` condition; a step with nothing to read is left out of the drift list instead of being reported on a guess.
+
+Software that nobody described is not drift. A package you install by hand on a guest is not in any module, so Proxer has nothing to compare it with.
+
+## Run a drift check
+
+<Tabs>
+<TabItem label="Web UI">
+
+Open <Ui path="Machines > Drift" /> and choose **Check drift**. The page of the run opens; when it ends, the list is on the Drift page.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer drift
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "drift", "options": {"guests": true}}'
+
+# the last result
+curl https://proxer.home.arpa/api/drift \
+  -H "Authorization: Bearer $PROXER_TOKEN"
+```
+
+</TabItem>
+</Tabs>
+
+Proxer also runs the check by itself, every 15 minutes by default. The interval is on <Ui path="Activity > Checks" /> under **Drift**, together with the switch that turns the check off and the last result. Successful scheduled checks do not fill the list of runs: Proxer keeps the last ten.
+
+A drift check always covers all machines. An account limited to a machine group cannot start one; it sees the lines of its machines.
+
+## Read the list
+
+The status line above the table says when the last check ran and what it found, for example "Checked 4 minutes ago, 3 differences on 2 machines". <Lamp tone="ok" /> means the last check found nothing, <Lamp tone="drift" /> that it found differences. If the last check did not finish (Proxmox not reachable, a guest that did not answer), the page says so: the list may then be incomplete.
+
+<Shot name="drift-list" alt="The Drift page with three differences on two machines: memory changed on Proxmox, a tag removed, and a changed configuration file on a guest" caption="Infra lines come from Proxmox, guest lines from the check of a module step." />
+
+| Column | Shows |
+|---|---|
+| **Machine** | The machine, with a link to its page |
+| **Where** | `infra` for a difference on Proxmox, `guest` for one inside the machine, and the kind of plan line |
+| **What** | The field of the file, or the module and step, with a note |
+| **Now → wanted** | The value on the machine and the value in the file |
+
+On <Ui path="Machines > Machines" /> a machine with drift carries the badge **N drift**, and the counter **with drift** filters the list to those machines. The badge opens the Drift page for that machine only (`#/drift/web01`).
+
+## Settle a difference
+
+Each line has the buttons that fit it. The question is always the same: which side is right?
+
+```mermaid
+flowchart TD
+  A[A difference] --> B{Which side is right?}
+  B -- "the machine" --> C[Adopt: write the value into the file]
+  B -- "the file, on Proxmox" --> D[Revert: roll out the machine]
+  B -- "the file, in the guest" --> E[Fix: run the modules]
+```
+
+### Adopt
+
+**Adopt** writes the value Proxmox has into the file, in one commit ("adopt memory of web01 from Proxmox"). The machine is not touched. Use it when the change made in Proxmox was right and the file is behind.
+
+Adopt works for cores, memory, the size of the boot disk and of data disks, a container's swap, nesting and volume sizes, network cards (bridge, VLAN, firewall, MAC, DHCP or static address), tags, the description, start at boot, the power state and the user.
+
+It also works for the **image**, **storage** and **node** of a pending [replace](/machines/rollout/#what-a-replace-is). Adopting there sets the file back to what the machine was built with, and the replace is off the plan. This is the way out when you changed the image of a machine by mistake, and the way to finish a migration you did in Proxmox.
+
+Two things cannot be adopted:
+
+- **SSH keys.** Proxmox stores them in a form Proxer does not read back into the file. Change them in the editor.
+- **A guest difference.** A changed file inside the machine has no field in the workspace to write to. If the new content is right, change the module's input or the module, then roll out.
+
+Adopt sends the value the row shows. If Proxmox has another value by then, nothing is written and the page asks you to check again.
+
+### Revert
+
+**Revert…** opens the [Rollout](/machines/rollout/) page for the machine. It does not start anything: you read the plan there and choose **Roll out**, or **Infrastructure only** under **More options** to leave the guest alone. The rollout sets the fields on Proxmox back to what the file says.
+
+Lines of the kind `destroy` and `missing` have **Open rollout** instead. A `destroy` line is a machine on Proxmox without a file: [delete it](/machines/change-rename-delete/#delete-a-machine) with the tick on the Rollout page, or save its file again. A `missing` line is a machine that was deleted in Proxmox behind Proxer's back. The next rollout creates it again, empty, from its image. An imported machine that is gone shows as an error instead: remove its file.
+
+### Fix
+
+**Fix** is on guest lines. It starts a run that applies all modules of the machine (the action `configure`), not only the step in the line: every step is checked, and those that differ are fixed. Handlers run as in a rollout, so a changed configuration file restarts its service.
+
+To see first what the run would do, use **Check without changing** on the Rollout page of the machine.
+
+## Get told about drift
+
+With a notification channel set up, the event **New drift** sends what the last check found and the one before did not have. A difference you leave open is reported once, not every 15 minutes. Channels and events are on [Notifications](/setup/notifications/).
+
+A [job](/automation/jobs/) can run a drift check as a step, for example before a nightly rollout. A job step cannot adopt.
+
+## When the list is not what you expect
+
+- **An imported machine shows nothing.** Until the [hand-over](/machines/import/#let-proxer-manage-a-machine) Proxer compares nothing for it on purpose. After the hand-over, a drift check lists every difference between its file and Proxmox; adopt the ones where the machine is right before the first rollout.
+- **A guest line comes back after every fix.** Something on the guest changes the file again: a package's own post-install script, another tool, or two modules that write the same file. The run log of the fix shows the step; the note in the list shows the difference.
+- **No guest lines at all.** Guest checks are off for the machine. Switch **Check the modules on the guest during drift checks** on.
+- **A line of the kind `unreachable`.** Proxer could not log in to the guest, so its modules were not checked. A line of the kind `failed` is a step whose check ended with an error; the note has the output.
+
+## Next
+
+- [Rollout](/machines/rollout/): the plan behind every infra line
+- [Checks](/automation/checks/): intervals and switches of every check that repeats
+- [Modules](/software/modules/): how a step is checked and fixed

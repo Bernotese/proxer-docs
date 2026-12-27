@@ -1,9 +1,189 @@
 ---
-title: Create
-description: To be written.
-draft: false
+title: Create a machine
+description: The machine editor field by field, where its defaults come from, how to duplicate a machine, and the warnings when one does not fit on Proxmox.
+sidebar:
+  label: Create
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">A machine starts as a file in the workspace. This page covers the editor that writes that file: every group of fields, the defaults behind them, copies of existing machines, and what the editor tells you before anything reaches Proxmox.</p>
 
-This page is being written.
+Saving a machine writes `vms/<name>.yaml` and commits it. Nothing happens on Proxmox VE until you [roll out](/machines/rollout/). The editor is the same for a virtual machine and an LXC container; what differs for a container is on [Containers](/machines/containers/). A machine that already runs outside Proxer is not created here: [import it from Proxmox](/machines/import/) or add it as a [physical host](/machines/physical-hosts/).
+
+## Create a machine
+
+A VM needs an [image](/machines/images/) that has been built once. A container needs nothing: Proxer downloads its system template when the first container uses it.
+
+<Tabs>
+<TabItem label="Web UI">
+<Steps>
+
+1. Open <Ui path="Machines > Machines" /> and choose **New machine**. The editor opens at step 1 of 4, **Basics**.
+
+2. Pick the **Type**, enter a **Name**, and choose an **Image** and a **Size**. The type cannot be changed after the first save.
+
+3. Choose **Next** (or <kbd>Ctrl</kbd> <kbd>Enter</kbd>) to go through **Network & access** and **Modules**. A step you have opened once can be opened again from the row of steps.
+
+4. On the last step, **Preview**, read **What happens on Proxmox** (the plan for this machine) and **On the guest** (the modules that will run, baseline first).
+
+5. Choose **Save & review rollout**. Proxer writes the file, commits it and opens the **Rollout** page for this machine. **Save only** writes the file and stays out of the rollout.
+
+</Steps>
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/vms \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "web01", "image": "ubuntu-24.04", "cores": 2, "memory_mb": 2048,
+       "networks": [{"mode": "static", "address": "10.0.0.50/24", "gateway": "10.0.0.1"}]}'
+```
+
+Only `name` is required. A field you leave out gets its default (see [Where the defaults come from](#where-the-defaults-come-from)). The answer holds the machine as it was saved.
+
+</TabItem>
+</Tabs>
+
+<Shot name="vm-editor-basics" alt="The editor of a new machine at step 1, Basics, with the summary card Your machine on the right" caption="The card on the right sums up the draft. Show blueprint opens the files that saving would write." />
+
+A machine file as Proxer writes it:
+
+```yaml title="vms/web01.yaml"
+name: web01
+type: vm
+description: Web server
+image: ubuntu-24.04
+cores: 2
+memory_mb: 2048
+disk:
+  size_gb: 32
+disks: []
+networks:
+- mode: static
+  address: 10.0.0.50/24
+  gateway: 10.0.0.1
+user: proxer
+ssh_port: 22
+ssh_keys: []
+tags:
+- web
+started: true
+on_boot: true
+modules:
+- id: docker
+  inputs: {}
+guest_drift: false
+baseline: true
+imported: false
+dns_names: []
+```
+
+After the first rollout the file also holds `vmid`: Proxer writes the ID Proxmox assigned back into it. From then on the ID, not the name, is how Proxer finds the machine on Proxmox. All fields are listed in [Workspace files](/reference/workspace-files/).
+
+### See the result before you save
+
+The card **Your machine** has the button **Show blueprint** (key <kbd>B</kbd>). It shows, live for the draft, the YAML file, the Proxmox settings and the module steps in run order. The last step shows the same together with the plan.
+
+While you type, the editor has the API check the draft. A field the API refuses, for example an address without its prefix length, is named in the preview and at the top of the page, and nothing is saved until it is fixed. The editor also asks before you leave with unsaved changes. The save button shows a dot while there are any.
+
+## Basics
+
+| Field | In the file | What it does |
+|---|---|---|
+| **Type** | `type` | **Virtual machine** or **Container (LXC)**. Fixed once the machine is saved. |
+| **Name** | `name` | Lowercase letters, digits and hyphens. Starts with a letter, ends with a letter or digit, at most 63 characters. It is the file name, the name on Proxmox and the host name. To change it later, [rename the machine](/machines/change-rename-delete/#rename-a-machine). |
+| **Description** | `description` | Shown as the notes of the machine on Proxmox. |
+| **Image** | `image` | The image a VM is cloned from. The list shows each image with its template (`template #9000`) or **not built yet**, and the static templates from the settings. A container has **Template** here instead. |
+| **Size** | `cores`, `memory_mb`, `disk.size_gb` | A size card, or **Custom** for three sliders. |
+| **Storage** | `disk.storage` | Where the boot disk is created. Empty means the default storage. |
+| **Data disks** | `disks` | Further disks with partitions, see [Disks and network](/machines/disks-and-network/). Not on a container (it has **Volumes**). |
+| **Node** | `node` | Empty means the default node. |
+| **VM ID** | `vmid` | Empty means the next free ID on Proxmox. Locked once the machine exists there. |
+| **Tags** | `tags` | Comma separated. Shown as tags on Proxmox, and [jobs](/automation/jobs/) can pick machines by tag. `proxer` is always added, on a container `proxer-ct` as well. |
+| **Running** | `started` | The power state the machine should have. A rollout starts or stops it to match. |
+| **Start when the Proxmox host boots** | `on_boot` | The `onboot` flag on Proxmox. |
+
+The size cards are a shortcut for three fields:
+
+| Size | Virtual machine | Container |
+|---|---|---|
+| **Small** | 2 vCPU, 2 GB, 32 GB disk | 1 vCPU, 512 MB, 8 GB disk |
+| **Medium** | 4 vCPU, 4 GB, 64 GB disk | 2 vCPU, 2 GB, 16 GB disk |
+| **Large** | 8 vCPU, 16 GB, 128 GB disk | 4 vCPU, 4 GB, 32 GB disk |
+
+On a machine that exists, a size card never shrinks the disk. It says "keeps its 64 GB disk" and changes cores and memory only, because [disks only grow](/machines/disks-and-network/#what-proxer-never-does-to-a-disk).
+
+Image, storage and node behave differently once the machine exists on Proxmox: another value there means a [replace](/machines/rollout/#what-a-replace-is). The editor says so next to each of the three fields.
+
+## Network and access
+
+The step **Network & access** holds the network cards, the DNS names and the login.
+
+- **Network:** one to eight cards, each with a bridge, an optional VLAN tag and **DHCP** or **Static IP**. The details are on [Disks and network](/machines/disks-and-network/#network-cards).
+- **Further DNS names** (`dns_names`): names this machine gets on your DNS connections next to the one built from its name. See [DNS records](/network/dns/).
+- **User** (`user`): the account cloud-init creates in a VM. Proxer connects as this user over SSH.
+- **SSH port** (`ssh_port`): the port Proxer connects to. Change it only after a module has made the SSH server listen there.
+- **SSH public keys** (`ssh_keys`): one per line. Empty means the default keys from the settings. Proxer's own key is always added, otherwise it could not configure the guest.
+
+Proxer refuses to save two machines with the same static address or the same VM ID.
+
+## Modules
+
+The step **Modules** lists the modules of the workspace. Tick the ones this machine gets and fill in their inputs. The modules of the baseline run before the machine's own and are shown as such. How modules, inputs and the baseline work is on [Modules](/software/modules/).
+
+**Check the modules on the guest during drift checks** (`guest_drift`) makes the [drift check](/machines/drift/) also run this machine's modules in check mode.
+
+## Where the defaults come from
+
+A new machine is prefilled from three places. Each later one overrides the one before.
+
+1. **The settings.** <Ui path="Settings > Settings > Defaults for new machines" /> has **Node**, **Storage**, **Bridge**, **Default image**, **Default disk layout**, **SSH user** and **Default SSH public keys**.
+2. **The image.** An image can name the vCPUs, memory, disk size and modules a new machine starts with (tab **New machines** of the image editor, `vm_defaults`). Picking the image in the editor applies them.
+3. **What you set** in the editor.
+
+Two kinds of default exist, and they age differently:
+
+- Node, storage, bridge and SSH keys stay empty in the file and are looked up at every rollout. If you change the default node later, a machine without a `node` follows, which for a machine that exists means a replace. Name the node in the file when a machine must stay where it is. An empty storage is the exception: the disk of a machine that exists stays where it is, whatever the default storage is now.
+- Image and disk layout are written into the file when the machine is saved. Changing the default later changes no machine that exists.
+
+Without a default image, the editor starts a new VM with the first image that is built, or the first one defined.
+
+A file you write by hand and an API request are treated the same way: one that names no `image`, no `disk` or no `disks` gets the default image and the default layout.
+
+## Duplicate a machine
+
+**Duplicate…** in the menu of a machine's row, or **Duplicate** on its page, opens the editor for a new machine with the same settings: size, disks, image, network cards, tags and modules. Nothing is saved until you save it. The card **Before you save the copy** lists what the copy does not take over:
+
+- **Name, VM ID and MAC addresses** are new. The name counts on (`web01` becomes `web02`).
+- **A static address** is never copied. In a known [subnet](/machines/disks-and-network/#take-an-address-from-a-subnet) the card gets the next free address, otherwise the field stays open. Further DNS names are left out.
+- **Data and apps** stay on the original. The copy starts with empty disks, and an [app](/software/apps/) is not set up twice.
+- **Secret inputs** stored for the original are not copied. Where a module input refers to a secret of the secret store, the copy names the same secret. That alone gives it no access: saving approves the secret for the copy only as far as your own rights go. See [Secrets](/software/secrets/).
+- **Jobs** that go by tag, or that run on every machine, reach the copy too. Jobs that name the original do not.
+
+Physical hosts cannot be duplicated.
+
+## Read the fit warnings
+
+Before a run fails on Proxmox, the card **Your machine** (or **This machine**) says what does not fit. The same warnings are in stage 2 of the Rollout page, where a finding that concerns several machines is said once with all their names.
+
+| Warning | When it shows |
+|---|---|
+| **Memory** | The machines running on the node, with this one, have more memory than the node. Stopped machines do not count. |
+| **Disk** | The machine needs more space on a storage than is free there. A disk that exists counts with what it grows by. |
+| **Cores** | The machine has more cores than the node. Proxmox does not start such a VM. |
+| **Address** | A new static address belongs to another machine, host, Proxmox guest or node, or something answers on it. |
+
+The heading is **It does not fit**, **An address is taken**, or **It may not fit** when Proxmox does not say how large a node or a storage is.
+
+These are warnings. They lock no button and stop no run. Only what a plan changes is checked, so a machine that already runs gives no warning on a full node. Two limits follow from what Proxer can see:
+
+- Guests outside Proxer's pool are invisible to its API token and missing from the memory sum of the node.
+- On a thin-provisioned storage, a disk larger than the free space can still be created. It becomes a problem when it fills up.
+
+## Next
+
+- [Roll out](/machines/rollout/) the machine you saved.
+- [Disks and network](/machines/disks-and-network/) for data disks, partitions and network cards.
