@@ -1,9 +1,192 @@
 ---
 title: Service checks
-description: To be written.
-draft: false
+description: How modules prove that a service answers, when Proxer asks the checks, where you see the results and the last 24 hours, and how to add or tune a check.
 ---
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end of this page you know what a service check tells you and what it does not, where to look when a service stops answering, and how to give a module a check of its own.</p>
 
-This page is being written.
+The steps of a [module](/software/modules/) say that something is set up: a package is installed, a file is written, a unit was started. A service check says that the result answers: a web page gives a status, a port accepts a connection, a unit is running, a command succeeds. A module lists its checks under `checks` in its `module.yaml`, and the page of a module shows them under **Service checks**.
+
+A check runs on the machine itself, over the same SSH connection as the steps. So it also reaches a service that listens only on `127.0.0.1` or sits behind a firewall. A check changes nothing and never uses a secret.
+
+## The four kinds of check
+
+| Kind | Asks | Good when |
+|---|---|---|
+| `http` | A URL, with curl on the machine | The status is below 400, or the one the check expects. Redirects are not followed. The check can also ask for a text in the answer. |
+| `tcp` | A port, by default on `127.0.0.1` | The port accepts a connection. |
+| `service` | A systemd unit | The unit is active. |
+| `command` | A bash script, as root | It ends with exit code 0. Otherwise the last line it printed is the reason. |
+
+```yaml title="modules/myapp/module.yaml"
+checks:
+  - {name: Web page, http: "http://127.0.0.1:{{ inputs.port }}/login", expect: 200, contains: Sign in}
+  - {name: Database port, tcp: 5432}
+  - {name: Unit, service: nginx}
+  - {name: Accepts connections, command: pg_isready -q}
+```
+
+A check has one of three states:
+
+- <Lamp tone="ok">answers</Lamp>: the check was good.
+- <Lamp tone="bad">does not answer</Lamp>: the check was asked and failed. The reason is shown, for example `connection refused`, `HTTP 502, expected below 400`, `the unit is inactive` or `no answer within 5 s`.
+- <Lamp tone="none">not known</Lamp>: Proxer could not ask, for example because the machine is stopped or does not answer over SSH.
+
+## When the checks are asked
+
+### At the end of a rollout
+
+Every run that applies modules to a machine asks the checks of these modules once all modules are done: **Roll out software**, a full rollout, a job with a software step, the installation of an [app](/software/apps/). They are asked after the last module, not after each one, because a later module can restart or shut out the service of an earlier one.
+
+A service may need a moment to start. A check that is not good is asked again, every 2 to 5 s, for up to 60 s. A module can set another time per check with `wait`. If the check is still not good, its module counts as failed and so does the run, with the reason in the log:
+
+```text
+… web01: 2 service check(s)
+… web01 · MQTT port: connection refused, asking again for up to 60 s
+✘ web01 · mosquitto · check: MQTT port: 127.0.0.1:1883: connection refused
+```
+
+The checks of a module whose steps failed are not asked. A check run (**Check software**) and the drift check do not ask service checks at all.
+
+After the run, Proxer stores the checks of the machine as they were rendered, with the values of the inputs filled in, in `.proxer/service-checks/<machine>.json`. That copy is what is asked from then on.
+
+### Every few minutes
+
+A thread of the Proxer service asks the stored checks of every machine again, by default every 5 minutes. These rounds are not runs: they do not appear under <Ui path="Activity > Runs" /> and wait for nothing. Up to four machines are asked at the same time.
+
+A machine that a run is changing at that moment is left out until the run has ended, so a restart during a rollout does not count as an outage. Runs that only read do not hold the checks back.
+
+In these rounds, and when you ask by hand, a check that is not good is asked again for up to 10 s before it counts.
+
+### When you ask
+
+<Tabs>
+<TabItem label="Web UI">
+
+Open the machine. The card **Services** has the button **Check now**. It starts a run for this machine and shows the new answers when the run has ended.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer services          # every machine that has checks
+proxer services web01    # one machine
+```
+
+The command prints the log of the run, one line per check, and ends with exit code 1 if a check is not good:
+
+```text
+✔ web01 · mosquitto · Broker: answers (6 ms)
+✘ web01 · mosquitto · MQTT port: connection refused
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -s -H "Authorization: Bearer pxr_…" -H "Content-Type: application/json" \
+  -d '{"action": "service-check", "target": "web01"}' https://proxer.home.arpa/api/jobs
+```
+
+Without `target`, the run asks every machine that has checks. `GET /api/service-checks` returns the last results, with `?history=true` also the last 24 hours.
+
+</TabItem>
+</Tabs>
+
+In a [job](/automation/jobs/), the step **Service check** does the same. A run like this fails when a service does not answer, so a job can stop before its next stage.
+
+Two more places ask the checks: a [restore of a machine](/storage/restore-a-machine/) asks them when the machine is back, and a [restore test](/storage/restore-tests/) asks them inside its isolated copy.
+
+## Where you see the results
+
+**The machine.** The page of a machine or a physical host has the card **Services**. Each check is a row with its name, its module and what it asks, its state with the reason and since when, its answer time, and the last 24 hours as a bar. The head of the card says when the machine was asked last and how often it is asked.
+
+<Shot name="machine-services-card" alt="The card Services on the page of web01 with three checks: two that answer with their answer time and a green 24 hour bar, and one that does not answer with the reason connection refused and red cells at the end of its bar" caption="The bar covers 24 hours in steps of half an hour. A step is red if a check failed in it, and hollow if nothing was asked." />
+
+**The last 24 hours.** Proxer keeps a history of 24 hours per check, in steps of 15 minutes: how often the check was good, failed or could not be asked, and the mean answer time of the good answers. Older history is dropped. For longer records use a monitoring system.
+
+**Overview.** A check that does not answer is listed under **Needs attention**, for example "web01: MQTT port does not answer". The table **Machines** there shows the 24 hours of all checks of a machine in one bar.
+
+**Checks.** The row **Service checks** on <Ui path="Activity > Checks" /> sums up all machines, for example "12 services answer" or "1 of 12 services does not answer". The page as a whole is described in [Checks](/automation/checks/).
+
+**An app.** The page of an app shows the checks of its modules under **Does it answer?**
+
+**Notifications.** The event **Service does not answer** tells your [notification channels](/setup/notifications/) when a check that was good fails, and again when it answers. A machine that cannot be asked at all is one message, not one per check. There are no reminders: a service that stays down is reported once.
+
+## Checks that have not started yet
+
+Proxer asks what was rolled out last, not what the workspace says now. That has three consequences:
+
+- A check that you add to a module, and a changed input that a check uses, take effect on a machine with its next **Roll out software**.
+- A module that was on a machine before it had checks is not asked yet. The card **Services** names such modules: "the module has service checks that start with the next **Roll out software**".
+- The checks of a module end when the module leaves the machine: with **Remove from the machine…**, or with the next rollout after you took it out of the machine's list.
+
+A job that runs modules of its own on a machine brings their checks too. The card shows them with the job as their source.
+
+## Change how often they are asked
+
+Open <Ui path="Activity > Checks" />. In the row **Service checks**, an admin chooses the interval under **How often**: from **every 5 minutes** to **every day**, **another interval…** for any number of minutes from 1 to 1440, or **off**.
+
+The choice is saved as `service_check_interval_min` in `proxer.yaml`:
+
+```yaml title="proxer.yaml"
+service_check_interval_min: 15
+```
+
+With **off** (`0`), the checks are asked only at the end of a rollout and when you ask. The results on the pages then get old, and no notification is sent between runs.
+
+There is no switch for one check on one machine. To make a check optional, the module needs an input and a `when` on the check.
+
+## Add a check to a module
+
+<Tabs>
+<TabItem label="Web UI">
+
+Open the module under <Ui path="Building blocks > Modules" />, choose **Edit source** and open the tab **Service checks**. **Add check** adds a row with **Name**, **Asks for** (**HTTP answer**, **Open port**, **Running unit** or **Command**), the value, and **Only when**. An HTTP check also has **Expected status** and **Answer contains**.
+
+Other options (`timeout`, `wait`, `loop`, `host`, `address`, `verify`, `isolated`) are written on the tab **YAML**. The form keeps them.
+
+</TabItem>
+<TabItem label="YAML">
+
+```yaml title="modules/myapp/module.yaml"
+checks:
+  - name: Web page
+    http: "https://{{ inputs.domain }}/"
+    address: 127.0.0.1          # ask the machine itself, with the name in the request
+    expect: [200, 302, 401]     # a page behind a login
+    verify: false               # a certificate that is not trusted
+    wait: 180                   # a slow starter
+  - name: Metrics port
+    when: inputs.metrics
+    tcp: "{{ inputs.metrics_port }}"
+```
+
+</TabItem>
+</Tabs>
+
+Saving a module from the hub marks it as modified. An update from the hub then asks whether to keep your version.
+
+What makes a good check:
+
+- **Name it after what a person would miss.** The name is what the card and the notification say: "Web page", not "curl".
+- **Prefer `http`, `tcp` and `service` to `command`.** A command runs as root every few minutes. It must only look.
+- **Expect what the page gives without a login.** For a page behind a login that is `expect: [200, 401]`. For "anything but a server error", as behind a reverse proxy, `expect: [2xx, 3xx, 4xx]`.
+- **Raise `wait` for slow starters.** A database or a Java application can need minutes after its unit is active. `wait` goes up to 900 s.
+- **Mark what needs the outside world.** A check that asks another machine or the internet gets `isolated: false`, so a restore test leaves it out.
+
+Every option with its default and limits is in the [module.yaml reference](/reference/module-yaml/#service-checks). An [app set](/software/write-an-app-set/) can bring checks in the same format.
+
+## Limits
+
+- **A check asks from the machine itself.** A good check does not prove that other machines reach the service. A firewall, DNS or a reverse proxy in front are not covered, unless the check asks that address on purpose.
+- **No secrets, no logins.** A check is stored and shown as it is rendered. The linter refuses a check that uses a secret input or `secret()`.
+- **HTTPS needs curl on the machine.** Without curl, plain HTTP still works and an HTTPS check is *not known*.
+- **One attempt takes at most 60 s** (`timeout`, default 5 s).
+- **No check on a machine Proxer does not log in to**: an appliance, an imported machine without the `proxer` tag, a physical host before its first connection check.
+- **A machine that is down is not an outage of each service.** If Proxmox reports the machine as not running, or the login over SSH fails, its checks become *not known* and the machine is reported once. A machine that is switched off in its file (`started: false`) is not asked at all.
+- **Service checks are no monitoring system.** They have one interval for all machines, 24 hours of history and a message on a change of state.

@@ -1,9 +1,304 @@
 ---
 title: Apps
-description: To be written.
-draft: false
+description: Install a finished application such as Paperless-ngx from an app set, give it a database, storage and an address, update it after a backup and remove it.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">An app set describes a finished application: its containers, its questions, its passwords and the modules that set it up. An app is one installation of a set on a machine. This page takes Paperless-ngx from the hub to a running app and covers what you do with it afterwards.</p>
 
-This page is being written.
+## How an app is stored
+
+A [module](/software/modules/) sets up one thing on a machine. An **app set** combines modules into an application. It is a folder `sets/<id>/<version>/` in the workspace with a `set.yaml` and the files it uses, usually a compose file. An **app** is one file, `apps/<id>.yaml`: the set, its version, the machine and your answers.
+
+```yaml title="apps/paperless.yaml"
+# Managed by Proxer. Safe to edit by hand; the UI reads this file.
+id: paperless
+name: Paperless-ngx
+set: paperless-ngx
+version: 1.0.0
+machine: docs01
+values:
+  documents: /data/paperless
+  ocr_language: deu+eng
+needs:
+  database:
+    use: bundled
+    engine: postgresql
+```
+
+Nothing else is written down. On every run, Proxer works out the modules of the app from the set and the answers:
+
+```mermaid
+flowchart LR
+  S["App set 1.0.0<br/>set.yaml, compose.yaml"] -->|questions, templates| W["Modules<br/>of the app"]
+  A["apps/paperless.yaml"] -->|answers| W
+  W -->|own| C["compose-app@paperless"]
+  W -->|shared| D["docker"]
+```
+
+- **The app's own modules** run as copies named after the app, for example `compose-app@paperless`. Two apps that both use `compose-app` fit on one machine.
+- **Shared modules** such as `docker` belong to the machine. Saving the app adds a missing one to the module list of the machine (`vms/docs01.yaml`). One that is there keeps its inputs. Removing the app leaves it.
+
+The app's own modules do not appear in the file of the machine, but they run in every rollout, check and drift check of that machine, like the modules of the baseline. The module list of the machine shows them. You change them in the app.
+
+The fields of both files are in the [app set YAML reference](/reference/app-set-yaml/).
+
+## Install Paperless-ngx
+
+You need a machine that Proxer manages and reaches over SSH. For an app with containers, use a VM: Docker in an LXC container works, but Proxmox recommends a VM, and an unprivileged container cannot mount NFS shares.
+
+<Tabs>
+<TabItem label="Web UI">
+<Steps>
+
+1. Open <Ui path="Apps" /> and choose **Add app**. The page **Add an app** lists the app sets of the workspace first, then those the hub has besides.
+
+2. On the card **Paperless-ngx**, choose **Get and choose**. Proxer downloads the set from the [hub](/software/hub/), checks its checksum and commits it to `sets/paperless-ngx/1.0.0/`. No machine is touched. For a set that is in the workspace already, the button is **Choose**.
+
+3. Fill in the form (see [what the form asks](#what-the-form-asks)). The card **What will happen** on the right follows every change: errors, the modules and where they are set up, the containers with their ports, and the number of passwords Proxer generates. **The file apps/paperless.yaml** shows what is saved.
+
+4. Choose **Save and install**. Proxer installs the modules the set needs and the workspace lacks from the hub (here `docker` and `compose-app`), then makes one commit with `apps/paperless.yaml` and the changed module list of `docs01`. Then it starts the run `app-install` and opens its log.
+
+5. When the run has finished, open <Ui path="Apps > Paperless-ngx" />. The state is <Lamp tone="ok">answers</Lamp>, and **Open** leads to the application.
+
+</Steps>
+</TabItem>
+<TabItem label="CLI">
+
+The CLI fetches a set and starts the runs. It cannot write the file of an app: save the app in the web UI or through the API, then install it.
+
+```bash title="In the Proxer container"
+proxer hub install --app-set paperless-ngx
+proxer app install paperless
+proxer app list
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+P=https://proxer.home.arpa
+H="Authorization: Bearer pxr_…"
+J="Content-Type: application/json"
+APP='{"id": "paperless", "set": "paperless-ngx", "machine": "docs01", "values": {"documents": "/data/paperless"}}'
+
+curl -s -H "$H" -H "$J" -X POST $P/api/hub/app-sets/paperless-ngx/install -d '{}'
+curl -s -H "$H" -H "$J" -X POST $P/api/apps/preview -d "$APP"
+curl -s -H "$H" -H "$J" -X POST $P/api/apps -d "{\"app\": $APP}"
+curl -s -H "$H" -H "$J" -X POST $P/api/jobs -d '{"action": "app-install", "target": "paperless"}'
+```
+
+`preview` changes nothing and returns `ok`, `errors`, `warnings`, the modules with their steps, the containers and the file. `POST /api/apps` answers 422 with the same errors when the app cannot be saved.
+
+</TabItem>
+</Tabs>
+
+**Save only** writes the file and leaves the machine alone. The app is then <Lamp tone="warn">not installed yet</Lamp>, and its page has the button **Install**. A rollout of the machine also sets it up, because the app's modules are modules of that machine.
+
+<Shot name="apps-form" alt="The form Add Paperless-ngx with the cards Name and place, Settings, Database and Address, and What will happen on the right" caption="What will happen is the preview: it changes with every answer and blocks saving while it has an error." />
+
+## What the form asks
+
+### Name and place
+
+**Name** is what the web UI shows. **ID** is the name of the file, of the module copies and of the folder for the passwords in the secret store. It has up to 32 lowercase letters, digits and dashes. The ID and the **Machine** are fixed after the first save, because Proxer does not move data.
+
+The list of machines starts with the one that fits best and says what speaks against the others. The facts come from **Look at the machines**: Proxer reads over SSH how much disk space and memory is free, whether Docker runs, which database servers answer and which disks and shares are mounted. It changes nothing, it runs only when you press the button, and it looks at running VMs and containers. A machine nobody has looked at carries the note "Proxer has not looked at this machine yet". The set also names the size a new machine should have (for Paperless-ngx: 2 cores, 4 GB of memory, a disk of 32 GB), and a machine with less than three quarters of that free is marked **too small**.
+
+### Settings
+
+These are the questions of the set (`ask`), each with its default. Three kinds need a word:
+
+- **A password, key or token** you type in goes to the [secret store](/software/secrets/), never into `apps/<id>.yaml`. To use an entry that is there already, answer with `vault:<name>`; you need read access to it. When you change the app later, an empty field keeps the stored value.
+- **A place for data** (type `storage`) is a select list. *A folder of the app on the machine's disk* is `/opt/stacks/<app>/<question>`. A mounted disk or share of the machine is offered with its free space; Proxer appends a folder named after the app. An NFS share of a [NAS connection](/storage/nas/) is written as `nas:<connection>:<path on the NAS>`; Proxer then mounts it under `/mnt/<app>/<question>` with the module `nfs`. The share has to be open to the machine already, and the user the app runs as needs write access on the NAS.
+- **Passwords the set generates** are not asked at all. The first run creates them in the secret store as `inputs/_app.<id>/<key>`. For Paperless-ngx these are `secret_key`, `admin_password` and `database_password`. Read the first login from there.
+
+### Database
+
+A set that needs a database says which choices it allows. The form lists them under **Where its data is kept**, the suggestion first:
+
+| `use` | In the form | What happens |
+|---|---|---|
+| `bundled` | PostgreSQL in a container of the app | The compose file of the app starts the database. Nothing else uses it. |
+| `existing` | PostgreSQL 17.4 on db01 | A server that **Look at the machines** found gets a database and a user for this app, both named after the app. Its other databases are not touched. |
+| `new` | New PostgreSQL on db01 | The module `postgresql`, `mariadb` or `mysql` installs a server on that machine (default: the machine of the app), then as with `existing`. Other apps can use it afterwards. |
+
+For `existing` and `new` the app gets a module of its own on the machine of the server, `postgresql-database` or `mysql-database`. You never pick these two yourself. A server that does not fit is listed too and says why: the wrong version, a missing PostgreSQL extension, or a container that does not publish its port.
+
+Watch for these effects on the server:
+
+- A server that listens on its own machine only is switched to listen on the network and restarts once. The preview says so.
+- The app's user may connect from the address of the app's machine only. When both are on one machine, PostgreSQL allows the networks of that machine, and MariaDB and MySQL allow any host, because the address of a container is not known before.
+- A firewall on the database machine has to let the app in on the database port. Proxer warns but does not open it.
+
+The choice is fixed with the first save. To move an app to another database, remove it and add a new one.
+
+### Address
+
+The card appears when the set says what the application publishes. Leave **DNS name** empty, and the app is reached at the address and port of its machine. Type a name, and Proxer asks your connections what they have for it and suggests the rest:
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **DNS record** | `address.dns` | The [DNS connection](/network/dns/) that gets a record for the name. *None from Proxer*: you set the record yourself, or a wildcard record covers it. |
+| **Reverse proxy** | `address.proxy` | The [proxy connection](/network/proxy/) that gets a host for the name. *None*: the name leads to the machine, and the port stays in the URL. |
+| **Certificate** | `address.certificate` | A certificate of the secret store, one the proxy has (`npm:<id or name>`), or a new one (*Have a new one issued (Let's Encrypt)*). *None*: plain HTTP. Needs a proxy. |
+| **Record points to** | `address.target` | Where the record points, when that is not the proxy (or, without one, the machine). Needed when the proxy is reached from outside through another address. |
+| **Access list** | `address.access_list` | An access list of the proxy, by its name. |
+
+```yaml title="apps/paperless.yaml" {4-8}
+id: paperless
+set: paperless-ngx
+machine: docs01
+address:
+  name: docs.home.arpa
+  dns: technitium
+  proxy: npm
+  certificate: certs/home-arpa
+```
+
+A new certificate needs a DNS connection that can set TXT records for the zone of the name. Proxer then writes a [certificate definition](/network/certificates/) with the ID of the app next to the app's file, and the first install issues it.
+
+**What Proxer did not create stays as it is.** If a record or a proxy host with this name exists and is not Proxer's own, the preview shows a conflict and saving is blocked. Tick **Take over what has this address now**, and Proxer records them as its own when it saves; the next install then changes them. An access list on such a host is kept. A proxy host that serves other names too is taken over on the page of its connection.
+
+The record and the host belong to the app. They are in no list of a connection and in no job, and a job step that wants the same name is an error. An account that is limited to some machines cannot give an app an address.
+
+## What the install run does
+
+The run `app-install` works on the app alone. The other modules of the machine do not run.
+
+<Steps>
+
+1. **An update starts with a backup**, see [update an app](#update-an-app). A first install does not.
+
+2. **The database comes first.** When the database is on another machine, Proxer runs the server module and the app's database module there.
+
+3. **Then the machine of the app.** Proxer runs the app's own modules, the shared modules they need and what those require, in the order of their `requires` and `order`. Generated passwords are created when a module first reads them. For Paperless-ngx, `docker` installs Docker's own packages and `compose-app@paperless` writes `/opt/stacks/paperless/compose.yaml` and `.env`, pulls the images and starts the containers. A Docker from the distribution (`docker.io`) is replaced; images, volumes and containers stay, and the preview warns.
+
+4. **The service checks** of these modules are asked on the machine, again and again for up to the time each check allows. A check that still fails makes the run fail.
+
+5. **The address is set up last:** the certificate (issued when it is new), then the proxy host, then the DNS record. Only what belongs to this app changes on the connections. When the address of the app changed, the old record and host go once the new ones work.
+
+6. **The check `Address`** asks the name through the proxy.
+
+</Steps>
+
+The modules of an app build on each other, so the run stops at the first one that fails. The log has the reason, and the run can be repeated: every module checks before it changes. After the modules and their checks have passed, Proxer records the set, its version and the images of the containers in `.proxer/apps-running.json`. That record is what later tells an update from a repair.
+
+Runs are described in [Runs and history](/automation/runs-and-history/).
+
+## Check that it answers
+
+An app is set up when it answers, not when its containers have started. Its [service checks](/software/service-checks/) end the install run and are asked again every few minutes. There are three kinds, in the order of the way a request takes:
+
+1. **The modules' own**, for example whether all containers of the compose file run and the page answers on the machine.
+2. **The set's own** (`checks` in `set.yaml`), for example a page only a working application delivers.
+3. **`Address`**, for an app with a DNS name and a proxy. It is asked on the machine of the app and goes straight to the proxy, so it says nothing about DNS. It verifies the certificate when Proxer issued it.
+
+The page of the app starts with a chain: **Address**, **Proxy**, **App**, **Database**, **Machine**, **Node**, **Backup**. Each part says how it is, and the line is cut before a part that is broken. When only `Address` fails, the application is fine and the proxy is the place to look: the chain shows **App** as "answers on its machine" and **Proxy** as "does not get through".
+
+<Shot name="apps-page" alt="The page of the app Paperless-ngx: the chain from address to backup, the card Does it answer? with three checks and their last 24 hours" caption="The chain is cut before the part that is broken." />
+
+| State | Meaning |
+|---|---|
+| <Lamp tone="ok">answers in 42 ms</Lamp> | Every check passed. |
+| <Lamp tone="bad">does not answer since 14:05</Lamp> | A check fails. Hover for the check and its reason. |
+| <Lamp tone="warn">not installed yet</Lamp> | Saved, and no install run has finished. |
+| <Lamp tone="bad">installation failed</Lamp> | The last install run failed before the app ever ran. |
+| <Lamp tone="bad">does not work out</Lamp> | The app has no modules: its set is missing or broken, its machine is gone, or a module is in the machine's own list too. The page says which. |
+| <Lamp tone="busy">being installed</Lamp> | A run works on it. |
+| <Lamp tone="none">installed, nothing checks it</Lamp> | No module and no set brings a check. |
+
+An app that does not work out has no modules. The other modules of its machine run as usual.
+
+## Change an app
+
+**Change** opens the form again. You can change the name, the answers and the address. Saving changes the workspace; the machine follows with the next install. For new answers alone, **Set up again** in the menu of the app starts it: it checks every part and repairs what differs.
+
+## Update an app
+
+There are three ways an app gets something newer.
+
+**A newer version of the set.** A version from the hub is installed next to the one you have (<Ui path="Building blocks > Modules > Hub" />, section **App sets**, **Look at 1.1.0**). Apps stay on their version. The list of apps then shows the badge "version 1.1.0 is there", and the page of the app the button **Update to 1.1.0**:
+
+<Steps>
+
+1. Choose **Update to 1.1.0**. The form opens with the new version and its questions. Read **What will happen**: it names the containers whose image changes and what the new version no longer has.
+
+2. Choose **Save version 1.1.0**. Only the workspace changes. The app now shows "1.1.0 not installed".
+
+3. On the page of the app, choose **Install 1.1.0**. The dialog has the tick **Back up docs01 first**. Choose **Update**.
+
+</Steps>
+
+**A newer image than the set has.** The page [Updates](/machines/updates/) finds newer tags of the images that run. **Take over…** writes the tag to `images` in the file of the app and starts the install:
+
+```yaml title="apps/paperless.yaml" {4-5}
+id: paperless
+set: paperless-ngx
+machine: docs01
+images:
+  ghcr.io/paperless-ngx/paperless-ngx: 3.6.4
+```
+
+An entry counts only while it is newer than the tag in the set. When the set catches up, the set wins.
+
+**A changed set of your own.** Changing an image in a set without raising its version is an update of every app on that version too.
+
+In all three cases the same rules hold:
+
+- **The backup comes first.** The run backs up the machine of the app, and the machine of its database, with Proxmox ([machine backups](/storage/machine-backups/)). Without a backup storage, or when the backup fails, nothing changes. With two backup storages the run cannot choose and stops.
+- **Only `app-install` updates.** A rollout of the machine leaves an app whose update waits as it is and logs "the app 'paperless' stays as it is. Its update from 1.0.0 to 1.1.0 needs a backup first: run app-install".
+- **The backup holds whole machines.** Going back to it takes back everything else on them. Data on a NAS is not in it; the preview names those answers.
+- **A physical host is not backed up.** Proxmox cannot do that. The tick is off and fixed: back the host up yourself first. Through the API, start the run with the option `backup: false`.
+- **A failed update restores nothing.** The log says how to go back: [restore the machines](/storage/restore-a-machine/) from the backup and save the app with the version before. Repeating the run within 24 hours uses the backup from the first try.
+- **The database keeps its major version.** An update that would start PostgreSQL 18 on data of PostgreSQL 17 is refused, up or down, and the same holds for MariaDB, MySQL and MongoDB. Proxer reads the version from the image tag, so it does not notice an image without a version in its tag.
+
+:::caution
+Taking the tick at the backup away leaves no way back when the new version changes its data on the first start.
+:::
+
+When a new version of a set drops a module, what that module set up stays on the machine. The preview warns.
+
+## Remove or forget an app
+
+Both are in the menu of the app.
+
+**Remove…** starts the run `app-remove`:
+
+1. The DNS record and the proxy host go first, so that nobody is led to an application that is about to stop.
+2. The `remove` steps of the app's own modules run. `compose-app` stops and deletes the containers and networks, `compose.yaml` and `.env`.
+3. `apps/<id>.yaml` is deleted in a commit, together with the secrets you typed in.
+
+**Removing an app deletes no data.** These stay:
+
+- folders and volumes on the machine, and data on a NAS,
+- the database on a server (its user can no longer log in),
+- the passwords Proxer generated (`inputs/_app.<id>/…`), because the data may need them. An app with the same ID gets them again,
+- shared modules such as `docker`,
+- a certificate definition, which is renewed until you delete it.
+
+A removal that fails leaves the app in the workspace and can be repeated. If a module of the app has no `remove` steps, the run refuses to start; then only **Forget…** is left.
+
+**Forget…** deletes `apps/<id>.yaml` and the typed-in secrets and touches no machine. The application keeps running, but Proxer no longer checks or updates it. Nobody wants its DNS record and proxy host any more: the next apply of those connections removes them.
+
+A token whose deletions need approval waits for a person before `app-remove` and before forgetting an app ([permissions](/ai/permissions/)).
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "the set needs Proxer 0.25.0 or newer" in the preview | The set uses something this release does not have | [Update Proxer](/operate/update/), or take an older version of the set |
+| "docs01 has 'compose-app@paperless' already in its module list" | The machine lists the same copy itself | Take it out of the module list of the machine, or give the app another ID |
+| "needs.database: Proxer has found no such server on db01" | The last look at the machine is old, or the server was down | **Look at the machines**, then choose again |
+| "an LXC container cannot mount NFS shares" | The app's machine is an unprivileged container and an answer names a NAS share | Use a VM, or a folder of the machine |
+| "no update without a backup: 'paperless' stays as it is" | No backup storage, two of them, or the backup failed | Set up [machine backups](/storage/machine-backups/); the dialog says what is missing |
+| The run ends with "is not completely set up … the run can be repeated" | A module, a check or the address failed; the line above says which | Fix the cause and start **Install** or **Set up again** |
+
+## Next
+
+- [Write an app set](/software/write-an-app-set/) of your own, from nothing or from a compose file.
+- [App set YAML](/reference/app-set-yaml/) for every field of both files.
+- [Service checks](/software/service-checks/) for how checks are asked and where their history is.
