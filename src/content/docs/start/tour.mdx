@@ -1,9 +1,134 @@
 ---
-title: Tour
-description: To be written.
-draft: false
+title: Tour of the web UI
+description: The areas of the side bar and what each is for, the Overview and Requirements pages, the search, the keyboard shortcuts and how states are shown.
+sidebar:
+  label: Tour
 ---
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">After this page you know where things are in the web UI, how to get to any page or machine with a few keys, and how to read the lamps and the bar of open changes.</p>
 
-This page is being written.
+## The layout
+
+The side bar on the left holds the areas. An area with more than one page shows its pages as tabs at the top of the content. A page about one single thing (a machine, a job, a module, a connection) has no tabs and a way back to its list.
+
+<Shot name="tour-layout" alt="The web UI with the side bar on the left, the tabs of the area Machines at the top and the list of machines" caption="Side bar: areas. Tabs: the pages of the open area." />
+
+| Area | Pages | What it is for |
+|------|-------|----------------|
+| **Overview** | Overview, Requirements | Whether everything is all right, and what each function needs. |
+| **Apps** | Apps | Finished applications that Proxer sets up on a machine from an app set. |
+| **Machines** | Machines, Rollout, Drift, What runs where, Updates, Images | VMs, containers and physical hosts: create, roll out, compare with reality, update. Images are the templates new VMs are cloned from. |
+| **Network** | Addresses, DNS records, Proxy, Certificates | Subnets and free addresses, records on your DNS server, proxy hosts, Let's Encrypt certificates. |
+| **Storage and backups** | Backups, Storage | Backups of the machines and of Proxer itself, the storages of Proxmox and a NAS. |
+| **Activity** | Runs, Jobs, Checks, Schedules, Deletions, History | What ran and runs, saved jobs, the checks that repeat, what is scheduled, deletions that wait for approval, the git history of the workspace. |
+| **Building blocks** | Modules, Variables, Secrets, Code | What machines are built from: modules (with the hub and the baseline), every input value, the secret store, the files of the workspace. |
+| **Settings** | Settings, Proxer service, Connections, Notifications, Users, Your account, Proxer update, System log | Proxer itself: defaults, the Proxmox connection, external systems, channels, accounts, updates. |
+
+What you see depends on your account. **Proxer service**, **Users** and **System log** are for admins. An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) does not get the pages that are about every machine at once, such as **Settings**, **Connections** or **Code**. The tab **Deletions** appears once a deletion has waited for approval.
+
+### The foot of the side bar
+
+Below the areas, the side bar shows the state of the system and your account:
+
+- **The Proxmox connection.** A lamp and the name of the default node while Proxmox answers. Otherwise **Proxmox unreachable** or **No Proxmox token**. The line leads to <Ui path="Settings > Proxmox connection" />.
+- **Runs.** How many runs are going and how many wait, while there are any. The line opens the run.
+- **Update.** For admins, the version of a newer release of Proxer. The line opens **Proxer update**.
+- **Your name and role.** Opens **Your account**.
+- **Light or dark**, **Log out**, and the version number, which opens the list of keyboard shortcuts.
+
+On a phone, the areas are a bar at the bottom with up to four areas and **More**, which opens the rest of the side bar.
+
+## Overview
+
+The **Overview** is the page Proxer opens after the login. Its heading answers one question: is everything all right? With one thing wrong, the heading names it. With several, it counts them. With nothing, it says **Everything is as it should be**.
+
+<Shot name="overview-needs" alt="The Overview with the list of what needs attention, the cards Machines, Where there is room and Today" caption="The list at the top holds what needs you, the worst first. Each line leads to the page that fixes it." />
+
+Below the heading:
+
+- **The list of what needs you**, the worst first: Proxmox unreachable, deletions that wait for approval, machines that are not as specified, failed runs of the last 24 hours, services that do not answer, security updates, disks that are almost full, certificates that failed or expire, missing backups, drift. Each line leads to the page where you act. The list is absent when there is nothing to show.
+- **Apps** and **Machines**: each with its state, the answers of its services over the last 24 hours and its last backup.
+- **Where there is room**: the memory of each Proxmox node and the free space of the storages.
+- **Today**: what is still scheduled and what ran since midnight.
+
+The Overview changes nothing. Each part loads on its own, so the page works while Proxmox does not answer and says what is missing. In a new installation without machines it shows **Create the first machine** with the buttons for the next step.
+
+## Requirements
+
+Many functions rest on another part. An app update makes a backup first, so it needs a backup server. A certificate needs a DNS connection that can set TXT records. <Ui path="Overview > Requirements" /> lists every function with what it needs, whether that is there, and a link to the page where you set it up.
+
+<Shot name="requirements-groups" alt="The Requirements page with the groups Something is missing, Works with something left to set up, and Not set up" caption="Only the first group needs action: functions you use that cannot work yet." />
+
+| Group | Meaning |
+|-------|---------|
+| **Something is missing** | You use the function, but it cannot work until the missing part is there. The Overview counts these. |
+| **Could not be checked** | Proxmox did not answer. |
+| **Works, with something left to set up** | Only optional parts are missing. |
+| **Not set up** | Nothing waits for it. Set up what you want to use. |
+| **Ready** | Everything is there. Folded. |
+
+The same information is on the pages themselves: **Good to know** below the title of a page opens what the functions of that page need and what to know before you rely on them.
+
+Requirements is about functions. Whether Proxer itself can reach Proxmox and create a first machine is a different check: [Ready to roll out?](/setup/first-login/#check-that-proxer-is-ready).
+
+## Search
+
+<kbd>Ctrl</kbd> <kbd>K</kbd> (on a Mac <kbd>⌘</kbd> <kbd>K</kbd>) or <kbd>/</kbd> opens the search. It finds pages, apps, machines, physical hosts, images and modules by name, and images and apps also by their ID. <kbd>↑</kbd> and <kbd>↓</kbd> move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes. The search jumps to things. It does not search inside files or logs.
+
+## Keyboard shortcuts
+
+Shortcuts work while the cursor is not in a field and no dialog is open.
+
+| Key | Action |
+|-----|--------|
+| <kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd> | Search and jump |
+| <kbd>D</kbd> | Open the Overview |
+| <kbd>1</kbd> to <kbd>6</kbd> | Open an area of the side bar, in its order (Apps is 1) |
+| <kbd>,</kbd> | Open the settings |
+| <kbd>T</kbd> | Switch between light and dark |
+| <kbd>?</kbd> | Show the version and this list |
+| <kbd>Ctrl</kbd> <kbd>Enter</kbd> | In the machine editor: next step, or save |
+| <kbd>B</kbd> | In the machine editor: show or hide the blueprint (the YAML) |
+| <kbd>Esc</kbd> | Close a dialog |
+
+The complete list is in the [shortcuts reference](/reference/shortcuts/).
+
+## Light and dark
+
+The web UI follows the setting of your operating system. <kbd>T</kbd> or the sun and moon button at the foot of the side bar switches. The choice is stored in the browser, not in your account. Switching back to what the system asks for forgets the choice, so the UI follows the system again.
+
+## How states are shown
+
+A state is always a lamp and a word. Colors of tiles and icons only tell kinds of things apart (a VM from a container, one area from another). They never say how something is doing.
+
+| Lamp | Means | Examples |
+|------|-------|----------|
+| <Lamp tone="ok">running</Lamp> | All is well | running, succeeded, built, reachable |
+| <Lamp tone="busy">busy</Lamp> | Something is going on | a run that is going, a machine that is locked |
+| <Lamp tone="warn">not as specified</Lamp> | Needs a look, nothing is broken | pending updates, a reboot is needed, a machine that should be stopped but runs |
+| <Lamp tone="drift">drift</Lamp> | The workspace and reality differ | a value changed by hand in Proxmox |
+| <Lamp tone="bad">failed</Lamp> | Broken | a failed run, an unreachable host, security updates |
+| <Lamp tone="off">stopped</Lamp> | Off on purpose | a stopped machine, a disabled connection, a run that waits |
+| <Lamp tone="none">not created</Lamp> | No state yet | a machine that is saved but not rolled out, a connection that was never checked |
+
+## Changes that are not rolled out
+
+Saving in Proxer writes a file in the [workspace](/concepts/workspace/) and makes a git commit. It changes nothing on Proxmox and nothing in a machine. While something is saved but not rolled out, a bar at the top of every page says how many changes there are and on which machines.
+
+<Shot name="open-changes-bar" alt="The bar at the top of a page: 2 changes not rolled out, web01 cores 2 to 4, with the button Review and roll out" caption="The bar compares the workspace with what was rolled out last. It does not ask Proxmox." />
+
+**Review and roll out** opens the **Rollout** page: for that machine when only one has changes, otherwise for all. The Rollout page is a plan. It starts nothing until you choose the run button there.
+
+Two things the bar does not show:
+
+- A change somebody made by hand on Proxmox or in a machine. That is [drift](/machines/drift/), found by the drift check.
+- DNS records, proxy hosts, shares, certificates and images. They have runs of their own.
+
+## Next
+
+- [Plan and rollout](/concepts/plan-and-rollout/)
+- [First machine](/setup/first-machine/)
+- [Glossary](/reference/glossary/)

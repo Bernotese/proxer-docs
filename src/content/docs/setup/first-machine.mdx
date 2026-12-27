@@ -1,9 +1,229 @@
 ---
-title: First machine
-description: To be written.
-draft: false
+title: Create the first machine
+description: Create a VM in the editor, read the plan on the Rollout page and roll it out, with what happens on Proxmox and inside the guest at each stage.
+sidebar:
+  label: First machine
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end a VM named <code>web01</code> runs on Proxmox, created from your image and configured by the modules of the baseline. You have seen the three steps every change takes in Proxer: save, review, roll out.</p>
 
-This page is being written.
+## How a machine comes to be
+
+Creating a machine in Proxer is two separate acts.
+
+**Saving** writes a file, `vms/web01.yaml`, into the [workspace](/concepts/workspace/) and commits it in git. This is the desired state. Proxmox does not hear of it.
+
+**Rolling out** makes reality match the file. It has two parts, and the Rollout page shows them as stages:
+
+| Stage | What it is | Where it acts |
+|-------|------------|---------------|
+| **1 Spec** | The desired state in git: the commits since the last rollout. | Nowhere. It is the source. |
+| **2 Proxmox** | The plan: what would be created, changed, grown, replaced or destroyed. Read live from Proxmox. | The Proxmox API. |
+| **3 Guests** | Per machine, the modules that would run, in order, the baseline first. | Inside the machine, over SSH. |
+| **4 Verify** | The last drift check: do Proxmox and the guests still match the workspace? | Read only. |
+
+The concept behind it is in [Plan and rollout](/concepts/plan-and-rollout/).
+
+## Before you start
+
+- An image is [built](/setup/first-image/).
+- <Ui path="Settings > Ready to roll out?" /> shows no failed check.
+- Optional, but useful: your own SSH public key is entered under <Ui path="Settings > Defaults for new machines > Default SSH public keys" />. Proxer always adds its own key to a machine. Without yours, only Proxer can log in.
+
+## Create the machine
+
+<Tabs>
+  <TabItem label="Web UI">
+
+    <Steps>
+
+    1. Open <Ui path="Machines > Machines" /> and choose **New machine**.
+
+       The editor leads through four steps: **Basics**, **Network & access**, **Modules** and **Preview**. The card **Your machine** on the right sums up what you have chosen.
+
+    2. In **Basics**, keep the type **Virtual machine** and enter the name `web01`. The name has lowercase letters, digits and dashes, starts with a letter and becomes the file name and the name of the VM in Proxmox.
+
+    3. Keep the image. It is the default image. Pick a size: **Small** is 2 vCPU, 2 GB of memory and a 32 GB disk. Choose **Next**.
+
+    4. In **Network & access**, keep **DHCP**, or choose **Static IP** and enter an address with its prefix length, such as `10.0.0.50/24`, and the gateway `10.0.0.1`. The user that is created in the machine is `proxer` unless you change it. Choose **Next**.
+
+    5. In **Modules**, add nothing for now. The modules of the baseline run on every machine without being listed here. Choose **Next**.
+
+    6. In **Preview**, read the blueprint and the plan, then choose **Save & review rollout**.
+
+       Proxer writes and commits the file and opens the **Rollout** page for `web01`. **Save only** writes the file and stays in the editor.
+
+    </Steps>
+
+  </TabItem>
+  <TabItem label="API">
+
+    ```bash title="On your computer"
+    curl -s -X PUT https://proxer.home.arpa:8443/api/vms/web01 \
+      -H "Authorization: Bearer pxr_…" -H 'Content-Type: application/json' \
+      -d '{"name": "web01", "image": "ubuntu-26.04", "cores": 2, "memory_mb": 2048}'
+    ```
+
+    Writes and commits `vms/web01.yaml`. Fields that are left out get their defaults: one network card with DHCP on the default bridge, the user `proxer`, the baseline.
+
+  </TabItem>
+</Tabs>
+
+<Shot name="machine-editor-preview" alt="The machine editor at the step Preview: the row of four steps, the blueprint with the YAML of web01, the plan line that creates web01 and the card Your machine" caption="The step Preview shows the file that will be written and what a rollout would do on Proxmox." />
+
+**Show blueprint** on the card **Your machine** (key <kbd>B</kbd>) opens the same preview at any step: the YAML, the Proxmox settings and the module steps in the order they run.
+
+The file that was written, shortened to the fields set here:
+
+```yaml title="vms/web01.yaml"
+name: web01
+type: vm
+image: ubuntu-26.04
+cores: 2
+memory_mb: 2048
+disk:
+  size_gb: 32
+networks:
+- mode: dhcp
+user: proxer
+started: true
+baseline: true
+modules: []
+```
+
+There is no VM ID in it yet. Proxer writes the ID into the file after it has created the VM.
+
+From now on, a bar at the top of every page says **1 change not rolled out** and names `web01`.
+
+## Review the plan
+
+The Rollout page is the plan. Reading it changes nothing.
+
+<Shot name="rollout-first-machine" alt="The Rollout page for web01: the four stages, the plan line that creates web01 and the button Roll out web01" caption="Stage 2 lists what happens on Proxmox, stage 3 the modules that run in the guest." />
+
+- **Stage 1** lists the commit you made.
+- **Stage 2** has one line: `create web01`. Warnings appear here when something does not fit: more memory than the node has, more disk than the storage has free, a static address that something else answers on. A warning stops nothing.
+- **Stage 3** lists the modules that would run on `web01`, in order: the seven of the base setup.
+- **Stage 4** shows the last drift check. On a new installation there is none yet.
+
+If Proxmox is unreachable or the plan has an error, the run button is disabled and the page says why.
+
+## Roll out
+
+<Tabs>
+  <TabItem label="Web UI">
+
+    Choose **Roll out web01**. Proxer starts a run and opens its page.
+
+    **More options** limits the rollout to one part: **Infrastructure only** runs stage 2, **Software only** runs stage 3 on machines that already run.
+
+  </TabItem>
+  <TabItem label="CLI">
+
+    ```bash title="In the Proxer container"
+    proxer plan
+    proxer deploy web01
+    ```
+
+    `proxer plan` prints what an apply would change. `proxer deploy web01` starts the run through the local API and follows its log. `proxer apply web01` and `proxer configure web01` run one part each.
+
+  </TabItem>
+  <TabItem label="API">
+
+    ```bash title="On your computer"
+    curl -s -X POST https://proxer.home.arpa:8443/api/jobs \
+      -H "Authorization: Bearer pxr_…" -H 'Content-Type: application/json' \
+      -d '{"action": "deploy", "target": "web01"}'
+    ```
+
+    The actions are `deploy` (both parts), `apply` (Proxmox only) and `configure` (software only). `GET /api/rollout?vm=web01` returns the plan that the Rollout page shows.
+
+  </TabItem>
+</Tabs>
+
+### What the run does
+
+```mermaid
+sequenceDiagram
+  participant P as Proxer
+  participant X as Proxmox
+  participant G as web01
+  P->>X: clone the template (full clone)
+  P->>X: set CPU, memory, network, cloud-init, tags
+  P->>X: grow the disk, start the VM
+  G->>G: first boot: cloud-init creates the user and keys
+  P->>X: ask the guest agent for the address
+  P->>P: write the VM ID into vms/web01.yaml, commit
+  P->>G: SSH: wait for cloud-init, run the modules
+```
+
+On Proxmox (stage 2):
+
+<Steps>
+
+1. Proxer clones the template of the image as a full clone onto the default storage, into the pool `proxer`.
+
+2. It sets cores, memory, the tag `proxer`, start on boot, the network card, and the cloud-init values: the user, the SSH keys (Proxer's own key and yours) and DHCP or the static address.
+
+3. It grows the disk to the size in the file and starts the VM.
+
+4. It waits up to 5 minutes for the QEMU guest agent to report an address.
+
+5. It writes the VM ID into `vms/web01.yaml` and commits. From now on Proxer finds the VM by this ID.
+
+</Steps>
+
+In the guest (stage 3):
+
+<Steps>
+
+1. Proxer connects over SSH as the user of the machine, with its own key. At the first contact it stores the host key of the machine. A different host key later is refused.
+
+2. It waits until cloud-init has finished the first boot.
+
+3. It runs the modules in order, the baseline first. Each step of a module checks first and changes only what differs: a package that is installed is not installed again. That makes a rollout safe to repeat.
+
+</Steps>
+
+The page of the run shows the same four stages and lights each one as the run gets there. Below it is the log.
+
+## Check that it worked
+
+- The run has <Lamp tone="ok">succeeded</Lamp>.
+- <Ui path="Machines > Machines" /> lists `web01` as <Lamp tone="ok">running</Lamp> with its address and VM ID.
+- The bar of changes not rolled out is gone.
+- If you added your key, you can log in:
+
+  ```bash title="On your computer"
+  ssh proxer@10.0.0.50
+  ```
+
+- Roll out again: stage 2 has nothing to do and the modules report no change.
+
+## When something fails
+
+A failed run leaves the saved file as it is. Fix the cause and roll out again: the run continues where reality differs from the file.
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| The plan shows an error: no template for the image | The image is not built. | [Build the image](/setup/first-image/), then open the Rollout page again. |
+| `no address from the guest agent after 300s` | DHCP gave no address on the bridge or VLAN, or the template has no guest agent (a static template you made yourself). | Check DHCP on that network, or give the machine a static address. Use an image built by Proxer. |
+| The software part says the machine has no address yet | The same: Proxer does not know where to connect. | As above, then **Software only**. |
+| `Host key verification failed` | A VM with this name and ID was created again outside Proxer, so its host key changed. | In the container, delete `/var/lib/proxer/workspace/.proxer/ssh/known_hosts/<name>-<vmid>`. |
+| 403 from Proxmox | The token has no right on the storage or bridge the machine uses. | On the host: `bash proxer.sh --fix-permissions <ctid>`. |
+| `VM <id> exists but is not managed by Proxer` | The VM ID in the file belongs to a VM without the tag `proxer`. | Choose another ID, or leave the field empty. |
+| A module step fails | The log of the run names the step and shows its output. | Fix the input of the module or the cause in the guest, then **Software only**. |
+
+## What you can change now
+
+Edit the machine, save, review, roll out: the same three steps. More cores or memory change the VM in place and take effect after a reboot. A disk can only grow. A different image, storage or node cannot be changed in place: the plan shows `replace`, which destroys the VM and builds it again, and needs an explicit tick. Removing a machine is equally explicit. See [Change, rename, delete](/machines/change-rename-delete/).
+
+## Next
+
+- [Create machines](/machines/create/): every field of the editor.
+- [Modules](/software/modules/): add software to a machine.
+- [Roll out](/machines/rollout/): the Rollout page in full.

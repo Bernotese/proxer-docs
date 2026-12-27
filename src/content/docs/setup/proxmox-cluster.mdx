@@ -1,9 +1,160 @@
 ---
-title: Proxmox cluster
-description: To be written.
-draft: false
+title: Use Proxer in a Proxmox cluster
+description: What works on the other nodes of a Proxmox cluster, what a machine there needs (shared storage, storage permissions, container templates), and the notes for Proxmox VE 9.
+sidebar:
+  label: Proxmox cluster
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end a machine runs on another node of your cluster than the one Proxer is installed on, and you know what Proxer does when Proxmox moves a machine.</p>
 
-This page is being written.
+## What a cluster changes
+
+You install Proxer on one node. That node is the **default node**: images are built there, and a machine without a node of its own is created there. Everything on the default node works as on a single host.
+
+Proxer talks to the Proxmox API of the node it was installed on, and that API reaches every node of the cluster. Three things exist on the default node only, and they are what the steps below work around:
+
+| On the default node only | Effect on another node |
+|---|---|
+| The templates Proxer builds from images | Proxmox clones a template to another node only from a storage both nodes have |
+| The storage `proxer` (created with `--nodes <default node>`) | Proxer cannot place a container template on the other node itself |
+| The permission on `/nodes/<default node>` and on the storages the installer found | A storage added later, or one only another node has, is closed to Proxer until you allow it |
+
+```mermaid
+flowchart LR
+  P[Proxer container] -- API --> A[Node pve<br/>default node]
+  A --- T[Templates,<br/>storage proxer]
+  A -- cluster --> B[Node pve2]
+  S[(Shared storage<br/>NFS or Ceph)] --- A
+  S --- B
+  T -. clone through<br/>shared storage .-> B
+```
+
+Proxer is tested in a cluster of two nodes on Proxmox VE 9.3. It manages one cluster. A second, separate Proxmox host or cluster needs a Proxer of its own.
+
+## Before you start
+
+- Proxer is installed on one node, and a machine on that node rolls out. See [Create your first machine](/setup/first-machine/).
+- For VMs on another node: a storage for disk images that both nodes have, such as NFS or Ceph.
+- Root access to a shell on the node Proxer was installed on.
+
+The examples use the nodes `pve` (default node) and `pve2`, and a shared storage named `shared`.
+
+## Put a VM on another node
+
+<Steps>
+
+1. Allow Proxer to use the shared storage. On the node Proxer was installed on, as root:
+
+   ```bash title="Proxmox host pve"
+   pveum acl modify /storage/shared --users proxer@pve --roles Proxer
+   pveum acl modify /storage/shared --tokens 'proxer@pve!proxer' --roles Proxer
+   ```
+
+   Both lines are needed: the token is privilege separated, so it has only what the user and the token both have. A storage that existed on the default node when you installed Proxer already has these lines.
+
+2. Make the shared storage the default. Open <Ui path="Settings > Defaults for new machines" />, choose `shared` as **Storage** and select **Save**.
+
+3. Build the image again. Open <Ui path="Machines > Images" /> and select **Build now** on the image you use. The new template has its disk on the default storage, so Proxmox can clone it to `pve2`.
+
+4. Create the machine as usual and set its **Node** to `pve2`. An empty **Node** means the default node.
+
+   ```yaml title="vms/web02.yaml" {2}
+   name: web02
+   node: pve2
+   image: ubuntu-26.04
+   ```
+
+5. Roll the machine out.
+
+</Steps>
+
+:::caution
+**Node** places a new machine. Changing it on a machine that exists is not a migration: the plan shows `replace`, which destroys the machine and builds it again on the other node. That needs **Allow replacing**, and the data on its disk is lost. To move a machine, see [When Proxmox moves a machine](#when-proxmox-moves-a-machine).
+:::
+
+## Put a container on another node
+
+A container starts from a system template, a file on a storage of the node it is created on. On the default node Proxer downloads that file itself. On another node it asks Proxmox to download it, which works only where the token may store templates. Where that fails, the run stops and names the file:
+
+```text
+container template debian-13-standard_13.1-2_amd64.tar.zst is not on node pve2. Load it once by hand there: pveam download <storage> debian-13-standard_13.1-2_amd64.tar.zst, on a storage Proxer may read.
+```
+
+<Steps>
+
+1. On the other node, load the file the message names onto a storage that holds container templates:
+
+   ```bash title="Proxmox host pve2"
+   pveam update
+   pveam download local debian-13-standard_13.1-2_amd64.tar.zst
+   ```
+
+2. If Proxer has no permission on that storage yet, allow it as in step 1 of the section above, with the name of this storage.
+
+3. Start the rollout again.
+
+</Steps>
+
+The root disk of the container goes to the storage in the machine's spec. That storage has to exist on the other node and be allowed in the same way.
+
+## When Proxmox moves a machine
+
+Proxer does not migrate machines. Move them in Proxmox: by hand, or through high availability. Proxer finds a machine by its VM ID, so it finds it on the new node and keeps configuring its software.
+
+What changes is the plan. The spec still names the old node, so the plan shows the node as different and proposes `replace`. Do not roll that out.
+
+<Steps>
+
+1. Open <Ui path="Machines > Drift" />.
+2. On the row of the machine with the field `node`, select **Adopt**. Proxer writes the node Proxmox reports into the spec, as one commit.
+3. Open the rollout page of the machine. The plan no longer shows a change of the node.
+
+</Steps>
+
+An imported machine is never built again. For it the plan shows an error in place of `replace`, with the same two ways out: migrate it back in Proxmox, or adopt the node.
+
+## Proxmox VE 9 notes
+
+Proxer supports Proxmox VE 8.4 and later, and 9. These points differ between the versions:
+
+- **Privileges.** Proxmox VE 9 dropped the privilege `VM.Monitor`. Reading the addresses of a guest needs `VM.GuestAgent.Audit` there. The installer grants only the privileges your version knows, so a role created on version 8 lacks the new one after an upgrade to 9. Fix the role with the command below.
+- **Disk import.** Proxer builds an image by importing the downloaded cloud image as a disk (`import-from`). That needs Proxmox VE 8.4 or later.
+- **A fresh 8.4.0.** Install the updates of the host before you install Proxer. Version 8.4.0 as it comes from the installation medium does not know Debian 13, the system of Proxer's container. Proxer is tested with 8.4.21 and 9.3.
+- **Hardware of the VMs.** On both versions, VMs and build VMs use the machine type `q35`, the CPU type `x86-64-v2-AES`, the controller `virtio-scsi-single`, a serial console and the guest agent.
+
+After an upgrade of the host from 8 to 9, run this once on the node Proxer was installed on. `150` is the ID of Proxer's container:
+
+```bash title="Proxmox host pve"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh)" -- --fix-permissions 150
+```
+
+It sets the role to the privileges of the running version, grants user and token the role on the pool, the node and every storage of this node that holds disks, copies the cluster's CA certificate into the container and restarts Proxer. It also covers a storage you added on this node after the installation.
+
+## Check that it worked
+
+- On the rollout page of the machine, every stage is green and the machine is listed in Proxmox under `pve2`.
+- <Ui path="Machines > Drift" /> shows no row with the field `node`.
+- After `--fix-permissions`, the check reports the token and the storages as usable:
+
+  ```bash title="Proxmox host pve"
+  pct exec 150 -- proxer doctor
+  ```
+
+## When something fails
+
+| What you see | Cause | What to do |
+|---|---|---|
+| The clone of a VM on the other node fails in Proxmox | The template's disk is on a storage only the default node has | Make a shared storage the default storage and build the image again |
+| A run stops with the Proxmox error `Permission check failed` and a path `/storage/<name>` | Proxer has no role on that storage | The two `pveum acl modify` lines above, with that storage |
+| `container template … is not on node …` | The other node has no copy of the system template | `pveam download` on that node |
+| The plan shows `replace` with the field `node` after a migration | The spec still names the old node | **Adopt** on the Drift page. Do not roll out |
+| Proxer cannot read the addresses of VMs after an upgrade to Proxmox VE 9 | The role lacks `VM.GuestAgent.Audit` | `proxer.sh --fix-permissions <ctid>` |
+
+## Next
+
+- [Disks and network](/machines/disks-and-network/)
+- [Drift](/machines/drift/)
+- [Safety nets](/concepts/safety-nets/)
+- [The installer](/reference/installer/)
