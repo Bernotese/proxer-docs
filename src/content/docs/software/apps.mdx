@@ -42,7 +42,7 @@ flowchart LR
 - **The app's own modules** run as copies named after the app, for example `compose-app@paperless`. Two apps that both use `compose-app` fit on one machine.
 - **Shared modules** such as `docker` belong to the machine. Saving the app adds a missing one to the module list of the machine (`vms/docs01.yaml`). One that is there keeps its inputs. Removing the app leaves it.
 
-The app's own modules do not appear in the file of the machine, but they run in every rollout, check and drift check of that machine, like the modules of the baseline. The module list of the machine shows them. You change them in the app.
+The app's own modules do not appear in the file of the machine, but they run in every rollout, check and drift check of that machine, like the modules of the baseline. The **Modules** tab of the machine lists them under **From apps**. You change them in the app.
 
 The fields of both files are in the [app set YAML reference](/reference/app-set-yaml/).
 
