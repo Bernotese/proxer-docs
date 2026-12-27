@@ -1,6 +1,6 @@
 ---
 title: Certificates
-description: Get certificates from Let’s Encrypt over DNS, let Proxer renew them every night, and bring them to machines and the proxy.
+description: Get certificates from Let's Encrypt over DNS, let Proxer renew them every night, and bring them to machines and the proxy.
 ---
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
@@ -8,7 +8,7 @@ import Lamp from '../../../components/Lamp.astro';
 import Ui from '../../../components/Ui.astro';
 
 <p class="lead">
-Proxer gets certificates from Let’s Encrypt, keeps them in the secret store and renews them before they expire. A job of
+Proxer gets certificates from Let's Encrypt, keeps them in the secret store and renews them before they expire. A job of
 yours then brings the new files to the machines or the proxy that use them.
 </p>
 
@@ -17,7 +17,7 @@ This page is about certificates for **your services**. The certificate of Proxer
 
 ## How it works
 
-Let’s Encrypt issues a certificate to whoever can put a given value into the DNS of the domain (the DNS-01 challenge).
+Let's Encrypt issues a certificate to whoever can put a given value into the DNS of the domain (the DNS-01 challenge).
 Proxer does that through one of your [DNS connections](/network/dns/). The machines do not have to be reachable from the
 internet, and wildcards work.
 
@@ -25,7 +25,7 @@ internet, and wildcards work.
 sequenceDiagram
   participant P as Proxer (Certbot)
   participant D as Your DNS provider
-  participant L as Let’s Encrypt
+  participant L as Let's Encrypt
   participant S as Secret store
   P->>L: Ask for *.example.org
   L-->>P: Value for the TXT record
@@ -41,7 +41,7 @@ sequenceDiagram
 You need
 
 - a domain that is yours and whose zone is answered by name servers on the internet. A name such as `home.arpa` does not
-  work with Let’s Encrypt.
+  work with Let's Encrypt.
 - a DNS connection that can set TXT records: **Cloudflare** or **Technitium**. The names of the certificate have to lie in its
   zone.
 
@@ -58,7 +58,7 @@ A setup where `_acme-challenge` is a CNAME into another zone is not supported.
 
 3. Choose the **DNS connection**.
 
-4. Leave **Use Let’s Encrypt staging** on for the first try, and choose **Save & issue**. The run shows Certbot's output
+4. Leave **Use Let's Encrypt staging** on for the first try, and choose **Save & issue**. The run shows Certbot's output
    and what happened in DNS. The result is a certificate that no browser trusts.
 
 5. When the run succeeded, switch staging off and choose **Save & issue** again. The real certificate takes the place of
@@ -67,7 +67,7 @@ A setup where `_acme-challenge` is a CNAME into another zone is not supported.
 </Steps>
 
 :::caution
-Outside staging, Let’s Encrypt allows 5 certificates per week for the same set of names, and 5 failed validations per
+Outside staging, Let's Encrypt allows 5 certificates per week for the same set of names, and 5 failed validations per
 name and hour. That is why a new certificate starts with staging, and why **Renew now…** asks first.
 :::
 
@@ -95,11 +95,11 @@ intermediate certificates.
 | **Profile** (`profile`) | the CA's default | An ACME profile such as `tlsserver` or `shortlived`, which decides the lifetime. |
 | **Renew days before expiry** (`renew_days_before`) | `30` | At most half the lifetime is used. |
 | **DNS wait** (`propagation_seconds`) | `10` | The least time between setting the record and going on. |
-| **Account e-mail** (`email`) | from the settings | Optional. Let’s Encrypt no longer sends mails about expiry. |
+| **Account e-mail** (`email`) | from the settings | Optional. Let's Encrypt no longer sends mails about expiry. |
 | **Environment for a new entry** (`secret_env`) | `default` | The environment of the secret. It has to allow jobs. |
 | **After a renewal, run the job** (`deploy`) | none | See below. |
 | **Renew automatically** (`enabled`) | on | Off: the nightly run skips this certificate. |
-| **ACME server** (`server`, `server_ca`) | Let’s Encrypt | The directory URL of another CA such as step-ca, and the CA of its own TLS certificate. |
+| **ACME server** (`server`, `server_ca`) | Let's Encrypt | The directory URL of another CA such as step-ca, and the CA of its own TLS certificate. |
 | **Ask the zone's name servers** (`propagation_check`) | on | After the wait, Proxer asks every name server of the zone until all have the record, for up to 3 minutes. Switch it off when they answer differently inside your network. |
 
 ## Renewal

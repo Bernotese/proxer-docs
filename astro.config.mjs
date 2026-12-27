@@ -47,6 +47,7 @@ export default defineConfig({
 			],
 			expressiveCode: {
 				themes: ['github-dark-default', 'github-light-default'],
+				defaultProps: { wrap: true, preserveIndent: true },
 				styleOverrides: { borderRadius: '10px', borderWidth: '1px', codeFontFamily: 'var(--sl-font-mono)', codeFontSize: '0.84rem',
 					frames: { shadowColor: 'transparent' } },
 			},
