@@ -1,9 +1,510 @@
 ---
-title: Module yaml
-description: To be written.
-draft: false
+title: module.yaml
+description: Every field of a module's module.yaml with type, default and rule, the ten step types, service checks, the template context and what the linter refuses.
 ---
 
-{/* STUB: this page is not written yet */}
+<p class="lead">The complete format of a module: the folder, every key of <code>module.yaml</code>, every step type with its parameters, and the rules Proxer checks before it saves or runs one.</p>
 
-This page is being written.
+For a guided start see [Write a module](/software/write-a-module/). For using modules on machines see [Modules](/software/modules/).
+
+## The folder
+
+A module is a folder `modules/<id>/` in the workspace.
+
+| Path | Content |
+|---|---|
+| `module.yaml` | Metadata, inputs, steps, handlers, checks, removal. Required. |
+| `templates/` | Jinja2 templates for `template` steps. |
+| `files/` | Static files for `file` steps with `src`. |
+
+A `src` must stay inside its folder. An absolute path, a `..` that leads out or a symlink that points elsewhere is refused.
+
+The module editor and the API edit files in `templates/` and `files/` that have a plain name (letters, digits, `.`, `_`, `-`, at most 100 characters), are UTF-8 text and are at most 256 KiB. Other files (binary, larger, in a subfolder) are kept as they are on a save. Change them in the workspace with git.
+
+## Top-level keys
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `id` | string | folder name | Must equal the folder name. Lowercase letters, digits, dots and dashes, a letter or digit at both ends, at most 42 characters. `new` and `edit` are reserved. |
+| `name` | string | folder name | Shown in the web UI. |
+| `description` | string | `""` | One line. |
+| `notes` | string | `""` | Longer plain text for the module's page. A blank line starts a new paragraph. |
+| `category` | string | `Other` | Groups modules in the web UI. Any text. |
+| `icon` | string | `""` | One of the web UI's icon names (`server`, `box`, `layers`, `globe`, `database`, `activity`, `shield`, `terminal`, …). Empty: chosen by category. |
+| `homepage` | string | `""` | A link shown on the module's page. |
+| `version` | string or integer | `1` | `MAJOR.MINOR.PATCH`, for example `1.2.0`. A whole number is read as its major version (`3` is `3.0.0`). Anything else is refused. |
+| `min_proxer` | string | `""` | The oldest Proxer version the module works with, `MAJOR.MINOR.PATCH`. Compared when the module is installed from the hub. Empty: any. |
+| `os` | list of strings | `[ubuntu, debian]` | The module is skipped on a machine whose `facts.os_id` is not in the list. An empty list runs it everywhere. |
+| `requires` | list of module ids | `[]` | These modules run first. A required module that is not on the machine gives a warning in the run, not an error. |
+| `conflicts` | list of module ids | `[]` | Modules that must not be on the same machine. A warning in the run and in the machine editor. |
+| `order` | integer | `50` | Lower runs first, after `requires`. |
+| `ports` | list | `[]` | Informational, shown in the web UI. Each entry: `port` (1 to 65535, required), `proto` (`tcp` or `udp`, default `tcp`), `label`. |
+| `inputs` | mapping | `{}` | Key to input definition. See [Inputs](#inputs). |
+| `steps` | list | `[]` | See [Steps](#steps). |
+| `handlers` | mapping | `{}` | Name to one step. See [Handlers](#handlers). |
+| `checks` | list | `[]` | See [Service checks](#service-checks). |
+| `instances` | string | `""` | The key of a `string` input that tells several copies on one machine apart. See [Several copies on one machine](#several-copies-on-one-machine). |
+| `remove` | list | `[]` | Steps that take the module off a machine. See [Removal](#removal). |
+
+A top-level key that is not in this table is ignored without a message.
+
+```yaml title="modules/myapp/module.yaml"
+id: myapp
+name: My app
+description: One line about what it does.
+category: Web
+version: 1.0.0
+requires: [docker]
+order: 50
+ports:
+  - {port: 8080, label: Web UI}
+inputs:
+  port: {type: int, default: 8080, label: Port}
+steps:
+  - name: Data folder
+    directory: {path: /opt/myapp, mode: "0750"}
+checks:
+  - {name: Web page, http: "http://127.0.0.1:{{ inputs.port }}/"}
+```
+
+### Run order
+
+Proxer orders the modules of a run by three rules, in this order: modules named in `requires` come before the module that names them, then the lower `order`, then the position in the machine's module list. A dependency cycle gives a warning and the modules still run.
+
+`requires` and `conflicts` name modules, not copies of a module.
+
+## Inputs
+
+Each entry of `inputs` is a key and a definition. The key is used as `inputs.<key>` and must match `[a-z_][a-z0-9_]*`.
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `type` | string | `string` | One of `string`, `text`, `int`, `bool`, `list`, `choice`, `secret`. |
+| `label` | string | `""` | Name of the field in the web UI. Error messages use it. |
+| `help` | string | `""` | Text below the field. |
+| `default` | any | none | The value when the machine sets none. Checked against the rules of the input. Not allowed for `secret`. |
+| `options` | list of strings | `[]` | The values of a `choice`. Required for that type. |
+| `required` | boolean | `false` | An empty value is an error. |
+| `placeholder` | string | `""` | Grey example text in the field. |
+| `min` | number | none | `int`: lowest value. `string`, `text`, `secret`: shortest length. |
+| `max` | number | none | `int`: highest value. `string`, `text`, `secret`: longest length. |
+| `pattern` | string | `""` | A regular expression (Python syntax) that must match the whole value. At most 300 characters. |
+
+An unknown key in an input definition is ignored.
+
+### Input types
+
+| Type | Value in templates | Without a value | Rules |
+|---|---|---|---|
+| `string` | text | `""` | One line. `min`, `max` (length), `pattern`. |
+| `text` | multi-line text | `""` | `min`, `max` (length). `pattern` is checked per line. Empty lines and lines that start with `#` are skipped. |
+| `int` | integer | `0` | Must be a whole number. `min`, `max`. |
+| `bool` | `true` or `false` | `false` | Also read from the texts `1`, `0`, `true`, `false`, `yes`, `no`, `on`, `off`. |
+| `list` | list | `[]` | A text is split on commas and line breaks. Every element is one line and must match `pattern`. |
+| `choice` | text | `""` | Must be one of `options`. |
+| `secret` | text | `""` | At least 6 characters. `min`, `max`, `pattern`. Stored in the secret store, never in git. |
+
+Values are checked when a machine or the baseline is saved and again before the module runs. A value longer than 4000 characters never matches a pattern.
+
+A `required` input of type `secret` is checked when the module runs, because its value is stored apart from the machine's file.
+
+A value for an input that the module does not have is dropped when the machine is saved.
+
+```yaml
+inputs:
+  port:     {type: int, default: 8080, label: Port, min: 1024, max: 65535}
+  name:     {type: string, default: app, label: Name, pattern: "[a-z0-9][a-z0-9_-]*", max: 63}
+  ports:    {type: list, default: [], label: Open ports, pattern: "[0-9]+/(tcp|udp)"}
+  debug:    {type: bool, default: false, label: Debug logging}
+  mounts:   {type: text, default: "", label: Mounts, pattern: "\\S+:/\\S*\\s+/\\S+"}
+  edition:  {type: choice, options: [community, pro], default: community, label: Edition}
+  password: {type: secret, label: Admin password, required: true}
+```
+
+## Steps
+
+`steps` is a list. Each step is a mapping with exactly one step type and optional common keys.
+
+```yaml
+steps:
+  - name: Site configuration
+    when: inputs.enabled
+    template: {src: site.conf.j2, dest: /etc/nginx/conf.d/site.conf}
+    notify: reload
+```
+
+Every step is first checked. If the machine already matches, the result is `ok`. If not, a run that rolls out fixes it (`changed`), and a check run reports it (`drift`) and changes nothing. A step that fails ends its module with `failed`; the other modules of the machine still run. Steps run as root, through `sudo -n` when the SSH user is not root.
+
+### Common keys
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | string | Label in the log and the web UI. Shown as written, not rendered. Default: the type and its main parameter. |
+| `when` | expression | A Jinja expression without braces, for example `inputs.listen_all` or `facts.os_id == 'ubuntu'`. If it is false, the step is left out. |
+| `loop` | list or expression | The step runs once per element, with the element as `item`. An expression is written with braces: `"{{ inputs.users }}"`. With `when`, the condition is asked per element. |
+| `notify` | string or list | Handlers to run at the end of the module if this step changed something. |
+| `register` | string | A name. `registered.<name>` is true in later steps of the module if this step changed something. |
+
+Any other key next to the step type is refused.
+
+### package
+
+Installs or removes apt packages.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string or list | required | One package, a list, or an expression that gives a list. |
+| `state` | `present` \| `absent` | `present` | `absent` removes the packages with `apt-get remove`; their configuration files stay. |
+| `update` | boolean | `true` | Refresh the apt lists first if they are older than 1 hour. |
+
+Check: the status of each package in dpkg. Fix: `apt-get install` without prompts. Configuration files that exist are kept.
+
+### apt_repo
+
+A third-party apt repository: a signing key and a deb822 `.sources` file.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | File name: `/etc/apt/keyrings/<name>.asc` and `/etc/apt/sources.list.d/<name>.sources`. Letters, digits, `_`, `.`, `-`. |
+| `uri` | string | required | URL of the repository. |
+| `key_url` | string | required | URL of the signing key (ASCII armored). |
+| `suites` | list | none | For example `"{{ facts.codename }}"`. |
+| `components` | list | `[main]` | |
+| `arch` | string | none | For example `amd64`. |
+
+Check: the key file exists and the `.sources` file has exactly the expected content. Fix: downloads the key with curl, writes the file, deletes an older `<name>.list` and runs `apt-get update`. The step has no `state`: to remove a repository, delete both files with `file` steps.
+
+### file
+
+A file with exact content, owner and mode.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `dest` | string | required | Path on the machine. `path` is accepted as another name for it. |
+| `content` | text | `""` | The content. Rendered as a template. |
+| `src` | string | none | A file from the module's `files/` folder, copied byte for byte. Used when there is no `content`. |
+| `owner` | string | `root` | |
+| `group` | string | `root` | |
+| `mode` | octal mode | `"0644"` | Three or four octal digits. Write it in quotes. |
+| `state` | `present` \| `absent` | `present` | `absent` deletes the file. |
+| `sensitive` | boolean | `false` | Never show a content diff in logs and drift reports. |
+
+Check: the file exists, and its SHA-256, owner, group and mode match. Fix: writes a temporary file in the same folder and moves it into place. A missing parent folder is created with mode `0755`.
+
+A content difference is shown as a diff (files up to 64 KiB, the first 60 lines). The diff is left out with `sensitive: true` and for every mode that gives no rights to group and others, such as `0600` or `0400`.
+
+:::caution
+Write `mode` in quotes. YAML reads an unquoted `0644` as the number 420, and the file then gets mode `0420`.
+:::
+
+### template
+
+Like `file`, with the content rendered from a template in `templates/`.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `src` | string | required | Template file in `templates/`. |
+| `dest` | string | required | Path on the machine. |
+| `owner`, `group` | string | `root` | |
+| `mode` | octal mode | `"0644"` | |
+| `sensitive` | boolean | `false` | As for `file`. |
+
+The linter refuses a `src` that does not exist in `templates/`. The template sees the same names as the steps, see [Templates and values](#templates-and-values).
+
+### directory
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `path` | string | required | |
+| `owner`, `group` | string | `root` | |
+| `mode` | octal mode | `"0755"` | |
+
+Check: the directory exists with that owner, group and mode. Fix: creates it with its parents and sets all three. Nothing inside it is changed. The step cannot delete a directory.
+
+### line
+
+One line in a file.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `path` | string | required | The file. Created if it is missing. |
+| `line` | string | required | The exact line. |
+| `regexp` | string | none | An extended regular expression. Lines that match it are replaced by `line`. |
+| `state` | `present` \| `absent` | `present` | |
+
+With `present`, the step is fine when the exact line is in the file and no other line matches `regexp`. The fix replaces the first matching line, deletes further matches, and appends the line if nothing matched. With `absent`, every line that matches `regexp` is removed, or the exact line when there is no `regexp`. The fix needs `python3` on the machine.
+
+### download
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `url` | string | required | |
+| `dest` | string | required | Path on the machine. |
+| `sha256` | string | none | The expected checksum. |
+| `owner`, `group` | string | `root` | |
+| `mode` | octal mode | `"0644"` | |
+
+Check: the file exists and, with `sha256`, has that checksum. Without `sha256` an existing file is never fetched again, whatever its content. Owner and mode are set when the file is downloaded and not checked afterwards. Fix: curl into a temporary file, verify, move into place.
+
+### service
+
+A systemd unit.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | The unit. |
+| `state` | `started` \| `stopped` \| `restarted` \| `reloaded` | `started` | |
+| `enabled` | boolean | not touched | `true`: start at boot. `false`: do not. |
+| `daemon_reload` | boolean | `false` | Run `systemctl daemon-reload` before the step acts. |
+
+Check: `systemctl is-active` and, with `enabled`, `systemctl is-enabled`. `restarted` and `reloaded` have no check. They act in every run that rolls out and never appear as drift, so they belong in a handler.
+
+### user
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | required | |
+| `groups` | list | none | Groups the user must be in. Added, never removed. |
+| `shell` | string | none | Login shell. |
+| `home` | string | none | Home directory. Used only when the user is created. |
+| `system` | boolean | `false` | Create a system account. |
+
+Check: the user exists, is in the groups and has the shell. Fix: `useradd -m`, then `usermod`. The step never deletes a user.
+
+### command
+
+A bash script, for what no other step type can do.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `cmd` | text | required | The script. It runs with `set -euo pipefail`. |
+| `creates` | string | none | A path. The command runs only while it does not exist. |
+| `unless` | text | none | A script. The command runs only when it fails. |
+| `onlyif` | text | none | A script. The command runs only when it succeeds. |
+| `chdir` | string | none | Working directory of `cmd`, `unless` and `onlyif`. |
+| `env` | mapping | none | Environment variables of `cmd`, `unless` and `onlyif`. |
+
+One guard counts: `creates` before `unless` before `onlyif`. A command without a guard runs in every rollout and is left out of check runs and drift reports. The web UI marks it with **runs every time**. The linter does not refuse it.
+
+A guard must only look and never change anything. The checks of a module go to the machine together where possible, each in a bash of its own, so in a check run a guard is also asked when a step before it would change something. A guard that takes longer than 60 s is stopped and then asked once more by itself.
+
+When the command fails, the last 12 lines of its error output are the reason in the log. When it succeeds, the last 5 lines of its output are shown.
+
+## Handlers
+
+`handlers` maps a name to one step, with the same step types.
+
+```yaml
+handlers:
+  reload:
+    command: {cmd: nginx -t && systemctl reload nginx}
+  restart:
+    service: {name: myapp, state: restarted}
+```
+
+A handler runs at the end of the module, once, and only if a step that names it in `notify` changed something. Handlers run in the order in which they were first notified. A handler can have a `when`. A `loop` on a handler has no effect. If a step fails, the module stops and its handlers do not run. In a check run, handlers never run.
+
+Steps in `remove` can notify handlers too.
+
+## Service checks
+
+`checks` is a list. Each check has exactly one type and asks, on the machine itself, whether the service answers. [Service checks](/software/service-checks/) explains when they are asked and where the results appear.
+
+```yaml
+checks:
+  - {name: Web page, http: "http://127.0.0.1:{{ inputs.port }}/login", expect: 200, contains: Sign in}
+  - {name: Database port, tcp: 5432}
+  - {name: Unit, service: nginx}
+  - {name: Accepts connections, command: pg_isready -q, wait: 120}
+```
+
+| Type | Value | Good when | Own options |
+|---|---|---|---|
+| `http` | A URL with `http` or `https`, without a login in it | The status is below 400. Redirects are not followed. | `expect`, `contains`, `verify`, `address` |
+| `tcp` | A port, 1 to 65535 | The port accepts a connection. | `host` |
+| `service` | A systemd unit | The unit is `active` or `reloading`. | |
+| `command` | A bash script | It ends with exit code 0. Otherwise its last line of output is the reason. | |
+
+| Key | Type | Default | Rule |
+|---|---|---|---|
+| `name` | string | type and value | What the web UI and notifications call the check. At most 100 characters. It identifies the check on a machine: a second check with the same name gets ` #2`. |
+| `when` | expression | | As for steps. |
+| `loop` | list or expression | | As for steps. A fixed `name` gets the element in brackets. |
+| `timeout` | integer | `5` | Seconds for one attempt, 1 to 60. |
+| `wait` | integer | `60` | Seconds a rollout keeps asking before the check counts as failed, 0 to 900. |
+| `isolated` | boolean | `true` | `false`: the check needs another machine or the internet. A [restore test](/storage/restore-tests/) then does not ask it in its isolated copy. |
+| `expect` | code, class, list or `any` | below 400 | `http` only. A status code (`200`), a class (`2xx`), a list of both, or `any`. |
+| `contains` | string | | `http` only. Text the answer must contain. At most 500 characters, looked for in the first 2 MiB. |
+| `verify` | boolean | `true` | `http` only. `false`: do not check the TLS certificate. |
+| `address` | string | | `http` only. Connect to this address instead of looking up the host name of the URL. |
+| `host` | string | `127.0.0.1` | `tcp` only. |
+
+Values are templates with `inputs`, `vm` and `facts`. Secret inputs do not exist in a check, and the linter refuses `secret()`, a `${secret:…}` reference and any use of a secret input: a check is stored and shown as it is rendered.
+
+`http` uses curl. On a machine without curl, plain HTTP is asked with bash itself and HTTPS cannot be asked (the result is *not known*). A `command` runs as root.
+
+## Removal
+
+`remove` holds the steps that undo the module, in the format of `steps`.
+
+```yaml
+remove:
+  - name: Stop the service
+    service: {name: myapp, state: stopped, enabled: false}
+  - name: Unit file
+    file: {dest: /etc/systemd/system/myapp.service, state: absent}
+```
+
+The job action `module-remove` (**Remove from the machine…** in the machine editor) runs them on one machine and then takes the module out of the machine's file, with its stored secret inputs. If a step fails, the file stays as it is and the run can be repeated. No service checks are asked after a removal.
+
+A module without `remove` cannot be removed this way. Taking it out of the machine's module list leaves everything it set up in place.
+
+## Several copies on one machine
+
+A module is on a machine once, unless `instances` names the `string` input that tells its copies apart.
+
+```yaml title="modules/compose-app/module.yaml"
+instances: name
+inputs:
+  name: {type: string, default: app, pattern: "[a-z0-9][a-z0-9_-]*"}
+```
+
+```yaml title="vms/docs01.yaml"
+modules:
+  - {id: compose-app, instance: paperless, inputs: {compose: "..."}}
+  - {id: compose-app, instance: immich, inputs: {compose: "..."}}
+```
+
+- The name of a copy is the default of the named input: `inputs.name` is `paperless` in the first copy.
+- An `instance` has lowercase letters, digits and dashes, at most 32 characters.
+- Runs, service checks, drift and secrets call a copy `<id>@<instance>`. `id: compose-app@paperless` is the short form in a machine's file.
+- One entry without `instance` can stand next to named ones. Two copies with the same value for the input are refused.
+- Every path, unit and container the module creates must contain the input. Otherwise the copies overwrite each other.
+
+## Templates and values
+
+Every string in the parameters of a step, in a handler, in `loop` and in a check is a Jinja2 template. Files in `templates/` are rendered the same way.
+
+- An undefined name is an error. The step fails with `cannot render`.
+- A value that is exactly one expression keeps its type: `name: "{{ ['git'] + inputs.packages }}"` is a list.
+- `when` is an expression without braces. An undefined name in it counts as false.
+- Templates run in Jinja2's immutable sandbox. They cannot reach attributes that start with `_` and cannot change lists or mappings in place. Build a new list with `+`.
+
+### Names
+
+| Name | Content |
+|---|---|
+| `inputs` | The module's inputs with defaults and types applied. |
+| `vm` | The machine. See below. |
+| `facts` | Read from the machine at the start of the run. See below. |
+| `item` | The current element of a `loop`. |
+| `registered` | Names set by `register` on steps that changed something. Use `registered.get('name')` in a value. |
+| `nic(x)` | The name of a network interface on the machine. `nic(1)` is the second network card, found by its MAC address. A name such as `nic('ens19')` is returned as it is. Fails if the card does not exist. |
+| `nic_address(x)` | The IPv4 address of that card in CIDR form: the static address from the machine's file, else the one on the machine, else `''`. |
+| `secret(…)` | Reads the secret store. See [Secrets in modules](#secrets-in-modules). |
+
+### vm
+
+`vm` holds every field of the machine's file (`vm.name`, `vm.cores`, `vm.memory_mb`, `vm.tags`, `vm.user`, `vm.ssh_port`, …) and these additions:
+
+| Name | Content |
+|---|---|
+| `vm.kind` | `vm`, `container` or `host`. |
+| `vm.address` | The address Proxer connects to. |
+| `vm.networks` | The network cards, each with `index`, `bridge`, `vlan`, `mode`, `address`, `gateway`, `mac`. The MAC address comes from Proxmox when the file does not fix one. |
+| `vm.network` | The first network card. |
+| `vm.all_modules` | The ids of the modules of this run, in run order. |
+| `vm.machine_modules` | The ids of every module the machine has, baseline included, also when a job runs only some of them. |
+| `vm.data_disks` | The data disks, each with `index`, `slot`, `device`, `size_gb`, `partitions`. Empty on a physical host. |
+| `vm.filesystems` | Every partition of the data disks: `disk`, `slot`, `device`, `number`, `size_gb`, `rest`, `fs`, `mount`, `options`, `label`. |
+
+The page [Variables](/software/variables/) shows the `vm` values of each machine.
+
+### facts
+
+| Name | Content |
+|---|---|
+| `facts.os_id` | `ubuntu`, `debian`, … (`ID` of `/etc/os-release`). |
+| `facts.os_version` | For example `24.04`. |
+| `facts.codename` | For example `noble`. |
+| `facts.arch` | For example `amd64`. |
+| `facts.hostname` | |
+| `facts.cpus` | Number of CPUs. |
+| `facts.memory_mb` | Memory in MB. |
+| `facts.interfaces` | A list of `{name, mac, addresses}`, the addresses in CIDR form. |
+
+Previews in the web UI have no machine to ask. They use Ubuntu 24.04 on `amd64` with no interfaces.
+
+### Filters
+
+All built-in Jinja2 filters, and these:
+
+| Filter | Result |
+|---|---|
+| `quote` | The value quoted for a shell. Use it for every value in a `cmd`, a guard or a `command` check. |
+| `sql` | An SQL string literal, `'` doubled. |
+| `sql_ident` | A quoted SQL identifier for MariaDB and MySQL. `sql_ident('pg')` quotes for PostgreSQL. |
+| `to_json` | JSON text. |
+| `to_yaml` | YAML text. |
+| `lines` | The non-empty lines of a text without `#` comments, as a list. |
+| `words` | The text split on whitespace. |
+| `regex_escape` | Escaped for an extended regular expression (`line` step, `grep -E`). |
+| `ip_address` | `'10.0.0.1/24'` gives `10.0.0.1`. |
+| `ip_network` | `'10.0.0.1/24'` gives `10.0.0.0/24`. |
+| `ip_netmask` | `'10.0.0.1/24'` gives `255.255.255.0`. |
+| `ip_prefix` | `'10.0.0.1/24'` gives `24`. |
+| `nth_host(n)` | `'10.0.0.1/24' \| nth_host(100)` gives `10.0.0.100`. |
+
+## Secrets in modules
+
+A module never contains a secret. It gets one in two ways.
+
+**A `secret` input.** The value a person types is stored in the secret store, not in the machine's file, and is passed to the module when it runs. The value can also be `vault:<name>`, a reference to an entry of the secret store. A missing entry fails the module and names the entry.
+
+**The function `secret()`** reads an entry of the secret store while a run goes on.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `name` | required | The entry. Lowercase letters, digits and `. _ / -`. |
+| `generate` | `false` | Create the entry first if it does not exist. The value stays the same in later runs. |
+| `length` | `32` | Length of a generated value, 8 to 256. |
+| `kind` | `password` | Of a generated entry. `ssh-key` makes an ed25519 key pair: the value is the private key. |
+| `charset` | `alnum` | `alnum`, `symbols` or `hex`. |
+| `field` | none | A named field of the entry instead of its value, for example `public_key` or `private_key`. |
+| `env` | none | The environment a generated entry is created in. |
+| `description` | `""` | Of a generated entry. |
+
+```yaml
+steps:
+  - name: Database password
+    file:
+      dest: /etc/myapp/db.env
+      content: "DB_PASSWORD={{ secret('myapp/db', generate=True, length=24) }}\n"
+      mode: "0600"
+```
+
+- `secret()` works only in a run. A preview shows an error in its place.
+- A run reads only entries in environments that allow jobs, and a module needs an approval for each secret it uses. [Secrets](/software/secrets/) explains both.
+- Only an admin can save a module that computes the name it passes to `secret()`.
+- Every value read is masked as `••••` in the log and the events of the run. A value shorter than 4 characters cannot be masked.
+- Service checks have no access to secrets.
+
+## What the linter refuses
+
+Proxer lints a module when it is loaded. The module editor shows the messages while you type, and a save with errors is refused. A module with errors that reaches the workspace another way is listed with its errors on the **Modules** page, and a run reports it as `failed` with `invalid module`.
+
+| Where | Refused |
+|---|---|
+| File | YAML that cannot be read; a value of the wrong type; a `version` or `min_proxer` that is not `MAJOR.MINOR.PATCH`; a `port` outside 1 to 65535; an `id` that differs from the folder name. |
+| Step, handler, remove step | Not a mapping; no step type or more than one; an unknown key next to the step type; parameters that are not a mapping; a missing required parameter; an unknown parameter; a `mode` that is not three or four octal digits; a `src` that is not in `files/` or `templates/` or leads out of it; a `notify` that names no handler. |
+| Check | Not a mapping; no type or more than one; an empty value; an unknown key for its type; a `timeout` or `wait` out of range; a port, URL, unit, host or `expect` in the wrong form; any use of a secret. |
+| Input | A key with other characters than lowercase letters, digits and `_`; an unknown `type`; a `pattern` that is not a valid regular expression or is longer than 300 characters; a `choice` without `options`; a `secret` with a `default`; a `default` that breaks the input's own rules. |
+| Module | `instances` that does not name a `string` input; a module that requires or conflicts with itself; an id in both `requires` and `conflicts`. |
+
+A value that contains a template (`{{ … }}`) is checked for form only when it is rendered, in the run.
+
+The editor adds one warning: `requires unknown module '<id>'`, when a required module is not in the workspace.
+
+Not refused: an unknown top-level or input key, a `command` without a guard and an unquoted `mode`. A key such as `on`, `yes` or `no` is read by YAML as a boolean, and the file then fails with a type error: write such a key in quotes or pick another name.
+
+`GET /api/schema/module` returns the JSON Schema of the file, `GET /api/step-types` every step type with its parameters, and `POST /api/modules/validate` lints a draft without saving it.

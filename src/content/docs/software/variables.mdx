@@ -1,9 +1,150 @@
 ---
 title: Variables
-description: To be written.
-draft: false
+description: See every module input value on every machine, where it is set, which source wins, and which file to change to give it another value.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end of this page you can tell for any input of any module which value a machine gets, why it is that value, and where to change it.</p>
 
-This page is being written.
+A [module](/software/modules/) declares its inputs, each with a type and usually a default. A machine, the baseline or an [app](/software/apps/) fills some of them in. The page <Ui path="Building blocks > Variables" /> puts the result in one place: the effective value of every input on every machine, with its source. The page itself changes nothing. Each value links to the place that sets it.
+
+<Shot name="variables-by-machine" alt="The Variables page in the view By machine, with web01 opened: two modules from the baseline and one of its own, each input with value, source and template expression" caption="The source tag beside a value says which file sets it. A secret input shows only that it is set." />
+
+## Where a value comes from
+
+Every input has exactly one source:
+
+| Source | Meaning | File |
+|---|---|---|
+| `module default` | Nobody set it. The `default` of the input applies. | `modules/<id>/module.yaml` |
+| `baseline` | The module comes from the baseline, and the baseline sets this input. | `baseline.yaml` |
+| `machine` | The machine lists the module itself and sets this input. | `vms/<name>.yaml` or `hosts/<name>.yaml` |
+| `app` | An app on the machine brings the module and fills in the input. | `apps/<id>.yaml`, through its app set |
+| `unset` | No value and no default. If the input is required, it is flagged as **missing**. | |
+
+## Which source wins
+
+Precedence is decided per module, not per input. Proxer first decides which entry of the module counts on a machine, then reads the values from that one entry.
+
+1. **The machine's own entry.** If the machine lists the module under `modules:` in its file, that entry counts.
+2. **An app's entry.** If the machine does not list the module but an app on it brings it, the app's entry counts. If two apps bring the same module, only one entry counts.
+3. **The baseline's entry.** It counts only if neither the machine nor an app has the module, the baseline is enabled, the machine has `baseline: true`, and the machine is not in the baseline's `exclude` list. A VM or container has `baseline: true` unless you turn it off. A physical host has `baseline: false` unless you turn it on.
+
+Inside the entry that counts, a key under `inputs:` gives the value. A key that is not there falls back to the module's default.
+
+The two levels are never mixed. If the baseline sets `timezone: Europe/Berlin` for the module `timezone` and a machine lists `timezone` itself with empty inputs, the machine gets the module default, not the baseline's value. The page marks such a module with **replaces baseline**.
+
+```yaml title="baseline.yaml"
+enabled: true
+modules:
+- id: timezone
+  inputs:
+    timezone: Europe/Berlin
+exclude: []
+```
+
+```yaml title="vms/web01.yaml" {5-6}
+name: web01
+modules:
+- id: timezone
+  inputs: {}     # replaces the baseline's entry: timezone is the module default again
+- id: nginx
+  inputs:
+    server_name: web01.home.arpa
+```
+
+A module that can be on a machine more than once (a copy with a name of its own) counts as a separate module per copy. Each copy has its own entry and its own values.
+
+A secret input follows the same rule for which entry counts. Inside that entry Proxer looks in this order: a reference to an entry of the secret store, then the value stored for this machine and module, then the default. [How secret inputs appear](#how-secret-inputs-appear) has the details.
+
+## Find a value
+
+The page has four views. Each has an address of its own, so you can link to it.
+
+| View | Address | Shows |
+|---|---|---|
+| **By machine** | `#/variables/machine` | One block per machine with its modules, baseline modules first, then its own, then those of its apps. Per input: value, source and the template expression. |
+| **By module** | `#/variables/module` | One table per module in use. Rows are the inputs. Columns are the default, the baseline and every machine that runs the module. |
+| **All values** | `#/variables/all` | One flat table: scope, where, module, key, value, source, expression. The settings of `proxer.yaml` are in it too. It shows 300 rows at a time. |
+| **Settings & templates** | `#/variables/context` | The settings in `proxer.yaml`, what a module can read in templates, and the `vm.*` values of one machine. |
+
+In **By machine**, the header of a machine says whether it gets the baseline (and if not, why), how many modules and values it has, and how many of them are **set here**. With more than one machine the blocks start closed. Below the header the page lists dependency and conflict warnings for the modules the machine really gets. A module with drift carries a drift badge with the number of findings.
+
+To narrow the list:
+
+- **Search** matches keys, labels, values, machine names and module names. It never matches a secret value.
+- **Source chips** (`module default`, `baseline`, `machine`, `app`, `unset`) show only values from the sources you select. Each chip carries its count.
+- **secrets** shows only inputs of the type `secret`.
+- **Only values set somewhere** hides everything that is a default. It keeps the sources `machine` and `baseline`.
+
+When a required input has no value, a line above the list says how many are missing and offers the filter `unset`. Give each of them a value before the next rollout.
+
+## Change a value
+
+The Variables page is read-only. The link beside the source opens the place that sets the value.
+
+<Steps>
+
+1. Open <Ui path="Building blocks > Variables" /> and find the input, for example with the search.
+
+2. Choose the link in the **Source** column.
+
+   | Link | Opens | Saving writes |
+   |---|---|---|
+   | **edit** beside `machine` | The machine's editor on the tab **Modules** | `vms/<name>.yaml`, or `hosts/<name>.yaml` for a physical host |
+   | **edit** beside `baseline` | **Edit baseline** on the page **Modules** | `baseline.yaml` |
+   | **edit the app** beside `app` | The form of the app | `apps/<id>.yaml` |
+
+   A value with the source `module default` has no link. To set it, open the machine (its name in the header of the block) and add the value on the tab **Modules**. If the module comes from the baseline, either change the baseline, which changes every machine that gets it, or add the module to the machine, which replaces the baseline's entry for this machine.
+
+3. Change the value and save. Proxer writes the file and commits it to the [workspace](/concepts/workspace/).
+
+4. Roll the change out. Saving changes the desired state only. The machine gets the new value when the modules run on it the next time: see [Roll out](/machines/rollout/).
+
+</Steps>
+
+Reload the Variables page to see the new value and its source. You can also edit the files by hand. The page reads whatever the workspace holds.
+
+## How secret inputs appear
+
+The page never shows a secret value. It reads only the names of the entries in the [secret store](/software/secrets/), and no value is decrypted for it. A secret input shows **set**, **not set** or **missing**, and below it the entry that holds the value, with a link **open** to that entry on the page **Secrets**.
+
+| Shown as stored in | Meaning |
+|---|---|
+| `vault: inputs/<machine>/<module>/<key>` | You typed the value into the field of the module on that machine. Proxer keeps it under this name. |
+| `vault: inputs/_baseline/<module>/<key>` | The same for a module of the baseline. |
+| `vault: <name>` | The input holds `vault:<name>` and uses that entry of the secret store. If the entry does not exist, the input shows **not set**. |
+| `spec file (move it to the secret store)` | The value stands in the YAML file itself. Open the machine and save it once: Proxer then moves the value into the secret store. |
+
+For a named copy of a module the entry is `inputs/<machine>/<module>/<copy>/<key>`.
+
+A module that reads the secret store by itself, with `secret('name')` in its steps or templates, carries a chip with those names in its header.
+
+## Use a value in a module
+
+The column **Use in templates** gives the expression for an input, for example `{{ inputs.server_name }}`, with a button that copies it. The view **Settings & templates** lists everything else a module can read:
+
+| Expression | Holds |
+|---|---|
+| `inputs.<name>` | The module's input values, as this page shows them |
+| `vm.<field>` | The machine's file (`vms/` or `hosts/`) plus `vm.address` |
+| `vm.address` | The address Proxer reaches the machine on: the static address of its first network card, otherwise the last address Proxer read from Proxmox |
+| `facts.os_id`, `facts.os_version`, `facts.codename`, `facts.arch`, `facts.hostname`, `facts.cpus`, `facts.memory_mb` | Read from the machine at the start of every run |
+| `registered.<name>` | `true` when a step with `register: <name>` changed something |
+| `item` | The current element inside a step with `loop:` |
+| `secret('name')` | A value from the secret store, never written to logs |
+
+The card **vm.\* per machine** shows the real `vm.*` values of the machine you select. A run adds a few computed values that the card does not list. The [module YAML reference](/reference/module-yaml/) has the complete context.
+
+An input value reaches the module as it is written. Proxer does not evaluate expressions inside a value, so one input cannot refer to another input, to another machine or to a setting. The one exception is `${secret:<name>}`, which a run replaces with a value from the secret store ([reference syntax](/software/secrets/#reference-syntax)). Combining values is the module's job: its steps and templates can use every expression in the table above.
+
+## Limits
+
+- The page shows what is saved in the workspace, not what is on the machines. A value that is saved but not rolled out looks the same as one that is. [Drift](/machines/drift/) compares the machines with the workspace.
+- Module lists inside a [job](/automation/jobs/) step and the parameters of a job are not on this page. They belong to the job.
+- There is no value per group or tag of machines. A value for several machines goes into the baseline or into each machine's file.
+- The settings in `proxer.yaml` are listed, but modules cannot read them.
+- An account that is limited to some machines does not get the page.
+- The same data is available as `GET /api/variables` ([API reference](/reference/api/)).

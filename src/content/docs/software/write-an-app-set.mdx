@@ -1,9 +1,374 @@
 ---
 title: Write an app set
-description: To be written.
-draft: false
+description: Build an app set for a small application from nothing, check and save it, install an app of it, publish a new version, and share the set with others.
 ---
+import { Steps, FileTree } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end you have an app set of your own in the workspace, an app of it that answers on a machine, a second version of the set, and you know how to hand the set to another Proxer or to the public hub.</p>
 
-This page is being written.
+The example is [linkding](https://linkding.link), a bookmark manager: one container, one folder of data, one administrator. What an app set is and how its apps behave is on the page [Apps](/software/apps/). Every field used here is in the [app set YAML reference](/reference/app-set-yaml/).
+
+## Before you start
+
+- A machine that Proxer manages, here the VM `docs01`.
+- An API token that may write ([API and CLI](/ai/api-and-cli/)). The web UI has no editor for app sets: you write the files on your computer and send them through the API. The page **Apps** then installs apps of the set like any other. An AI agent does the same with the MCP tools `check_app_set` and `save_app_set` ([MCP tools](/ai/mcp-tools/)).
+- `curl` and `jq` on your computer.
+
+The commands below use these variables:
+
+```bash title="On your computer"
+P=https://proxer.home.arpa
+H="Authorization: Bearer pxr_…"
+J="Content-Type: application/json"
+```
+
+## Write the files
+
+An app set is a folder with a `set.yaml` and the files it uses, side by side. There are no subfolders. In the workspace it lives under `sets/<id>/<version>/`:
+
+<FileTree>
+- sets/
+  - linkding/
+    - 1.0.0/
+      - set.yaml
+      - compose.yaml
+</FileTree>
+
+Create a folder `linkding` on your computer with these two files.
+
+```yaml title="set.yaml"
+id: linkding
+name: linkding
+version: 1.0.0
+min_proxer: 0.24.0
+description: Bookmark manager with tags, full-text search and a browser extension.
+category: Web
+icon: globe
+homepage: https://linkding.link
+notes: |
+  Log in with the administrator you name here. Proxer generates the password: it is in the secret store under
+  `inputs/_app.<app>/admin_password`. Both are used on the first start only.
+
+  A backup needs the data folder: it holds the SQLite database and the archived pages.
+
+  Removing the app keeps the data folder.
+machine: {cores: 1, memory_mb: 1024, root_gb: 10}
+ask:
+  admin_user: {type: string, default: admin, required: true, label: Administrator, pattern: "[A-Za-z0-9_.-]+", max: 150}
+  data: {type: storage, label: Where the bookmarks live, help: "Empty: a folder next to the app"}
+  port: {type: int, default: 9090, min: 1, max: 65535, label: Port}
+publish: {port: "{{ values.port }}"}
+secrets:
+  admin_password: {length: 24}
+modules:
+  - {id: docker, shared: true}
+  - id: compose-app
+    inputs:
+      compose: {template: compose.yaml}
+      env: |
+        ADMIN_PASSWORD={{ secrets.admin_password }}
+checks:
+  - {name: Health, http: "http://127.0.0.1:{{ values.port }}/health", expect: 200, contains: healthy, wait: 120}
+```
+
+What the parts do:
+
+- **`ask`** are the questions of the form. Each has a `label` and, where it can, a default, so that somebody who only clicks through gets an app that works. `data` has the type `storage`: the answer is a folder of the machine or an NFS share, and in templates it is always a folder.
+- **`secrets`** are generated once per app, on its first run, and never asked. Every password belongs here.
+- **`publish`** says on which port of the machine the application answers. With it, an app of the set can have a DNS name, a proxy host and a certificate, and templates know `address`.
+- **`modules`** says which modules set the application up, with which inputs. `docker` is `shared`: it belongs to the machine and is only added when it is missing. `compose-app` belongs to the app and runs as the copy `compose-app@<app id>`. A set holds no commands of its own. Those are in modules, which you can read before you install them.
+- **`checks`** proves that the application answers, on top of the checks the modules bring. The format is that of a module's [service checks](/software/service-checks/), without `command`, `loop` and secrets.
+- **`notes`** is shown next to the form. Say who becomes the administrator and where the password is, what a backup has to contain, and what stays after removing the app.
+
+A string in `inputs` is a template. `{template: compose.yaml}` is a file of the set that is filled in the same way:
+
+```yaml title="compose.yaml"
+services:
+  linkding:
+    image: sissbruecker/linkding:1.36.0
+    restart: unless-stopped
+    ports: ["{{ values.port }}:9090"]
+    volumes:
+      - {{ values.data }}:/etc/linkding/data
+    environment:
+      LD_SUPERUSER_NAME: "{{ values.admin_user }}"
+      LD_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
+{% if address.name %}
+      LD_CSRF_TRUSTED_ORIGINS: "{{ address.url }}"
+{% endif %}
+```
+
+Three rules keep a set safe to store and to share:
+
+- **Every image has a fixed version tag**, never `latest`. An installation today and one in a year start the same application, and Proxer can tell an update from a repair.
+- **A secret reaches a container through `env`**, never through the compose file. In a template, `secrets.admin_password` is not the password but a reference to the secret store (`${secret:inputs/_app.<id>/admin_password|…}`). The module `compose-app` resolves it on the machine when it writes `.env`. The compose file only names the variable, `${ADMIN_PASSWORD}`. So no password reaches git, the preview or a log.
+- **Nothing of your own network.** What differs from one homelab to the next is a question.
+
+For an app `links` on `docs01` with the default answers, the compose file becomes:
+
+```yaml title="/opt/stacks/links/compose.yaml on docs01"
+services:
+  linkding:
+    image: sissbruecker/linkding:1.36.0
+    restart: unless-stopped
+    ports: ["9090:9090"]
+    volumes:
+      - /opt/stacks/links/data:/etc/linkding/data
+    environment:
+      LD_SUPERUSER_NAME: "admin"
+      LD_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
+```
+
+An empty `storage` answer is `/opt/stacks/<app>/<question>`. With the answer `nas:truenas:/mnt/tank/links` the volume would be `/mnt/links/data`, mounted by a copy of the module `nfs`. With the DNS name `links.home.arpa`, a proxy and a certificate, the block between `{% if %}` and `{% endif %}` adds `LD_CSRF_TRUSTED_ORIGINS: "https://links.home.arpa"`.
+
+## Check and save the set
+
+<Steps>
+
+1. Put both files into one request body. `yaml` is the text of `set.yaml`, `files` holds every other file by its name.
+
+   ```bash title="On your computer, in the folder linkding"
+   jq -n --rawfile yaml set.yaml --rawfile compose compose.yaml \
+     '{yaml: $yaml, files: {"compose.yaml": $compose}}' > body.json
+   ```
+
+2. Check it. This saves nothing.
+
+   ```bash
+   curl -s -H "$H" -H "$J" -X POST $P/api/app-sets/check -d @body.json | jq '{ok, errors}'
+   ```
+
+   ```json
+   {
+     "ok": true,
+     "errors": []
+   }
+   ```
+
+   The check loads the set the way the workspace would: the fields and their limits, every template, every name after `values.`, `secrets.`, `needs.` and `address.`, the files that `template` and `file` name, and the checks. A typo such as `values.prot` in the check answers:
+
+   ```json
+   {
+     "ok": false,
+     "errors": [
+       "check 'Health': there is no values.prot"
+     ]
+   }
+   ```
+
+3. Save it. `?create=true` refuses to overwrite a version that exists.
+
+   ```bash
+   curl -s -H "$H" -H "$J" -X PUT "$P/api/app-sets/linkding?create=true" -d @body.json | jq '{id, version, state, errors}'
+   ```
+
+   ```json
+   {
+     "id": "linkding",
+     "version": "1.0.0",
+     "state": "own",
+     "errors": []
+   }
+   ```
+
+   Proxer writes `sets/linkding/1.0.0/` and commits it as "proxer: add app set linkding 1.0.0". The version in the path is the one in `set.yaml`. A set with an error is refused with 422 and the list of errors.
+
+</Steps>
+
+The check does not know your modules' inputs. Whether `compose-app` accepts what the set gives it is checked when an app is previewed, in the next section.
+
+## Install an app of it
+
+<Steps>
+
+1. Open <Ui path="Apps" /> and choose **Add app**. The set is on the page **Add an app** with "version 1.0.0". Choose **Choose**.
+
+2. Set **Name** to `Links` (the **ID** becomes `links`), pick `docs01` and leave the settings as they are. **What will happen** lists the modules **Docker Compose app** and **Docker** on `docs01`, the container `linkding` with port `9090:9090`, and one generated password. An error of a module input would be shown here, in red.
+
+3. Choose **Save and install**. Proxer fetches `docker` and `compose-app` from the hub when the workspace lacks them, commits `apps/links.yaml` and starts the run `app-install`.
+
+4. When the run has finished, the app is at port `9090` of `docs01`, here `http://10.0.0.20:9090`. Log in as `admin` with the password from <Ui path="Building blocks > Secrets" />, entry `inputs/_app.links/admin_password`.
+
+</Steps>
+
+```yaml title="apps/links.yaml"
+# Managed by Proxer. Safe to edit by hand; the UI reads this file.
+id: links
+name: Links
+set: linkding
+version: 1.0.0
+machine: docs01
+```
+
+The file holds no answers, because every answer is the default. The run ends with the service checks: those of `compose-app` (all containers run) and the set's own `Health`. If `Health` fails, the log has the line `✘ docs01 · compose-app@links · check: Health: …` with the reason, and the run fails.
+
+<Shot name="apps-pick-set" alt="The page Add an app with the card linkding, version 1.0.0, and the button Choose next to the sets of the hub" caption="A set of the workspace is first in the list and needs no download." />
+
+Then try what the hub asks of every set: start the run a second time (nothing may change), remove the app, and check that the data folder is still there.
+
+## Publish a new version
+
+A set that changed needs a higher version. Versions live side by side, and each app stays on its version until it is moved.
+
+<Steps>
+
+1. In `set.yaml`, set `version: 1.1.0`. In `compose.yaml`, set the image to `sissbruecker/linkding:1.37.0`.
+
+2. Build `body.json` again, check it, and save it with the same `PUT …?create=true`. Proxer writes `sets/linkding/1.1.0/` next to `1.0.0`.
+
+3. The app `links` now shows "version 1.1.0 is there". Update it as described under [update an app](/software/apps/#update-an-app): **Update to 1.1.0**, **Save version 1.1.0**, **Install 1.1.0**. The preview says what changes:
+
+   ```text
+   app-install updates it from 1.0.0 (linkding: linkding:1.36.0 -> linkding:1.37.0) and backs up docs01 first
+   ```
+
+4. When no app uses the old version any more, remove it:
+
+   ```bash
+   curl -s -H "$H" -X DELETE "$P/api/app-sets/linkding?version=1.0.0"
+   ```
+
+   While an app uses it, the answer is 409: "still used by links: move them to another version, or remove them first".
+
+</Steps>
+
+:::caution
+`PUT` without `?create=true` overwrites a version in place. Every app on that version follows with its next run, and a changed image counts as an update with a backup. Do that while you develop a set, not once others use it.
+:::
+
+A new version may add questions (the apps get the defaults) and may drop a module. What a dropped module set up stays on the machine, and the preview of the update says so.
+
+## Start from a compose file
+
+You do not have to start from nothing. `POST /api/app-sets/draft` turns a compose file into a draft of a set. It reads only and saves nothing.
+
+```bash title="On your computer"
+jq -n --rawfile compose docker-compose.yml '{id: "gitea", name: "Gitea", compose: $compose}' > draft-in.json
+curl -s -H "$H" -H "$J" -X POST $P/api/app-sets/draft -d @draft-in.json > draft.json
+jq -r .yaml draft.json
+```
+
+Add `env` with the text of the `.env` file when the compose file uses one. What the draft makes of a compose file:
+
+| In the compose file | In the draft |
+|---|---|
+| Published port | A question. The web port also becomes `publish`. |
+| Folder of the machine | A question of type `storage`. System paths such as `/etc/localtime` stay. |
+| Password, key, token | A secret that Proxer generates. One that another service issued (mail, API keys) becomes a question of type `secret`. |
+| PostgreSQL, MariaDB or MySQL service | `needs.database`, with everything that talks to it. The official images also get the choices `existing` and `new`. |
+| The app's own URL or name | `address` |
+| Time zone, user ID, mail address, addresses of your network | A question |
+| Container names, Traefik labels, external networks | Removed |
+
+For a Gitea compose file with a `postgres:16` service, the draft has the questions `port`, `port_22`, `data`, `uid`, `gid` and `timezone`, a `needs.database` with `bundled`, `existing` and `new`, a generated secret for `GITEA__security__SECRET_KEY`, and `{{ address.url }}/` where the compose file had the root URL. The passwords of the compose file are not in the answer.
+
+The answer has these parts:
+
+| Key | Content |
+|---|---|
+| `yaml`, `files` | The set: the text of `set.yaml` and the other files. `spec` is `set.yaml` as an object. |
+| `variables` | For each variable of the compose file what became of it: `fixed`, `question`, `secret`, `database` or `address`. |
+| `notes` | What needs a look, for example an image without a fixed version. |
+| `errors` | What the check finds in the draft. |
+
+To change the outcome, send the request again with `ask` (names of variables that should become questions) or `keep` (names that keep their value).
+
+A compose file does not say everything, so read the draft. Fill in `description` and `category`, give the questions labels that a person understands, write the `notes`, then check and save it:
+
+```bash
+jq '{yaml, files}' draft.json > body.json
+```
+
+`draft.json` holds the draft as it came. To save your edits, build `body.json` from the edited files as in [check and save the set](#check-and-save-the-set).
+
+A compose file that builds its image cannot become a set: publish the image first. One made of several files, or with `include` or `extends`, cannot either, but the output of `docker compose config` can.
+
+### Start from an app that runs
+
+The same route reads a compose project or a single container that runs in Docker on a machine Proxer manages:
+
+```bash
+curl -s -H "$H" -H "$J" -X POST $P/api/app-sets/running -d '{"machine": "web01"}'
+curl -s -H "$H" -H "$J" -X POST $P/api/app-sets/draft -d '{"id": "gitea", "name": "Gitea", "machine": "web01", "app": "gitea"}'
+```
+
+`running` lists what is there, each with `name`, `kind` (`compose` or `container`) and its containers. `app` in the second request is one of those names. Proxer reads the compose file and its `.env` on the machine over SSH.
+
+An app of the new set starts empty. The data of the application that runs is not copied, and the application that runs is not touched.
+
+## Share the set
+
+Before a set leaves your Proxer, look at what others would get:
+
+```bash
+curl -s -H "$H" "$P/api/app-sets/linkding/share" | jq '{changes, check, problems, digest}'
+```
+
+| Key | Content |
+|---|---|
+| `files` | The files as they would go out, with a generated `README.md`. |
+| `changes` | What Proxer replaced with an example: private addresses, DNS names it knows from your apps, certificates and connections, names under `home.arpa`, `.lan`, `.local` and the like, and mail addresses. |
+| `check` | Lines you should read: the name of one of your machines, or something that looks like a password with a fixed value. |
+| `problems` | What the hub would refuse: an error of the set, a missing `description`, `category` or `min_proxer`, a question without a label, a module that is not in the hub, an image without a fixed version. A value of your secret store in a file is a problem too. |
+| `digest` | A hash of `files`. The pull request below has to repeat it. |
+
+:::caution
+Proxer cannot know everything that is private. Read `files` yourself before you send them anywhere.
+:::
+
+### As an archive, to another Proxer
+
+```bash
+curl -s -H "$H" -o linkding-1.1.0.tar.gz "$P/api/app-sets/linkding/archive"
+```
+
+The archive holds the cleaned files in one folder `linkding/`. Without `?version=` it is the newest version. It is refused only when a file holds a value of the secret store. On the other Proxer, open <Ui path="Building blocks > Modules > Hub" /> and choose **Upload archive**. The set is checked like one from a hub and is that workspace's own set afterwards.
+
+### As a pull request, to the hub
+
+The public hub takes app sets as pull requests on GitHub. Proxer can open one for you:
+
+<Steps>
+
+1. Create a classic GitHub token with the scope `public_repo` and store it in the [secret store](/software/secrets/), for example as `github/hub-token`. A fine-grained token cannot open pull requests in a repository of somebody else.
+
+2. Call `share` and make sure `problems` is empty. Read `files`.
+
+3. Submit with the `digest` of that answer. Only an admin can do this.
+
+   ```bash
+   curl -s -H "$H" -H "$J" -X POST $P/api/app-sets/linkding/submit \
+     -d '{"digest": "<digest>", "token_secret": "github/hub-token"}'
+   ```
+
+   `<digest>` is the value from step 2. If the set changed since, the answer is 409 and you look again.
+
+</Steps>
+
+Proxer puts the files into `app-sets/linkding/` on the branch `app-set/linkding-1.1.0`, in the hub's repository when the token may push there, otherwise in a fork in your account, and opens the pull request "App set linkding 1.1.0". The answer has its `url`. Add `text` to say something in the pull request; without it the description of the set is used.
+
+:::danger
+The pull request is public under the GitHub name of the token and cannot be taken back. Everything `share` showed is in it.
+:::
+
+The hub checks the pull request with its own tests. What it expects of a set is in its [README](https://github.com/Bernotese/proxer-hub#contributing-an-app-set).
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `id in path and set.yaml differ` (400) | The URL names another set than `id` in the file | Use the same ID in both |
+| `the set linkding 1.0.0 exists already; pick a higher version` (409) | `?create=true` and the version is there | Raise `version`, or leave `?create=true` away to overwrite |
+| `set.yaml says linkding 1.0.0, but the folder is linkding/1.1.0` | Files copied into the workspace by hand under the wrong folder | Folder names and `id`, `version` have to match |
+| `module 'compose-app', input 'compose': the set has no file 'compose.yaml'` | The file is not in `files` | Send every file that `template` or `file` names |
+| `… a set cannot name a secret of the store` | A template holds `${secret:…}` or starts with `vault:` | Generate the secret under `secrets`, or ask for it with a question of type `secret` |
+| `at most 50 files of 256 KiB each` (422) | The set is too large | A set holds texts, not data or images |
+| The preview of the app says `the module 'x' is neither in the workspace nor in the hub` | The set names a module nobody has | [Write the module](/software/write-a-module/) first, or fix the ID |
+
+## Next
+
+- [App set YAML](/reference/app-set-yaml/): every field, the template variables and the limits.
+- [Apps](/software/apps/): the database choices, the address and updates in detail.
+- [Write a module](/software/write-a-module/) when the application needs more than `compose-app` does.

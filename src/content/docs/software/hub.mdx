@@ -1,9 +1,239 @@
 ---
-title: Hub
-description: To be written.
-draft: false
+title: The hub
+description: Install modules, images and sets from the hub, review an update before you take it, keep your own changes, and work offline or with another hub.
+sidebar:
+  label: Hub
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">The hub is the public catalog that modules, images and sets come from. This page shows how to install from it, what an update does to a module you changed, and how Proxer records what came from where.</p>
 
-This page is being written.
+## What the hub is
+
+Proxer ships no modules and no images. It reads the **index** of a hub, a JSON file that lists modules (each version with a checksum), image definitions, module sets and [app sets](/software/apps/). The official hub is the repository [Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub). Its index is the default entry under <Ui path="Settings > Hub" />.
+
+Installing copies a module into `modules/<id>/` of your [workspace](/concepts/workspace/) and commits it. From then on the copy is yours: runs use the files in the workspace, never the hub. The hub is only asked again to tell you about newer versions.
+
+Proxer fetches the index every 24 hours and when you choose **Refresh**. It keeps the last answer in `.proxer/hub/` (outside git), and every page reads that copy. The archive of a module is downloaded when you open its preview or install it. Both need outbound HTTPS from the Proxer container to the address of the index (for the official hub `raw.githubusercontent.com`).
+
+The catalog is at <Ui path="Building blocks > Modules > Hub" />. An account that is limited to some machines does not see this tab.
+
+<Shot name="modules-hub" alt="The Hub tab of the Modules page: the line naming the hub and when it was read, the module sets, and the modules by category with their versions" caption="The top line says which hub was read and when. A card shows the newest version and, if the module is in the workspace, its version and label there." />
+
+## Set up a new workspace
+
+A new workspace has no modules, no images and an empty [baseline](/software/modules/#give-every-machine-the-same-modules). At the first login of an account that may write, the dialog **Set up this workspace** offers the module set **Base setup** and one image.
+
+**Install the set and add the image** makes two commits:
+
+- The seven modules of the set are written to `modules/` and listed in `baseline.yaml`, so every machine gets them.
+- The image definition is written to `images/<id>.yaml` and becomes `default_image` in `proxer.yaml`.
+
+Both are recorded in `hub.lock.yaml`. Nothing is built or rolled out: the next steps are to [build the image](/setup/first-image/) and to create a machine. **Not now** closes the offer for this browser; everything in it stays available on the **Hub** tab and under <Ui path="Machines > Images > From the hub" />.
+
+## Install a module
+
+<Tabs>
+<TabItem label="Web UI">
+
+<Steps>
+
+1. On the **Hub** tab, find the module with the search, the filter (**Not installed**, **In the workspace**, **Update available**) or the category.
+
+2. Choose **Preview & install** on its card.
+
+   Proxer downloads the archive, verifies its checksum and shows the version before anything is written. With several versions in the hub, the **Version** select switches between them.
+
+3. Read the preview.
+
+   | Tab | Shows |
+   |---|---|
+   | **What it does** | What the module changes on a machine: packages, files, services, ports. |
+   | **Steps** | The steps in order. Open one for its check, parameters and code. |
+   | **Commands on guests** | Every shell line of the module, as written. These run as root on the machines that use it. |
+   | **Files** | The files that are written to `modules/<id>/`. |
+
+4. Choose **Install** with the version number.
+
+   If the module needs others that are not in the workspace, the dialog names them and installs them along, each in its newest version. Everything is one commit.
+
+5. Choose **Add to a machine…** in the line that confirms the install, or do it later from [the module's page](/software/modules/#the-page-of-a-module).
+
+</Steps>
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer hub install nginx
+proxer hub install compose-app nginx@1.1.0
+```
+
+`id@version` installs that version. Modules that are needed are installed along:
+
+```text
+installed: docker 1.2.0, compose-app 1.2.0
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/hub/modules/nginx/install \
+  -H "Authorization: Bearer pxr_…" \
+  -H "Content-Type: application/json" \
+  -d '{"version": "1.1.0"}'
+```
+
+`GET /api/hub/modules/nginx?version=1.1.0` is the preview. The body of the install is optional; `with_requires: false` refuses with 409 instead of installing what the module needs. All routes are in the [API reference](/reference/api/).
+
+</TabItem>
+</Tabs>
+
+<Shot name="hub-preview" alt="The preview of the module nginx 1.1.0 on the tab Commands on guests, with the button Install 1.1.0" caption="Commands on guests lists what will run as root. Read it for a module from a hub you do not know." />
+
+Installing changes no machine. A module does something once a machine or the baseline lists it and you roll out.
+
+An install is refused when the module is in the workspace already, when it needs a newer Proxer than yours (its card then says **needs Proxer** with the version), or when the archive does not match its checksum.
+
+## Labels, versions and hub.lock.yaml
+
+Every module in the workspace carries one of three labels:
+
+| Label | Meaning |
+|---|---|
+| **hub** | From a hub, unchanged. |
+| **modified** | From a hub, and at least one of its files was changed here. |
+| **own module** | Written in this workspace. It has no updates. |
+
+The labels come from `hub.lock.yaml` in the workspace root. Proxer writes it with every hub action, in the same commit:
+
+```yaml title="hub.lock.yaml"
+# Written by Proxer: what came from a hub, and in which version. Not for editing by hand.
+modules:
+  nginx:
+    source: https://raw.githubusercontent.com/Bernotese/proxer-hub/gh-pages/index.json
+    version: 1.1.0
+    sha256: a537c51ccfbd5b78a0303ca32738fb583f98352829b7fc74e770eee0cdbf8fd9
+images:
+  ubuntu-24.04:
+    source: bundled
+    version: 1.0.0
+    sha256: 5f0c80637f71c2fba6d60731136a74969afe65c130a6d21df3545bb4e95dd11e
+```
+
+`source` is the address of the index, `bundled` (the snapshot inside Proxer) or `upload`. `sha256` is a hash over the names and contents of the module's files as the hub delivered them. Proxer hashes the folder in the workspace and compares: equal means **hub**, different means **modified**. A module without an entry is your own. File modes and times do not count, and neither does how the change got there: the module editor, a text editor and a `git pull` are the same.
+
+Versions are `MAJOR.MINOR.PATCH`. An update is offered when the hub has a higher version than the lock records and that version runs on your Proxer.
+
+## Update a module
+
+A module with a newer version shows **update** with the version on its card, the **Hub** tab carries the number of updates, and <Ui path="Machines > Updates" /> lists them in the **Hub** card.
+
+<Steps>
+
+1. Choose **Update to …** on the module's page or its hub card, or **Review & update…** on the **Updates** page.
+
+   The preview opens on the tab **Changes**: the diff of every file from the module in your workspace to the new version.
+
+2. For a module with the label **hub**, choose **Update to** with the version. The folder is replaced and the lock moves to the new version.
+
+3. For a **modified** module, choose first what happens to your version:
+
+   - **Take the new version.** The files become the hub's. Your changes are dropped from the workspace and stay in its git history.
+   - **Keep mine.** No file changes. The lock records the new version and the hash of its files, so the update hint goes away. The module stays **modified**, and you carry the hub's changes over yourself if you want them.
+
+</Steps>
+
+<Shot name="hub-update-modified" alt="The update dialog of a modified module on the tab Changes: the diff of module.yaml and the choice between Take the new version and Keep mine" caption="The diff runs from your files to the hub's new version, so your own changes show up as lines that go away." />
+
+Proxer does not merge. If you want both the hub's changes and yours, take the new version and apply your changes again, or keep yours and copy over what you need from the diff.
+
+Other things to know:
+
+- If the new version needs modules that are missing, they are installed in the same commit.
+- A **modified** module that is at the hub's version already can be put back: open it on the **Hub** tab, look at **Changes** and choose **Drop my changes**.
+- The **Version** select also offers older versions. The button then reads **Go back to** with the version.
+- An update changes the workspace only. Machines get the new version with their next rollout; until then a [check](/software/modules/#what-a-run-does-on-the-machine) shows what it would change there.
+- Approvals for secrets that a module had stay with it through a hub update, see [Secrets in modules](/software/secrets/).
+
+On the command line, `proxer hub update` updates every module and image that has an update, and `proxer hub update nginx` only that one. A modified one is refused until you add `--keep` or `--replace`.
+
+## Remove a module from the workspace
+
+**Remove** on the module's page deletes the folder `modules/<id>/` and the lock entry in one commit. Machines are not touched: what the module set up on them stays. To undo a module on a machine, [take it off the machine](/software/modules/#take-a-module-off-a-machine) first.
+
+While something still names the module, the dialog lists the places instead of removing it: machines, physical hosts, the baseline, jobs with their own module list, the defaults of an image for new machines, and apps. Take it out there first.
+
+:::note
+Only uses count, not requirements. A module that another module in the workspace needs can be removed when no machine lists it. A machine that later lists the module that needs it gets a warning in its run until you install the missing one again.
+:::
+
+## Install a module set, an image or an app set
+
+**Module sets** are named lists of modules, at the top of the **Hub** tab: **Base setup**, the router modules, GitLab with a runner, the AI host. A card shows how many parts are in the workspace. **Install … parts…** opens the list, installs what is missing in the newest version and leaves the rest as it is. Two options are off unless you tick them:
+
+- **Put the set's modules into the baseline** adds them to `baseline.yaml`. Entries that are there keep their values.
+- **Also add the set's images**, when the set names images.
+
+A set is only a shortcut. It is not recorded anywhere and has no version of its own.
+
+**Images** are under <Ui path="Machines > Images > From the hub" />. **Add** writes `images/<id>.yaml`; **Customise a copy** starts an image of your own from the hub's definition. An image has labels and updates like a module. The node, the storage and the rebuild schedule of an image are yours: they do not make it **modified**, and an update keeps them. [Images](/machines/images/) has the rest.
+
+**App sets** are whole applications. They are listed above the module sets and are described on [Apps](/software/apps/).
+
+## Work without a connection to the hub
+
+Every Proxer release carries a snapshot of the official hub: the index and the newest version of each module and app set at release time. It stands in for the official hub as long as its index has never been fetched: right after the install, and for good on a network without a way out. The top line of the **Hub** tab then says that the snapshot inside Proxer is shown.
+
+You can install from the snapshot like from the hub. The lock records `source: bundled`. The snapshot has no newer versions than the release, so no update is offered until the index can be fetched.
+
+Once an index was fetched, Proxer keeps showing that copy when the hub cannot be reached, with the time it was read. Archives that were downloaded before are kept too. A version that was never downloaded cannot be installed until the hub answers again.
+
+## Upload an archive
+
+**Upload archive** on the **Hub** tab installs a module from a `.tar.gz` on your computer, for example one a friend exported or one you built from a private repository. The archive has the form the hub publishes: one top folder named like the module, with `module.yaml` and optionally `README.md`, `templates/` and `files/`.
+
+Proxer checks the archive before it writes anything: no absolute paths, links or hidden files, at most 1 MiB per file and 5 MiB unpacked, and the module must load without errors. There is no preview. If a module with that id exists, the dialog asks before **Replace & commit**.
+
+The lock records `source: upload`, so the module shows as **hub** and becomes **modified** when you change it. An archive with a `set.yaml` is taken as an app set.
+
+## Use another hub
+
+<Ui path="Settings > Hub" /> has two fields, stored under `hub` in `proxer.yaml`:
+
+| Field | Key | Meaning |
+|---|---|---|
+| **Indexes** | `sources` | Addresses of `index.json` files, one per line, at most ten. Default: the official hub. |
+| **Fetched again every (hours)** | `refresh_hours` | Default `24`. `0` = only when somebody chooses **Refresh**. |
+
+The indexes are searched in the order of the list, and the first one that has an id wins. Put your own hub first to replace single modules of the official one, or last to add to it. With an empty list there is no hub; uploads still work.
+
+A hub is trusted with root on your machines: its modules run as root wherever you use them. Add only an index whose owner you trust, and read **Commands on guests** before you install.
+
+## Use the CLI
+
+`proxer hub` talks to the running service, so every action is the same commit as from the web UI. It uses the CLI's own token, or `PROXER_TOKEN`.
+
+```bash title="In the Proxer container"
+proxer hub list                      # everything the hub has; --installed, --updates narrow it
+proxer hub refresh                   # fetch every index now
+proxer hub install --set base        # a module set; --images adds its images
+proxer hub install --app-set paperless-ngx
+proxer hub update                    # everything with an update; --keep or --replace for modified ones
+proxer hub remove nginx              # refused while something uses it
+```
+
+`proxer hub list --installed` prints one line per module and image: the kind, the id, the newest version in the hub, then the label and version in the workspace.
+
+```text
+# https://raw.githubusercontent.com/Bernotese/proxer-hub/gh-pages/index.json (cached)
+module  apt                      1.0.1    hub 1.0.1
+module  compose-app              1.2.0    modified 1.2.0
+module  docker                   1.2.0    hub 1.2.0
+…
+```
+
+The CLI cannot put a set into the baseline, add a single image or upload an archive. Use the web UI or the [API](/reference/api/) for these. All commands and flags are in the [CLI reference](/reference/cli/).

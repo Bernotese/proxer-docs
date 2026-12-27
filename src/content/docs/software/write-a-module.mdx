@@ -1,9 +1,355 @@
 ---
 title: Write a module
-description: To be written.
-draft: false
+description: Build a small module step by step in the module editor, lint it, try it on a test machine with a check run and a rollout, change it, and offer it to the hub.
 ---
+import { Steps, FileTree } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end of this page you have a module of your own that installs a service, writes its configuration from a template, restarts it only when the configuration changed, proves that it answers, and can be taken off a machine again.</p>
 
-This page is being written.
+The example is `mosquitto`, an MQTT broker for sensors and home automation. It is small, and it needs every part a typical module has: inputs, a package, a template, a handler, a service, service checks and removal steps. The log lines on this page come from runs of this module on Ubuntu 24.04. It was also run on Debian 13.
+
+You need an account with the role operator or admin, and a test machine that you may change. The page calls it `web01`.
+
+## How Proxer runs a module
+
+A [module](/software/modules/) is a folder `modules/<id>/` in the workspace with a `module.yaml` and, if needed, templates and static files. Its `steps` do not say what to do. They say what must be true on the machine: a package is installed, a file has this content, a unit runs.
+
+For every step Proxer first looks at the machine (the check). If the machine already matches, the step is `ok` and nothing happens. If not, a rollout makes it so (the fix) and reports `changed`. A check run stops after the look and reports `drift`. That is why you can run a module as often as you want.
+
+<FileTree>
+- modules/
+  - mosquitto/
+    - module.yaml
+    - templates/
+      - proxer.conf.j2
+</FileTree>
+
+## Create the module
+
+<Steps>
+
+1. Open <Ui path="Building blocks > Modules" /> and choose **New module**.
+
+2. On the tab **General**, fill in **Name** (`MQTT broker (Mosquitto)`), **ID** (`mosquitto`) and **Description**. The ID becomes the folder name and cannot be changed later.
+
+3. Set **Category** to `Network` and leave **Version** at `1.0.0`.
+
+4. Write the **Notes**: what the module changes on a machine and what stays after it is removed. People read them before they add the module to a machine.
+
+5. Under **Ports**, choose **Add port** and enter `1883` with the label `MQTT`. Ports are information for the reader. They open nothing.
+
+</Steps>
+
+Nothing is written until you save. The column on the right shows a **Preview**, the linter's messages under **Checks**, and, once there are steps, **What it does on the machine**.
+
+## Add the inputs
+
+An input is a setting that a machine fills in. Give each a type, a label and a default, so that the module works when nobody changes anything.
+
+On the tab **Inputs**, choose **Add input** twice:
+
+| Key | Type | Label | Default | Rule |
+|---|---|---|---|---|
+| `port` | `int` | Port | `1883` | **Minimum** `1024`, **Maximum** `65535` |
+| `listen_all` | `bool` | Reachable from the network | on | |
+
+The rule on `port` is checked when somebody saves a machine with this module and again before the module runs. A value of `80` is refused with `mosquitto: Port: 80 is below the minimum 1024`. Rules such as this, or a **Pattern** for a text, keep a bad value out of your configuration file and your shell commands.
+
+## Add the steps
+
+On the tab **Steps**, pick a step type under **Add step**, then fill in its parameters. Steps run from top to bottom.
+
+<Steps>
+
+1. **Package.** Step name `Install Mosquitto`, `name`: `mosquitto, mosquitto-clients`.
+
+   The check asks dpkg whether both packages are installed. The fix runs `apt-get install`.
+
+2. **Template.** Step name `Configuration`, `src`: `proxer.conf.j2`, `dest`: `/etc/mosquitto/conf.d/proxer.conf`.
+
+   The check compares the content, owner and mode of the file with what the template gives. Mosquitto on Debian and Ubuntu reads every file in `conf.d`, so the module leaves the distribution's own file alone.
+
+3. **Service.** Step name `Broker running`, `name`: `mosquitto`, `state`: `started`, `enabled`: on.
+
+   The check asks systemd whether the unit is active and enabled.
+
+</Steps>
+
+Give every step a name that says what is true afterwards. The name is what you read in the log of a run.
+
+The editor now reports `step 2: template proxer.conf.j2 not found in templates/`. Open the tab **Templates & files**. It lists the missing template: choose **Create them**, then write the template.
+
+```text title="modules/mosquitto/templates/proxer.conf.j2"
+# Managed by Proxer (module mosquitto)
+listener {{ inputs.port }} {{ '0.0.0.0' if inputs.listen_all else '127.0.0.1' }}
+allow_anonymous true
+```
+
+A template is Jinja2. It reads the inputs as `inputs.<key>`, the machine as `vm.<field>` and what Proxer found on the machine as `facts.<name>`. A name that does not exist is an error, so a typo does not end up as an empty value in a file. The [module.yaml reference](/reference/module-yaml/#templates-and-values) lists every name and filter.
+
+<Shot name="module-editor-steps" alt="The module editor on the tab Steps with the three steps of the mosquitto module, the Template step opened, and on the right the cards Preview, Checks and What it does on the machine" caption="The card Checks on the right is the linter. Save & commit stays disabled while it lists a problem." />
+
+## Restart only after a change
+
+A changed configuration needs a restart. A `service` step with `state: restarted` would restart the broker in every run and disconnect every client each time. A handler does it only when needed.
+
+<Steps>
+
+1. On the tab **Handlers**, pick **Service** under **Add handler**. Set **Handler name** to `restart`, `name` to `mosquitto` and `state` to `restarted`.
+
+2. Back on the tab **Steps**, open the step `Configuration`, open **Conditions, loop and handlers** and tick `restart` under **Notify handlers**.
+
+</Steps>
+
+A handler runs once, at the end of the module, and only if a step that notifies it reported `changed`.
+
+## Say what must answer
+
+A run without a failed step shows that the package is installed and the unit was started. It does not show that the broker accepts connections. [Service checks](/software/service-checks/) close that gap: Proxer asks them at the end of every rollout and then every few minutes.
+
+On the tab **Service checks**, choose **Add check** twice:
+
+| Name | Asks for | Value |
+|---|---|---|
+| `Broker` | **Running unit** | `mosquitto` |
+| `MQTT port` | **Open port** | `{{ inputs.port }}` |
+
+Name a check after what a person would miss, because the name appears in notifications: "web01 · MQTT port does not answer".
+
+## Say how it is removed
+
+On the tab **Removal**, add the steps that undo the module. They have the same format as the steps.
+
+<Steps>
+
+1. **Service.** Step name `Stop the broker`, `name`: `mosquitto`, `state`: `stopped`, `enabled`: off.
+
+2. **File.** Step name `Configuration`, `dest`: `/etc/mosquitto/conf.d/proxer.conf`, `state`: `absent`.
+
+</Steps>
+
+Remove only what belongs to the module alone, and keep the user's data. Here the package and the stored messages in `/var/lib/mosquitto` stay, and the notes say so. Without removal steps, Proxer can only take a module out of a machine's list and leaves everything on the machine.
+
+## Lint and save
+
+The tab **YAML** shows the file the form produces. This is the whole module:
+
+```yaml title="modules/mosquitto/module.yaml"
+id: mosquitto
+name: MQTT broker (Mosquitto)
+description: Runs the Mosquitto MQTT broker for sensors and home automation.
+notes: |
+  Installs Mosquitto from the distribution and writes /etc/mosquitto/conf.d/proxer.conf. A change to
+  that file restarts the broker, which disconnects every client for a moment.
+
+  Clients connect without a password. Use it on a network you trust.
+
+  Removing the module stops the broker and deletes its configuration file. The package and the
+  stored messages in /var/lib/mosquitto stay.
+category: Network
+icon: activity
+homepage: https://mosquitto.org
+version: 1.0.0
+ports:
+  - {port: 1883, label: MQTT}
+inputs:
+  port: {type: int, default: 1883, label: Port, min: 1024, max: 65535}
+  listen_all: {type: bool, default: true, label: Reachable from the network,
+               help: "Off: only programs on the machine itself can connect"}
+steps:
+  - name: Install Mosquitto
+    package: {name: [mosquitto, mosquitto-clients]}
+  - name: Configuration
+    template: {src: proxer.conf.j2, dest: /etc/mosquitto/conf.d/proxer.conf}
+    notify: restart
+  - name: Broker running
+    service: {name: mosquitto, state: started, enabled: true}
+handlers:
+  restart:
+    service: {name: mosquitto, state: restarted}
+checks:
+  - {name: Broker, service: mosquitto}
+  - {name: MQTT port, tcp: "{{ inputs.port }}"}
+remove:
+  - name: Stop the broker
+    service: {name: mosquitto, state: stopped, enabled: false}
+  - name: Configuration
+    file: {dest: /etc/mosquitto/conf.d/proxer.conf, state: absent}
+```
+
+The form writes the same content with one key per line. To write the file by hand, choose **Edit as YAML**. **Apply to form** reads your text back into the form. A save while you edit as YAML keeps the text as written, comments included.
+
+The linter runs on every change. The badge next to **Save & commit** says **✓ valid** or counts the problems, and the card **Checks** lists them. Messages name the place and the mistake:
+
+| Message | Cause |
+|---|---|
+| `step 2: template proxer.conf.j2 not found in templates/` | The step names a template that is not on the tab **Templates & files**. |
+| `step 2: notifies unknown handler 'reload'` | `notify` names a handler that does not exist. |
+| `step 1: unknown parameter names for package (known: name, state, update)` | A parameter is misspelled. |
+| `step 3: service needs 'name'` | A required parameter is missing. |
+| `step 2: mode '644x' is not an octal file mode like '0644'` | |
+| `check 2: unknown key expect for tcp (known: host, isolated, loop, name, tcp, timeout, wait, when)` | An option that belongs to another kind of check. |
+| `input 'port' default: 80 is below the minimum 1024` | A default breaks the input's own rule. |
+
+The linter checks the form of the module. It cannot know whether a package exists or a service starts. That is what the test machine is for. [What the linter refuses](/reference/module-yaml/#what-the-linter-refuses) has the full list.
+
+Choose **Save & commit**. Proxer writes `modules/mosquitto/module.yaml` and `modules/mosquitto/templates/proxer.conf.j2` into the workspace and commits them with the message `proxer: add module mosquitto`. Nothing has happened on any machine yet.
+
+## Try it on a test machine
+
+<Steps>
+
+1. On the page of the module, choose **Add to a machine…**, pick `web01` and choose **Open its modules**. The machine opens on its tab **Modules** with the module ticked.
+
+2. Leave the values at their defaults and choose **Save & commit**. The machine's file now lists the module:
+
+   ```yaml title="vms/web01.yaml"
+   modules:
+     - id: mosquitto
+       inputs: {}
+   ```
+
+3. Open <Ui path="Machines > Machines" />, open **Actions** in the row of `web01` and choose **Check software**. This run logs in, checks every step and changes nothing:
+
+   ```text
+   … web01: ubuntu 24.04 (amd64), 1 module(s) [check only]
+   ≠ web01 · mosquitto · Install Mosquitto: not installed: mosquitto, mosquitto-clients
+   ≠ web01 · mosquitto · Configuration: /etc/mosquitto/conf.d/proxer.conf missing
+   ≠ web01 · mosquitto · Broker running: mosquitto: not running, not enabled
+   ```
+
+   Read each line: is that what you expect the module to do? A step that fails with `cannot render` has a mistake in a template or an expression.
+
+4. Choose **Roll out software** in the same menu. Now the steps are fixed, the handler runs and the checks are asked:
+
+   ```text
+   … web01: ubuntu 24.04 (amd64), 1 module(s)
+   ↻ web01 · mosquitto · Install Mosquitto: not installed: mosquitto, mosquitto-clients → installed mosquitto, mosquitto-clients
+   ↻ web01 · mosquitto · Configuration: /etc/mosquitto/conf.d/proxer.conf missing → wrote /etc/mosquitto/conf.d/proxer.conf
+   ↻ web01 · mosquitto · Broker running: mosquitto: not running → mosquitto started
+   ↻ web01 · mosquitto · handler restart: will be restarted → mosquitto restarted
+   … web01: 2 service check(s)
+   ```
+
+5. Choose **Roll out software** once more. The second run must change nothing:
+
+   ```text
+   … web01: ubuntu 24.04 (amd64), 1 module(s)
+   … web01: 2 service check(s)
+   ```
+
+   Steps that are `ok` are not written to the log. On the page of the run, the card **Results** counts them under **Module steps** as "already as wanted" and lists only the steps that changed, differ or failed. A step that reports `changed` again in the second run is not idempotent: its check does not see what its fix did.
+
+</Steps>
+
+Both runs include the machine's other modules, such as those of the baseline. The lines above are the ones of this module.
+
+On the command line of the Proxer container, the same two runs are `proxer configure web01 --check` and `proxer configure web01`.
+
+<Shot name="run-software-rollout" alt="The page of a run Roll out software on web01: the log with the lines of the module mosquitto, and the card Results with the three steps and the handler as changed" caption="The first rollout: every step and the handler changed something. The two service checks answered and are counted as already as wanted." />
+
+### When a run fails
+
+| In the log | Cause | Fix |
+|---|---|---|
+| `invalid module: …` | The module in the workspace has lint errors, for example after an edit with git. | Open the module in the editor and read the card **Checks**. |
+| `cannot render: …` | A template or expression uses a name that does not exist. | Correct the name. Inputs are `inputs.<key>`. |
+| `apt-get install failed (exit …)` | The package does not exist on this system, or apt could not reach its mirror. | The last lines of apt's output follow the message. |
+| `check: MQTT port: 127.0.0.1:1883: connection refused` | The steps ran, but nothing listens. The module is `failed`. | Look at the service on the machine: `systemctl status mosquitto`. |
+| `skipped, supports ubuntu, debian only` | The machine runs another system than the module's **Systems**. | |
+
+A failed step stops its module. Correct the module, save, and roll out again: steps that are already fine are skipped by their check.
+
+## Change the module
+
+A change to a module reaches a machine with the next rollout, not before. To see that, add a limit for the number of clients.
+
+<Steps>
+
+1. On the page of the module, choose **Edit source**.
+
+2. Add an input `max_connections` of type `int` with the label `Clients at the same time`, the default `100` and the minimum `1`.
+
+3. Add a line to the template:
+
+   ```text title="modules/mosquitto/templates/proxer.conf.j2" ins={4}
+   # Managed by Proxer (module mosquitto)
+   listener {{ inputs.port }} {{ '0.0.0.0' if inputs.listen_all else '127.0.0.1' }}
+   allow_anonymous true
+   max_connections {{ inputs.max_connections }}
+   ```
+
+4. Set **Version** to `1.1.0` and choose **Save & commit**.
+
+5. Run **Check software** on `web01`. One step differs, and the card **Results** of the run shows the diff of the file:
+
+   ```text
+   ≠ web01 · mosquitto · Configuration: content differs
+   ```
+
+6. Run **Roll out software**. Only the file is written, and because that step changed something, the handler restarts the broker:
+
+   ```text
+   ↻ web01 · mosquitto · Configuration: content differs → wrote /etc/mosquitto/conf.d/proxer.conf
+   ↻ web01 · mosquitto · handler restart: will be restarted → mosquitto restarted
+   … web01: 2 service check(s)
+   ```
+
+</Steps>
+
+The version is `MAJOR.MINOR.PATCH`. For a module that lives only in your workspace the number is for you and, later, for the hub: nothing in Proxer depends on it. A useful habit: raise PATCH for a fix, MINOR for a new input that existing machines do not have to set, MAJOR when a machine needs attention after the change.
+
+## Take it off the machine
+
+On the tab **Modules** of `web01`, choose **Remove from the machine…** below the module's values. Proxer lists the removal steps and asks. The run then executes them and, if none failed, takes the module out of `vms/web01.yaml` in a commit of its own:
+
+```text
+… web01: ubuntu 24.04 (amd64), 1 module(s) [remove]
+↻ web01 · mosquitto · Stop the broker: mosquitto: running, enabled → mosquitto stopped
+↻ web01 · mosquitto · Configuration: /etc/mosquitto/conf.d/proxer.conf exists → removed /etc/mosquitto/conf.d/proxer.conf
+```
+
+If a removal step fails, the module stays in the machine's file and you can start the removal again.
+
+To delete the module itself from the workspace, choose **Remove** on its page. That is refused while a machine still uses it.
+
+## Work with files or the API
+
+The editor writes plain files, so the same module can be made with a text editor. `POST /api/modules/validate` lints a draft without saving it, and `PUT /api/modules/<id>` saves it as one commit (`?create=true` refuses to overwrite an existing module). Both take the file as text and the templates by name:
+
+```bash title="On your computer, in the folder modules/mosquitto"
+jq -n --rawfile yaml module.yaml --rawfile conf templates/proxer.conf.j2 \
+  '{yaml: $yaml, templates: {"proxer.conf.j2": $conf}}' > body.json
+
+curl -s -H "Authorization: Bearer pxr_…" -H "Content-Type: application/json" \
+  -d @body.json https://proxer.home.arpa/api/modules/validate | jq '{ok, errors, warnings}'
+
+curl -s -H "Authorization: Bearer pxr_…" -H "Content-Type: application/json" \
+  -X PUT -d @body.json "https://proxer.home.arpa/api/modules/mosquitto?create=true"
+```
+
+`validate` answers with `"ok": true` and empty lists when the module is valid. A `PUT` of a module with errors is refused with status 422 and the messages.
+
+## Offer it to the hub
+
+A module that others could use belongs in the [hub](/software/hub/), the public repository that Proxer installs modules from. It is a pull request to `github.com/Bernotese/proxer-hub`. The repository's `AGENTS.md` is the working order; in short:
+
+<Steps>
+
+1. Clone the repository and run `python tools/hub.py new mosquitto --name "MQTT broker (Mosquitto)" --category Network --description "<one sentence>"`.
+
+   The command writes `modules/mosquitto/module.yaml`, a `README.md` and `tests/test_mosquitto.py`. They are an example that validates and passes as it is: one input, two steps, a check and a removal step, with `min_proxer` set to the Proxer version installed next to the tool. Every place you have to fill in is marked `TODO`, and the tests fail while one is left.
+
+2. Replace the example with your module and write the test for its real steps. The hub asks for more than the linter: a label on every input, a check for a module that lists ports, `| quote` around every value in a shell line, notes that say what stays after removal, and no address or name of your own network.
+
+3. Run `python tools/hub.py readme mosquitto`, `python tools/hub.py validate` and `pytest -q`.
+
+4. Say in the pull request what you tried on a real machine and on which system.
+
+</Steps>
+
+A published version never changes. Every later change to the module needs a higher `version`.
+
+To pass a module to one other Proxer installation without the hub, see [Hub](/software/hub/).

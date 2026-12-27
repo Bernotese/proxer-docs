@@ -1,9 +1,327 @@
 ---
-title: App set yaml
-description: To be written.
-draft: false
+title: App set YAML
+description: Every field of set.yaml and of apps/<id>.yaml with its type, default, limits and rules, the template variables of a set and the limits of its files.
 ---
 
-{/* STUB: this page is not written yet */}
+<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> describes an application, <code>apps/&lt;id&gt;.yaml</code> is one installation of it. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored.</p>
 
-This page is being written.
+How apps behave is on the page [Apps](/software/apps/). A worked example is [Write an app set](/software/write-an-app-set/).
+
+## The folder of a set
+
+| Rule | Value |
+|---|---|
+| Path | `sets/<id>/<version>/` in the workspace. The names of both folders have to match `id` and `version` in `set.yaml`. |
+| Files | `set.yaml` and up to 50 other files, side by side. No subfolders, no symbolic links. |
+| File names | `[A-Za-z0-9_][A-Za-z0-9._-]{0,99}`: letters, digits, `.`, `_`, `-`, up to 100 characters, not starting with `.` or `-`. |
+| File size | At most 256 KiB each, `set.yaml` included. UTF-8 text. |
+| Versions | Every version is a folder of its own. Without a version, Proxer means the highest one. |
+
+A set from the hub also carries a `README.md`.
+
+## set.yaml
+
+```yaml title="sets/wiki/1.2.0/set.yaml"
+id: wiki
+name: Wiki
+version: 1.2.0
+min_proxer: 0.24.0
+description: A wiki for the household.
+category: Documents
+icon: file
+homepage: https://example.com/wiki
+notes: |
+  Whoever opens the page first creates the administrator.
+machine: {cores: 2, memory_mb: 2048, root_gb: 20}
+ask:
+  title: {type: string, default: Wiki, required: true, label: Title, max: 60}
+  port: {type: int, default: 8080, min: 1, max: 65535, label: Port}
+  uploads: {type: storage, label: Where uploads live}
+  language: {type: choice, options: [en, de, fr], default: en, label: Language}
+  mail: {type: bool, default: false, label: Send mail}
+  mail_password: {type: secret, label: Password of the mailbox}
+needs:
+  database: {engine: [postgresql, mariadb], options: [bundled, existing, new], default: bundled,
+             min_version: {postgresql: 14, mariadb: "10.6"}, extensions: [pg_trgm]}
+publish: {port: "{{ values.port }}", scheme: http, websockets: true, max_upload_mb: 100, timeout_seconds: 120}
+secrets:
+  session_key: {length: 64, charset: hex}
+modules:
+  - {id: docker, shared: true}
+  - id: compose-app
+    inputs:
+      compose: {template: compose.yaml}
+      env: |
+        DB_PASSWORD={{ needs.database.password }}
+        SESSION_KEY={{ secrets.session_key }}
+        MAIL_PASSWORD={{ values.mail_password }}
+checks:
+  - {name: Login page, http: "http://127.0.0.1:{{ values.port }}/login", expect: 200, contains: Sign in}
+  - {name: Mail, tcp: 587, host: mail.example.com, when: values.mail, isolated: false}
+```
+
+### Top level
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `id` | string | required | 1 to 32 characters: lowercase letters, digits and dashes, starting and ending with a letter or digit. Not `new` or `edit`. Equals the folder name. |
+| `name` | string | required | 1 to 80 characters. Shown in the web UI; the default name of an app. |
+| `version` | string | required | `MAJOR.MINOR.PATCH`, for example `1.2.0`. Equals the folder name. |
+| `min_proxer` | string | empty | `MAJOR.MINOR.PATCH`. An app of the set cannot be saved on an older Proxer. Empty: any. The hub requires it. |
+| `description` | string | empty | At most 500 characters. The hub requires it. |
+| `notes` | string | empty | Plain text, blank lines separate paragraphs. Shown as **Good to know** next to the form and in the hub. |
+| `category` | string | `Other` | Free text. The web UI has an icon and a color for `System`, `Containers`, `Web`, `Databases`, `Monitoring`, `Security`, `Network`, `Backup`, `Documents`, `Media`, `AI` and `Development`. |
+| `icon` | string | empty | One of the icon names of the web UI. Empty: the icon of the category. |
+| `homepage` | string | empty | Shown as a link on the page of an app. |
+| `machine` | mapping | none | The size a new machine for the app should have, see [machine](#machine). |
+| `ask` | mapping | empty | The questions, see [ask](#ask). |
+| `needs` | mapping | empty | Only `database`, see [needs.database](#needsdatabase). |
+| `publish` | mapping | none | What the application offers over HTTP, see [publish](#publish). Without it an app of the set cannot have an address. |
+| `secrets` | mapping | empty | Secrets that Proxer generates, see [secrets](#secrets). |
+| `modules` | list | required | At least one entry, see [modules](#modules). |
+| `checks` | list | empty | At most 20 service checks of the set, see [checks](#checks). |
+
+### machine
+
+A suggestion only. The form shows it, and a machine with less than three quarters of `root_gb` or `memory_mb` free is marked as too small.
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `cores` | int | `2` | 1 to 512 |
+| `memory_mb` | int | `2048` | At least 128 |
+| `root_gb` | int | `20` | At least 1 |
+
+### ask
+
+A mapping from the key of a question to its definition. The key is used as `values.<key>` in templates: lowercase letters, digits and `_`, not starting with a digit.
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `type` | string | `string` | `string`, `text`, `bool`, `int`, `list`, `secret`, `choice` or `storage`, see below. |
+| `label` | string | empty | The name of the field in the form. Empty: the key. The hub requires it. |
+| `help` | string | empty | A line under the field. |
+| `default` | any | none | Has to pass the rules of the question itself. Not allowed for `secret`. |
+| `required` | bool | `false` | An empty answer is an error. |
+| `placeholder` | string | empty | Shown in the empty field. |
+| `options` | list of strings | empty | Required for `choice`. |
+| `min`, `max` | number | none | `int`: lowest and highest value. `string`, `text`, `secret`: shortest and longest length. |
+| `pattern` | string | empty | A regular expression of at most 300 characters that the whole value has to match. `list`: every entry. `text`: every line that is not empty and not a `#` comment. Ignored for `storage`. |
+
+| `type` | Answer | In templates |
+|---|---|---|
+| `string` | One line | The text |
+| `text` | Several lines | The text |
+| `bool` | `true` or `false` (also `yes`, `no`, `on`, `off`, `1`, `0`) | A boolean |
+| `int` | A whole number | A number |
+| `list` | A YAML list, or text separated by commas or line breaks | A list of strings |
+| `choice` | One of `options` | The text |
+| `secret` | At least 6 characters. Stored in the secret store as `inputs/_app.<app id>/<key>`, never in the file of the app. `vault:<name>` or `${secret:<name>}` names an entry that is there instead. | A reference to the secret store, empty when the question is optional and has no value |
+| `storage` | A folder of the machine (`/data/wiki`), an NFS share of a NAS connection (`nas:<connection>:<path on the NAS>`), or nothing | Always a folder: the one given, `/mnt/<app id>/<key>` for a share, `/opt/stacks/<app id>/<key>` for nothing |
+
+For every app with a share, Proxer adds one copy of the module `nfs` (`nfs@<app id>`) that mounts all shares of the app. A `storage` answer matches `/[A-Za-z0-9._/-]*` or `nas:<connection>:/[A-Za-z0-9._/-]+`.
+
+### needs.database
+
+Without it the app has no database that Proxer knows of.
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `engine` | string or list | required | `postgresql`, `mariadb`, `mysql`. With a list, the first one is what a new or bundled database becomes. |
+| `options` | list | required | At least one of `bundled`, `existing`, `new`: what an app may choose. |
+| `default` | string | none | `bundled` or `new`, and one of `options`. Without it: the first option that is not `existing`. A set that offers only `existing` has no default, and every app has to say which server it uses. |
+| `min_version` | string or mapping | none | The oldest version of a server that fits, like `14` or `10.5`. With several engines a mapping: `{postgresql: 14, mariadb: "10.5"}`. |
+| `max_version` | string or mapping | none | The newest version that fits. `17` allows every 17.x. |
+| `extensions` | list of strings | empty | PostgreSQL extensions the application uses, like `pg_trgm`. An existing server without one of them does not fit; on a server the app's database gets them. |
+
+What the choice of an app sets up:
+
+| `use` | Modules | `needs.database.host` in templates |
+|---|---|---|
+| `bundled` | None. The compose file of the set has to start the database itself, as a service named `database`. | `database` |
+| `existing` | `postgresql-database@<app id>` or `mysql-database@<app id>` on the machine of the server | The address of that machine |
+| `new` | The shared module `postgresql`, `mariadb` or `mysql` on the machine of the server, then as `existing` | The address of that machine |
+
+The name `database_password` is taken: with `needs.database`, Proxer generates a secret of that name for every app (32 characters), and neither a question nor an entry of `secrets` may use it.
+
+### publish
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `port` | int or string | required | The port of the machine the application answers on. A template with `values` when the port is a question: `"{{ values.port }}"`. Has to give 1 to 65535. |
+| `scheme` | string | `http` | `http` or `https`: how the application itself answers on that port. |
+| `websockets` | bool | `false` | A proxy host for the app passes WebSocket connections on. |
+| `max_upload_mb` | int | none | The largest upload a proxy lets through, 0 to 1000000. `0`: no limit. |
+| `timeout_seconds` | int | none | How long a proxy waits for an answer, 1 to 86400. |
+
+### secrets
+
+A mapping from a key to how the secret is generated. Proxer creates each one once per app, on the first run that needs it, as `inputs/_app.<app id>/<key>` in the secret store. It is never asked, and it stays when the app is removed.
+
+The key follows the rule of a question key and cannot be the key of a question.
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `length` | int | `32` | 8 to 256 |
+| `charset` | string | `alnum` | `alnum` (letters and digits), `symbols` (letters, digits and ``!#%+,-./:=?@^_~``) or `hex` (`0-9a-f`) |
+
+### modules
+
+A list. The order does not decide the order of a run: that follows `requires` and `order` of the modules ([module YAML](/reference/module-yaml/)).
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `id` | string | required | The ID of a module. Each ID at most once in a set. |
+| `shared` | bool | `false` | The module belongs to the machine. Saving an app adds it to the module list of the machine when it is missing, with these inputs. One that is there keeps its inputs, and nothing of the app changes or removes it later. |
+| `once` | bool | `false` | For a module of the app that has no `instances` and so cannot be on a machine several times. It runs under its plain ID. |
+| `inputs` | mapping | empty | The inputs of the module, see below. |
+
+At least one module has to belong to the app (not `shared`). A module of the app that is neither `shared` nor `once` runs as the copy `<id>@<app id>`, and the input the module names in `instances` gets the app's ID as its default. The module therefore has to have `instances`.
+
+A value in `inputs` is one of:
+
+| Form | Meaning |
+|---|---|
+| A string | A template. A string that is exactly one expression, `"{{ values.port }}"`, keeps the type of the expression (number, boolean, list). |
+| `{template: <file>}` | The file of the set with that name, filled in as a template. |
+| `{file: <file>}` | The file of the set with that name, as it is. |
+| A list or mapping | Every string in it is a template. |
+| Anything else | Passed on as it is. |
+
+`<file>` is a plain file name of the set, not `set.yaml`.
+
+A missing module is installed from the hub when an app of the set is saved. The inputs are checked against the module then, not when the set is saved.
+
+### checks
+
+Service checks the set brings on top of those of its modules. They are asked on the machine of the app, after the last module of the app, and then with every periodic check. The format is that of a module ([service checks](/software/service-checks/)) with these limits:
+
+| Rule | |
+|---|---|
+| Types | `http`, `tcp` or `service`. `command` is for modules only. |
+| Common keys | `name`, `when`, `timeout` (1 to 60 s, default 5), `wait` (0 to 900 s, default 60), `isolated`. `loop` is for modules only. |
+| `http` | `expect` (a status code, a class like `2xx`, a list of them, or `any`), `contains`, `verify`, `address` |
+| `tcp` | `host` (default `127.0.0.1`) |
+| Templates | Every string is a template with the variables below. `when` is an expression without braces. |
+| Secrets | Not available: no `secrets.<key>`, no `needs.database.password`, no question of type `secret`. A check is stored and shown. |
+
+An app with a DNS name and a proxy gets one more check by itself, `Address`.
+
+## Template variables
+
+Templates are Jinja. An unknown variable is an error, not an empty text. The check of a set refuses any name after `app.`, `values.`, `secrets.`, `needs.` and `address.` that the set does not define.
+
+| Variable | Value |
+|---|---|
+| `app.id` | The ID of the app |
+| `app.name` | The name of the app, or the name of the set when the app has none |
+| `app.machine` | The name of the app's machine |
+| `values.<key>` | The answer to a question with its default and type applied, see [ask](#ask) |
+| `secrets.<key>` | A reference to the generated secret, see below |
+| `needs.database.use` | `bundled`, `existing` or `new` |
+| `needs.database.engine` | `postgresql`, `mariadb` or `mysql` |
+| `needs.database.host` | `database` for `bundled`, otherwise the address of the server's machine |
+| `needs.database.port` | The port of the server. `bundled` and `new`: 5432 for PostgreSQL, 3306 for MariaDB and MySQL |
+| `needs.database.name`, `needs.database.user` | The ID of the app, dashes replaced with `_` |
+| `needs.database.password` | A reference to the generated secret `database_password` |
+| `address.name` | The DNS name of the app. Empty without one |
+| `address.host` | The DNS name, or without one the address of the machine |
+| `address.url` | What people type. With a name and a proxy: `https://<name>` with a certificate, `http://<name>` without. Otherwise `<scheme>://<host>:<port>`, the port left out when it is the usual one |
+
+`needs.database` exists only in a set with `needs.database`, `address` only in a set with `publish`.
+
+**A secret is a reference, not a value.** `secrets.<key>`, `needs.database.password` and a `values.<key>` of type `secret` render as `${secret:inputs/_app.<app id>/<key>…}`. The module that gets the text resolves it on the run, so the value reaches neither git nor the preview. Give secrets to an input that ends up in a protected file, such as `env` of `compose-app`, and name only the variable in the compose file. Filters on a secret work on the reference, not on the value.
+
+The filters of modules are available: `quote`, `sql`, `sql_ident`, `to_json`, `to_yaml`, `lines`, `words`, `regex_escape`, `ip_address`, `ip_network`, `ip_netmask`, `ip_prefix`, `nth_host`, and those Jinja brings.
+
+A set cannot do the following:
+
+- call `secret()`, which works in modules only,
+- name an entry of the secret store: a template that holds `${secret:` or starts with `vault:` is an error,
+- run a command. Commands are in modules.
+
+A compose file that has to carry literal `{{ … }}` for Docker, for example in a health check, goes in with `{file: …}` or escapes it the Jinja way: `{{ '{{.Name}}' }}`.
+
+## The file of an app
+
+`apps/<id>.yaml` is one installation of a set on a machine.
+
+```yaml title="apps/wiki.yaml"
+id: wiki
+name: Family wiki
+set: wiki
+version: 1.2.0
+machine: docs01
+values:
+  title: Family wiki
+  uploads: nas:truenas:/mnt/tank/wiki
+  mail: true
+needs:
+  database: {use: existing, machine: db01, engine: postgresql, port: 5432}
+images:
+  ghcr.io/example/wiki: 2.4.1
+address:
+  name: wiki.home.arpa
+  dns: technitium
+  proxy: npm
+  certificate: certs/home-arpa
+  access_list: family
+```
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `id` | string | required | Like the `id` of a set. Equals the file name. Fixed once the app is saved. |
+| `name` | string | empty | At most 80 characters. Empty: the name of the set. |
+| `set` | string | required | The ID of a set in the workspace. |
+| `version` | string | newest | A version of that set in the workspace. Left out in an API request: the highest one, which is then written into the file. The app stays on it until it is saved with another one. |
+| `machine` | string | required | A VM, container or physical host of the workspace. Not an appliance. Fixed once the app is saved. |
+| `values` | mapping | empty | Answers by question key. A key the set does not have is an error. A typed-in answer to a `secret` question is moved to the secret store and is not in the file. |
+| `needs.database` | mapping | the set's default | Where the database is, see below. Only for a set with `needs.database`. Fixed once the app is saved. |
+| `images` | mapping | empty | At most 50 entries `{<image without tag>: <tag>}`. Raises the tag of that image wherever the set has an older one. An entry counts only while it is newer than the set's. Images pinned by digest are left alone. |
+| `address` | mapping | empty | The DNS name, proxy host and certificate, see below. Only for a set with `publish`. |
+
+### needs.database of an app
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `use` | string | required | `bundled`, `existing` or `new`, and one of the set's `options`. |
+| `machine` | string | empty | `existing`: required, the machine of the server. `new`: the machine that gets the server, default the app's. Not allowed for `bundled`. |
+| `container` | string | empty | `existing` only: the container the server runs in, when it is in one. Its port has to be published. At most 128 characters. |
+| `engine` | string | the set's first | `postgresql`, `mariadb` or `mysql`, and one of the set's engines. |
+| `port` | int | filled in | 1 to 65535. For `existing`, Proxer writes the port of the server it found when the app is saved. |
+
+An `existing` server has to be one that the last look at its machine found (`POST /api/survey`), and it has to fit the set's versions and extensions. Saving the app writes the choice out in full, so a later change of the set's default does not move the app.
+
+### address
+
+| Key | Type | Default | Rules |
+|---|---|---|---|
+| `name` | string | empty | A full DNS name with at least one dot. No wildcard, no IP address. Stored in lowercase without a trailing dot. No other app may have it. |
+| `dns` | string | empty | The ID of an enabled DNS connection whose zone holds the name. Empty: Proxer makes no record. Needs `name`. |
+| `proxy` | string | empty | The ID of an enabled proxy connection. Empty: the name leads to the machine. Needs `name`. |
+| `target` | string | empty | Where the DNS record points: an address or a name. Empty: the host of the proxy connection, or without a proxy the address of the machine. Needs `dns`. Required when the proxy connection is reached as `localhost` or by a name without a dot. |
+| `certificate` | string | empty | The name of a certificate in the secret store, `npm:<id or name>` for one the proxy has, or `new`. Empty: HTTP. Needs `proxy`. At most 300 characters. |
+| `access_list` | string | none | The name of an access list on the proxy. Needs `proxy`. At most 120 characters. |
+
+`certificate: new` is never stored. When the app is saved, Proxer writes a certificate definition `certificates/<app id>.yaml` for the name, proved over a DNS connection that can set TXT records for its zone, and puts the name of the secret it fills into `certificate`. A certificate of the secret store has to cover the name (a wildcard covers one level) and be in an environment that runs may use.
+
+## State that is not in git
+
+| File | Content |
+|---|---|
+| `.proxer/apps-running.json` | Per app: the set, the version and the container images that the last successful `app-install` set up, the versions before it, and the time of the backup of an update that is under way. Kept when the app is removed. |
+| `.proxer/apps.json` | Per app: on which connections its DNS record and proxy host were set up, so that a changed address takes the old ones away. |
+
+## Routes for writing sets
+
+The full list is in the [API reference](/reference/api/).
+
+| Method | Route | Body | Result |
+|---|---|---|---|
+| `GET` | `/api/schema/app-set`, `/api/schema/app` | | The JSON Schema of both files |
+| `POST` | `/api/app-sets/check` | `{yaml \| spec, files}` | `ok`, `errors`, the parsed `set`. Saves nothing. |
+| `PUT` | `/api/app-sets/{id}` | the same | Writes the version named in `set.yaml` and commits. `?create=true`: 409 when that version exists. |
+| `GET` | `/api/app-sets/{id}` | | One version with `yaml`, `files`, `versions`, `used_by`. `?version=`: not the newest. |
+| `DELETE` | `/api/app-sets/{id}?version=` | | Removes one version. 409 while an app uses it. |
+| `POST` | `/api/apps/preview` | the app | What saving it means: `errors`, `warnings`, the modules with their inputs and steps, the containers and their risks. Changes nothing. |
+
+`yaml` is the text of `set.yaml`, `spec` the same as an object, `files` a mapping from file name to text. A `PUT` replaces the folder: a file that is not in `files` is deleted.

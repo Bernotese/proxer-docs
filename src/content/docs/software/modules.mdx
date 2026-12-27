@@ -1,9 +1,210 @@
 ---
 title: Modules
-description: To be written.
-draft: false
+description: Put software on a machine with modules, give every machine a baseline, read what a run changes, and take a module off again.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">A module sets up one thing inside a machine: Docker, a web server, the time zone. This page shows how to put modules on a machine, how the baseline gives every machine the same ones, what a run does on the machine and how to take a module off again.</p>
 
-This page is being written.
+## What a module is
+
+A module is a folder `modules/<id>/` in the [workspace](/concepts/workspace/). Its `module.yaml` lists **inputs** (the values you can set per machine) and **steps** (a package to install, a file to write, a service to start). Templates and static files sit next to it in `templates/` and `files/`.
+
+Proxer ships no modules. You install them from the [hub](/software/hub/) or [write your own](/software/write-a-module/). A module in the workspace does nothing by itself. It takes effect when a machine or the baseline lists it and you [roll out](/machines/rollout/).
+
+A run connects to the machine over SSH and executes the steps as root (through `sudo -n` when the machine's user is not root). Modules target Debian and Ubuntu. They work on VMs, containers and [physical hosts](/machines/physical-hosts/). An appliance (a machine whose image is marked as one, such as Home Assistant OS) has no modules: Proxer never logs in to it.
+
+The design reasons are on [Modules and the hub](/concepts/modules-and-hub/). Every field of `module.yaml` is in the [module.yaml reference](/reference/module-yaml/).
+
+## Add a module to a machine
+
+<Steps>
+
+1. Open the machine under <Ui path="Machines > Machines" /> and go to the **Modules** tab.
+
+   The modules of the workspace are listed by category. **What it does on the machine** under each one lists the packages, files, services and ports it brings, read from its steps.
+
+2. Tick the module.
+
+   Its inputs appear below it, filled with the defaults. If the module needs another one that the machine does not have, the line **Needs the … module too** offers a button that adds it. A module that conflicts with one on the machine says so.
+
+3. Set the values that differ from the defaults.
+
+   A field marked `*` is required. A secret field stores its value outside git, see [Secrets in modules](/software/secrets/).
+
+4. Choose **Save & commit**.
+
+   Proxer checks every value against the rules of the input (pattern, minimum and maximum, options, required) and refuses the save when one does not fit. Then it writes the machine's file and commits it. Nothing has changed on the machine yet.
+
+5. Roll out. On the **Rollout** page, **Everything** or **Software only** runs the modules.
+
+</Steps>
+
+<Shot name="machine-modules" alt="The Modules tab of the machine web01: the baseline line on top, below it the modules by category with nginx ticked and its inputs open" caption="The baseline line on top names what the machine gets anyway. Ticked modules are the machine's own." />
+
+The save writes the list into the machine's file. Only values you set are stored; everything else stays at the module's default.
+
+```yaml title="vms/web01.yaml" {3-8}
+name: web01
+image: ubuntu-24.04
+modules:
+  - id: nginx
+    inputs:
+      server_name: web01.home.arpa
+      proxy_pass: http://127.0.0.1:8080
+  - id: docker
+```
+
+You can edit the file by hand or through the API instead. A value for an input the module does not have is dropped when the machine is saved. Where each value of a machine comes from, and which source wins, is on [Variables](/software/variables/).
+
+:::tip
+On the page of a module, **Add to a machine…** does steps 1 and 2 for you. See [The page of a module](#the-page-of-a-module).
+:::
+
+## Give every machine the same modules
+
+The **baseline** is a list of modules, with values, that every machine gets before its own. It is the file `baseline.yaml` in the workspace. A new workspace has an empty one; the [first install from the hub](/software/hub/#set-up-a-new-workspace) fills it with the set **Base setup** if you accept the offer.
+
+To change it, open <Ui path="Building blocks > Modules" /> and choose **Edit baseline** in the **Baseline** card. Tick modules and set their values as on a machine. **Save & commit** writes the file:
+
+```yaml title="baseline.yaml"
+enabled: true
+modules:
+  - id: timezone
+    inputs:
+      timezone: Etc/UTC
+  - id: unattended-upgrades
+  - id: ssh-hardening
+exclude:
+  - db01
+```
+
+Machines pick the change up with their next rollout. Three switches leave modules out:
+
+| Where | Effect |
+|---|---|
+| **Baseline on** in the editor (`enabled: false`) | No machine gets the baseline. Machines run only their own modules. |
+| **Not on these machines** in the editor (`exclude`) | The named machines do not get it. |
+| **This machine gets the baseline** on the machine's **Modules** tab (`baseline: false` in its file) | This machine does not get it. |
+
+These switches are all or nothing per machine. You cannot leave out a single baseline module on one machine. What you can do is list that module on the machine itself: the machine's entry then replaces the baseline's entry for that module, with the machine's values and the module's defaults for the rest. The baseline's values for it are not merged in.
+
+A physical host starts with `baseline: false`, because it existed before Proxer and modules such as SSH hardening should not surprise it. Tick the switch on its **Modules** tab when you want it.
+
+Switching the baseline off, excluding a machine or taking a module out of the baseline does not undo anything on the machines. Proxer stops looking after that part, and what was set up stays.
+
+## What a run does on the machine
+
+Modules run in a rollout (**Everything** or **Software only**), in a [job](/automation/jobs/) with a configure step, and with `proxer configure <machine>` on the command line. A run does this for each machine:
+
+<Steps>
+
+1. **Connect and read facts.** Proxer logs in over SSH, waits until cloud-init has finished, and reads the system (distribution, version, architecture, CPUs, memory, network interfaces). A machine that cannot be reached fails here and nothing runs on it.
+
+2. **Order the modules.** What a module needs (`requires`) comes first. Then the lower `order` number wins. Modules with the same number keep the order of the list, baseline first. On `web01` above, with **Base setup** in the baseline, the order is the seven baseline modules, then `docker` (order 10), then `nginx` (order 50).
+
+3. **Check each step, then fix.** Every step first looks at the machine. If the machine matches, the step is `ok` and nothing is touched. If not, Proxer changes exactly that and reports the step as `changed`, with what differed. A second run right after the first changes nothing.
+
+4. **Run the handlers.** A step can notify a handler, for example "reload nginx". A handler runs once at the end of its module, and only if a step that named it changed something.
+
+5. **Ask the service checks.** After the last module, Proxer asks the [service checks](/software/service-checks/) of the modules it applied: does the page answer, is the port open. A check that does not succeed in time makes its module fail.
+
+</Steps>
+
+Each step ends in one of these states, shown per machine, module and step on the page of the run:
+
+| State | In the log | Meaning |
+|---|---|---|
+| `ok` | (not logged) | The machine matched already. |
+| `changed` | `↻` | It differed and was fixed. |
+| `drift` | `≠` | Check mode only: it differs, nothing was changed. |
+| `failed` | `✘` | The step could not be checked or fixed. |
+| `skipped` | `-` | The module was left out, for example because it does not support the machine's distribution (`os`). |
+
+A failed step stops its own module. The other modules of the machine still run, and the run ends as failed. A module that is invalid, that misses a required value or that may not read one of its secrets fails as a whole before its first step.
+
+**Check mode** runs the same checks and fixes nothing. A step that differs is reported as `drift`. Use it to see what a rollout would do: on the **Rollout** page choose what to compare and **Check without changing**, or run `proxer configure web01 --check`. The [drift check](/machines/drift/) does the same for machines with **Check the modules on the guest during drift checks** ticked. Steps that cannot be checked are left out of these reports: a command without a guard and a service step that restarts or reloads. Check mode does not ask the service checks.
+
+Secret values never appear in the log, in step details or in drift reports. They are masked as `••••`.
+
+## Use the same module more than once
+
+A module is on a machine once, unless it names an input that tells its copies apart (`instances` in its `module.yaml`). The page of a module says which it is under **Per machine**: **one copy** or **several copies**. The hub's `compose-app` (one Docker Compose stack) is the usual example.
+
+To add a copy, tick the module on the machine's **Modules** tab, choose **Add another …** below its values and give the copy a name: lowercase letters, digits and dashes, at most 32 characters.
+
+```yaml title="vms/docs01.yaml"
+modules:
+  - id: docker
+  - id: compose-app
+    instance: paperless
+    inputs:
+      compose: |
+        services:
+          web:
+            image: ghcr.io/paperless-ngx/paperless-ngx:latest
+  - id: compose-app
+    instance: wiki
+    inputs:
+      compose: |
+        services:
+          web:
+            image: requarks/wiki:2
+```
+
+The name of a copy becomes the default of the input that tells the copies apart. For `compose-app` that is `name`, so the first stack above is called `paperless` without setting it. Each copy has its own values, secrets, service checks and results. Runs, drift and the secret store call a copy `<id>@<instance>`, here `compose-app@paperless`.
+
+Two copies with the same value for that input are refused when you save, because they would overwrite each other's files. A module without `instances` cannot be listed twice at all.
+
+## Take a module off a machine
+
+There are two ways. They differ in what happens on the machine.
+
+**Untick it and save.** The module leaves the machine's file. Nothing runs, and everything the module set up stays: packages, files, services. Proxer no longer checks or changes that part.
+
+**Remove from the machine…** runs the module's removal steps on the machine and then takes it out of the file. The button is below the module's values on the **Modules** tab. It is there for modules that say how they are removed (the section **Removal** on the module's page lists the steps), and it is disabled while the editor has unsaved changes.
+
+<Steps>
+
+1. Choose **Remove from the machine…** and confirm. The question lists the steps that will run.
+
+2. A run with the action `module-remove` starts and its page opens. It executes the removal steps, check first like any other step.
+
+3. When all steps succeeded, Proxer takes the module out of the machine's file, deletes its stored secret inputs and commits. Its service checks and drift entries go with it.
+
+   If a step fails, the file stays as it is. Fix the cause and start the removal again.
+
+</Steps>
+
+What stays on the machine depends on the module. The rule for modules in the hub is to keep your data (databases, uploads, volumes) and to say in the notes where it is. Read **Notes** on the module's page before you remove one.
+
+The removal is refused for a module that comes from the baseline or belongs to an [app](/software/apps/), and for one that another module on the same machine needs. Remove that other module first. For a baseline module, take it out of the baseline or switch the baseline off for the machine.
+
+:::note
+A job with its own module list is separate from the machine's list. If such a job still names the module, it puts it back on the machine when it runs. The removal run warns about this in its log.
+:::
+
+## The page of a module
+
+<Ui path="Building blocks > Modules" /> shows the modules of the workspace on the tab **In the workspace**, with the baseline on top. Three views share one search and filter row: **Catalog** (cards by category), **By machine** (a row per machine and a column per module in use, with **B** for a module that comes from the baseline) and **Dependencies** (what needs what). Click a module to open its page.
+
+<Shot name="module-page" alt="The page of the module nginx: what it does on the machine, its steps with one opened, and the At a glance card on the side" caption="Everything on this page is read from the module's files, so it matches what a run does." />
+
+| Section | What you find |
+|---|---|
+| **What it does on the machine** | Packages, containers, services, users, files, folders, package sources, commands and ports, by name, with the condition they depend on. Below it the module's notes. |
+| **How it runs** | Every step in order as a sentence. Open one for what is checked first, its parameters, the command or the template. **At the end** lists the handlers. A command without a guard is marked **runs every time**. |
+| **Inputs** | Label, key, type, default, rules, and the steps that read each input. |
+| **Values on machines** | A column per machine that runs the module, plus the default and the baseline, colored by source. |
+| **Service checks**, **Removal** | Shown when the module has them. |
+| **Files** | `module.yaml`, templates and files as they are in the workspace. |
+
+The side column has **At a glance** (category, systems, run order, version, source, **Per machine**, what it needs and what needs it) and **Used by**, the machines that run it. A machine with a shield icon gets the module from the baseline.
+
+The buttons at the top:
+
+- **Add to a machine…** lists your machines. One that runs the module already, and an appliance, cannot be picked. **Open its modules** opens the editor of the chosen machine on its **Modules** tab with the module ticked. Nothing is saved until you fill in the values and save there.
+- **Edit source** and **Duplicate** open the [module editor](/software/write-a-module/).
+- **Update to …** appears when the hub has a newer version, and **Remove** deletes the module from the workspace. Both are described on [The hub](/software/hub/).
