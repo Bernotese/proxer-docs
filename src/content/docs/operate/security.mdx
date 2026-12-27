@@ -1,9 +1,135 @@
 ---
 title: Security
-description: To be written.
-draft: false
+description: What Proxer can do on Proxmox and on your machines, where its keys and secrets are, how logins and tokens work, and what you should protect.
 ---
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer holds the keys to the machines it manages. This page says what somebody could do with each part, so that you can decide what to protect and how.</p>
 
-This page is being written.
+Proxer is built for a home network you trust. It is not built to be reachable from the internet.
+
+## The short version
+
+| Who has | Can |
+|---|---|
+| An admin login, or root in the container | Do everything Proxer can: become root on every machine it manages, create and delete machines in its pool, read every secret |
+| An API token | What its scope allows, on the machines of its groups |
+| A backup of Proxer without encryption, or a snapshot of the container | The same as root in the container |
+| The workspace repository | Read how your homelab is built: names, addresses, software. No secrets |
+| The Proxmox token alone | Manage the machines in the pool of Proxer. Nothing else on Proxmox |
+
+```mermaid
+flowchart LR
+  user[Browser] -->|HTTPS, session| px[Proxer container]
+  agent[AI agent or script] -->|HTTPS, token with a scope| px
+  px -->|API token, role on the pool| pve[Proxmox VE]
+  px -->|SSH key, sudo| guests[Managed machines]
+  px -->|own SSH key, push only| git[Git remote]
+  px -->|key per connection| conn[DNS, proxy, NAS]
+```
+
+## What Proxer can do on Proxmox
+
+The installer creates the user `proxer@pve`, a token and the role `Proxer`. The role is granted on:
+
+- the pool `proxer`, in which all machines and templates of Proxer are,
+- the storages it uses for disks, images and templates,
+- the bridges, to connect machines to the network,
+- the node, to read its state.
+
+It is not granted on `/`. Proxer cannot change the configuration of the host, and it cannot change machines outside its pool. The role lets it ask the guest agent for addresses, not run commands through it.
+
+Within the pool, Proxer adds a rule of its own: it changes only machines that carry its tag. That rule is in Proxer, not in Proxmox. The right of the token is the outer wall, the tag the inner one.
+
+The token goes only to the address it is bound to, which is in `/etc/proxer/secrets.env`. An admin of the web UI cannot point Proxer at another server to catch the token. Only `proxer trust --endpoint <url>` in the container changes the address. The certificate of Proxmox is checked against the authority of your cluster, which the installer copied.
+
+## What Proxer can do on your machines
+
+Proxer logs in with its SSH key as the user `proxer`, which may use `sudo` without a password. In effect it is root on each machine it manages, and on each physical host you added. That is what a tool needs that installs software.
+
+From this follow three rules:
+
+- **A module runs as root on your machines.** Read a [module](/software/modules/) before you install it, and take modules only from sources you trust.
+- **Who may start a rollout may change machines as root.** Give people and tokens the smallest [role or scope](/reference/roles-and-scopes/) that does the job.
+- **A machine you import stays untouched** until you hand it over to Proxer.
+
+Proxer remembers the SSH host key of each machine and refuses another one. It trusts the first contact, because it has just created the machine from your image.
+
+Appliances such as Home Assistant OS are the exception: Proxer creates them and never logs in.
+
+## Where keys and secrets are
+
+| What | Where | Protection |
+|---|---|---|
+| Your secrets | `.proxer/vault.enc` in `/var/lib/proxer/workspace`, not in git | Encrypted with AES-256-GCM |
+| Key of the secret store | `/etc/proxer/vault.key` | File rights |
+| Proxmox token | `/etc/proxer/secrets.env` | File rights |
+| SSH key for the machines | `/etc/proxer/ssh/id_ed25519` | File rights |
+| Passphrase of the backups | `/etc/proxer/backup.pass` | File rights |
+| Passwords of accounts | `/etc/proxer` | Only a slow hash (scrypt) |
+| API tokens | `/etc/proxer/api-tokens.json` | Only a hash (SHA-256) |
+
+The secret store and its key are in the same container. The encryption protects a copy of the workspace that gets lost. It does not protect you from somebody who has the container, because Proxer has to read the secrets without asking you.
+
+A module writes secrets to the machine that needs them, for example into the configuration of a database. There, whoever is root on the machine can read them. [Secrets](/concepts/secrets/) explains how a secret gets there and how approvals limit it.
+
+## Logins and sessions
+
+- A login lasts 12 hours. Its cookie cannot be read by scripts, is not sent from other sites, and with HTTPS it is never sent without encryption.
+- After five wrong passwords from one address, the login is locked for that address for 15 minutes.
+- A password has at least 8 characters. Use a longer one from a password manager.
+- `proxer passwd` in the container sets a new password for `admin` and logs out all sessions.
+- Proxer has no second factor of its own. If you want one, use a [login provider](/setup/users-and-login/) that asks for it.
+- `PROXER_AUTH=off` switches the login off. Then everybody who reaches the port is admin.
+
+## API tokens and AI agents
+
+A token starts with `pxr_` and is shown once. It has a scope, can have an end date, and can be limited to groups of machines. By default, a deletion that a token asks for waits until a person approves it under <Ui path="Activity > Deletions" />.
+
+Some things need a person at the web UI, whatever the scope of the token: the page **Proxer service**, the certificate of the web UI, and an update of Proxer.
+
+Give an AI agent the scope `read` until it really has to change something. What an agent reads from your machines, such as logs or names of packages, is text from outside and can contain instructions meant for the agent. A small scope limits what comes of that. [Permissions of agents](/ai/permissions/) has the details.
+
+## How the service is fenced in
+
+The service runs as the user `proxer`, not as root. systemd gives it a read-only system and lets it write in three places: `/var/lib/proxer`, `/etc/proxer` and the storage it shares with Proxmox. Its only special right is to open ports below 1024. For an update from the web UI, it can ask a program of root for one thing: a newer release with a valid signature.
+
+The container is unprivileged, so root in it is an ordinary user on the host.
+
+## What leaves your network
+
+Proxer sends no usage data. It connects to the outside for:
+
+- the look for releases, on GitHub,
+- the hub, for its list and its modules,
+- images, from the addresses in their definition,
+- newer versions of container images, at their registries,
+- known vulnerabilities: the names and versions of installed packages go to OSV.dev, if you use this check,
+- the certificate authority, connections, notification channels and the git remote, if you set them up.
+
+## What you should do
+
+1. Do not forward the port of Proxer on your router. From outside, use a VPN.
+2. Keep the password of `admin` in a password manager. Give other people an [account of their own](/setup/users-and-login/).
+3. Keep the passphrase of the backups outside the container, and [copy the backups](/operate/backup/) somewhere else. Treat an archive without encryption like a file of passwords. The same goes for backups and snapshots of the container on Proxmox.
+4. Make the repository of the [git remote](/setup/git-remote/) private.
+5. Put Proxer in a network only you can reach if other people or devices share your home network.
+6. [Update](/operate/update/) Proxer and the Debian system of its container.
+7. Delete API tokens nobody uses.
+
+## If something got out
+
+| What | Do this |
+|---|---|
+| An API token | Delete it on the page where you made it. It stops working at once. |
+| Your password | Change it. Your other sessions end. As an admin, you can also revoke all API tokens in the same place. |
+| The Proxmox token | On Proxmox, delete the token of `proxer@pve` and create a new one. Put it into `/etc/proxer/secrets.env`. |
+| A backup without encryption, or the container | Treat all of it as known: the Proxmox token, the SSH key, each secret in the store, and the passwords. Replace each one where it is used. |
+
+Look at <Ui path="Activity > History" />, **Audit log**: it says who changed or started what, and who revealed a secret. In the [system log](/operate/service/#read-the-log), failed logins are warnings.
+
+## Next
+
+- [Users and login](/setup/users-and-login/)
+- [Safety nets](/concepts/safety-nets/): what keeps a mistake from becoming a loss.
+- [Roles and scopes](/reference/roles-and-scopes/)

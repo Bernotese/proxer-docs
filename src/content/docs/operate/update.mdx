@@ -1,9 +1,165 @@
 ---
-title: Update
-description: To be written.
-draft: false
+title: Update Proxer
+description: How Proxer finds a new release, how to install it in the web UI or in a terminal, what is checked, and what happens to the service meanwhile.
+sidebar:
+  label: Update
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end, Proxer runs the newest release with the same workspace, settings, secrets and logins. If the new version does not start, the old one is back without your help.</p>
 
-This page is being written.
+An update concerns Proxer alone. Your machines are not touched and keep running. For updates of the software on them, see [Updates of your machines](/machines/updates/).
+
+## Which way to choose
+
+| | In the web UI | On the Proxmox host | In the container |
+|---|---|---|---|
+| How | **Update now** | `proxer.sh` | `proxer-update` |
+| Rollback point | yes | yes | yes |
+| Snapshot of the container | no | yes, where Proxmox can take one | no |
+| Signature of the release | required | required, except for releases before 0.13.0 | required, except for releases before 0.13.0 |
+| Another version than the newest | no | yes | yes |
+
+:::note
+From 0.23 or older, make the update to 0.24 in a terminal. It installs the part that carries out updates from the web UI. From then on the button works.
+:::
+
+## Before you start
+
+- No run is going or waiting. In the web UI, the update does not start otherwise. In a terminal, the update cuts off a run that is going.
+- Internet access from the container: to the repository on GitHub, to nodejs.org, and to the package sources of Debian, npm and Python.
+- Free disk space in the container: about 1 GiB plus the size of the last rollback point. This is a rule of thumb the page **Proxer update** works with. Below it, the page does not let you start. It does not look at the memory.
+- If you want a snapshot of the container and use the web UI, take it on Proxmox first.
+
+## How Proxer finds a release
+
+Once a day Proxer asks its repository for the release tags, and GitHub for the release notes. It sends nothing about your installation. If there is a newer release, admins see **Update** with the version in the side bar, and channels with the event **New release of Proxer** get one message per version. Nothing is installed by itself.
+
+You set the interval, or switch the look off, on the entry **Proxer itself** under <Ui path="Activity > Checks" />. **Check for updates** on the page **Proxer update** asks at once. The answer is kept for ten minutes.
+
+## Update in the web UI
+
+<Steps>
+
+1. Open <Ui path="Settings > Proxer update" />. The page names the new version and lists every release between yours and the newest. **Breaking changes** are on top: they are what needs something from you, or takes something away. Read them first.
+
+2. Look at **This installation**. It shows what is installed, the free disk space and the last rollback point. If the update cannot start, the reasons are listed under **It cannot be updated from here now.**
+
+3. Choose **Update now**. Proxer asks the repository once more and shows both versions. If there are breaking changes, tick that you have read them. If the notes of a release could not be read, Proxer says that breaking changes are not known, and you confirm that instead.
+
+4. Choose **Update to** with the version. The page shows the current step and the log. In the middle of it, Proxer stops for about a minute. The page waits and loads the new version when it answers. You can close the page; the update goes on without it.
+
+</Steps>
+
+<Shot name="proxer-update-available" alt="The Proxer update page with a newer release, its breaking changes and the list of what changes" caption="Breaking changes come first. The card This installation tells whether there is room for the update." />
+
+Only an admin who is logged in can start an update. An API token cannot, so an AI agent cannot either; agents can read what an update would change.
+
+### When the button is not there for you
+
+The button knows one goal: the newest release of a public repository on github.com. The page names the reason if your installation is another kind:
+
+- It is pinned to a version or follows a branch. `PROXER_VERSION=latest proxer-update` in the container makes it follow the releases again.
+- It was installed from a local checkout with `--source`. Update it the same way, with a newer checkout.
+- It comes from another git server or a private repository. Use a terminal.
+
+## Update in a terminal
+
+### On the Proxmox host
+
+This is the way with the widest safety net, because only the host can take a snapshot of the container. Run the installer again:
+
+```bash title="On the Proxmox host"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh)"
+```
+
+It finds the container with the tag `proxer` and offers to update it. In the same dialog you can choose another release. Before anything changes, it takes the snapshot `proxer-pre-update-<date>` and keeps the two newest of these. If Proxmox cannot take one, for example because the storage has no snapshots, the script says why and goes on: the rollback point in the container is made in any case.
+
+For an update without questions, download the script and run it with `-y`. `PROXER_CTID` names the container if there are several. The [installer reference](/reference/installer/) lists all variables.
+
+### In the container
+
+```bash title="In the Proxer container"
+proxer-update
+```
+
+Without anything else it installs what this installation follows, normally the newest release.
+
+```bash title="In the Proxer container"
+PROXER_VERSION=0.24.0 proxer-update
+PROXER_VERSION=latest proxer-update
+```
+
+The first line installs one version and pins the installation to it: a later `proxer-update` stays there. The second installs the newest release and follows the releases again.
+
+You can name an older version, but Proxer does not convert the workspace back to it. To undo an update, use the [rollback point](/operate/rollback/).
+
+## What happens during an update
+
+All three ways end in the same installer in the container.
+
+```mermaid
+flowchart TD
+  start[Start] --> fetch[Fetch the release, check signature and files]
+  fetch -->|not valid| stay[Refused, old version runs on]
+  fetch -->|valid| build[Build the web UI, Proxer still runs]
+  build --> point[Stop Proxer, save the rollback point]
+  point --> inst[Install and start the new version]
+  inst --> health{Does it answer within about 30 s?}
+  health -->|yes| done[Updated]
+  health -->|no, or a step failed| back[Put the rollback point back]
+  back --> old[Old version runs again]
+```
+
+1. The installer updates the Debian packages it needs, fetches the release and checks it.
+2. It builds the web UI with a temporary Node.js. This takes most of the time and memory, and Proxer still works.
+3. It stops Proxer and saves the [rollback point](/operate/rollback/#what-a-rollback-point-holds). From here on Proxer is offline.
+4. It installs the program and its Python packages, writes the service files again and starts the new version.
+5. It asks the new version for an answer on its port. If there is none, or if any step since the rollback point failed, it goes back by itself.
+
+While an update from the web UI goes, no run starts. A schedule that comes due in that time waits and starts afterwards.
+
+An update keeps the ports, the TLS setting and the certificate. It writes `/etc/proxer/proxer.env` anew: what you set under **Proxer service** and other variables you added stay, comments in the file do not. See [Proxer service](/operate/service/#what-an-update-changes-in-this-file).
+
+### How the web UI can update without being root
+
+The web service has no right to install anything. It writes the version it wants into a file, `/run/proxer/update-request`. systemd notices the file and starts a small program that belongs to root. That program trusts nothing in the request: it accepts a plain version number that is newer than the installed one, on an installation that follows the releases of a repository on github.com. Then it runs `proxer-update` and insists on a valid signature. A service that somebody broke into could therefore ask for one thing only, a newer signed release.
+
+### Signed releases
+
+Each release comes with a list of checksums of all its files and a signature of that list. The installer carries the public release key. It checks the signature, then every file of the source against the list, before it uses any of it. Python packages are checked against recorded hashes, and the packages of the web UI against the lock file of the release.
+
+A release from 0.13.0 on without a valid signature is refused. `PROXER_VERIFY=require` also refuses older releases and branches, which otherwise pass with a warning. `PROXER_VERIFY=no` skips the check in a terminal; there is hardly ever a reason for it.
+
+The first script, piped from `curl` into a shell, cannot check itself. The [installer reference](/reference/installer/) describes how to verify it before you run it.
+
+## Check that it worked
+
+The page **Proxer update** says that Proxer is up to date and, for a day, that it was updated and from which version. In a terminal:
+
+```bash title="In the Proxer container"
+proxer version
+proxer doctor
+```
+
+Then open <Ui path="Machines > Rollout" /> once. A new version should not change your plan unless its notes say so.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| **The update to … failed**, "Proxer went back to … by itself" | The new version did not start, or a step failed. | You are on the old version. The reason and the log are on the page. Report it with the log. |
+| "Going back to … failed as well" | The rollback itself did not work, for example on a full disk. | Free space, then run `proxer-rollback` in the container. |
+| **The update to … was cut off** | The container stopped hard in the middle, for example in a power failure. The program may be half new. | If anything does not work, run `proxer-rollback` in the container. |
+| The page shows no answer for more than five minutes | The new version does not answer, or the browser cannot reach it. | `journalctl -u proxer-self-update` in the container says how the update goes. |
+| "The update service of the container did not answer" | `proxer-self-update.path` is not active. Nothing was changed. | `systemctl status proxer-self-update.path`, or update in a terminal. |
+| "Release … is being published" | The tag exists, its files do not yet. | Try again in a few minutes. |
+| "The releases of … could not be read" | The container has no way to GitHub, or no DNS. | Check with `curl -I https://github.com` in the container. |
+| `An installation or update of Proxer is running already` | Two updates at once. | Wait for the first one. |
+
+## Next
+
+- [Go back to the version before](/operate/rollback/)
+- [Checks](/automation/checks/): the interval of the look for releases.

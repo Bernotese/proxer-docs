@@ -1,9 +1,142 @@
 ---
-title: Service
-description: To be written.
-draft: false
+title: Proxer service
+description: Restart Proxer, change its ports, install a certificate for the web UI, and read the system log on the page or with journalctl.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer is one systemd service in one container. This page is about that service: how it is configured, restarted and watched. What Proxer does with your machines is set elsewhere, under Settings.</p>
 
-This page is being written.
+## Two places for settings
+
+| | Settings | Proxer service |
+|---|---|---|
+| About | How Proxer works with Proxmox and your machines | How the web service runs in its container |
+| Stored in | `proxer.yaml` in the workspace, in git | `/etc/proxer/proxer.env` and `/etc/proxer/tls/`, not in git |
+| Who | Admins, also with an admin token | Admins who are logged in; no API token |
+| In effect | At once | After a restart, with one exception |
+
+You find both under <Ui path="Settings" />. The page **Proxer service** has four cards: **Restart**, **Configuration**, **Certificate of the web UI** and **Only shown here**. The last one lists what is set in other places, such as version, ports and paths, and says how to change it.
+
+<Shot name="proxer-service" alt="The Proxer service page with the cards Restart, Configuration and Certificate of the web UI" />
+
+## Restart Proxer
+
+Choose **Restart Proxer** on the card **Restart**. The page waits and says when Proxer is back, usually after a few seconds. Your machines are not touched, and logins stay valid.
+
+The button is refused while a run is going or waiting, while an update goes on, and while the page has unsaved changes.
+
+In a terminal nothing stops you, so look at <Ui path="Activity > Runs" /> first. A run that is cut off shows as interrupted, and its machine may be half done.
+
+```bash title="In the Proxer container"
+systemctl restart proxer
+systemctl status proxer
+```
+
+## Configuration
+
+| Entry | Variable | Meaning |
+|---|---|---|
+| Trusted reverse proxies | `PROXER_FORWARDED_ALLOW_IPS` | Addresses or networks of the reverse proxies in front of Proxer. Proxer believes only them when they say who is calling. Default: `127.0.0.1` |
+| Log format | `PROXER_LOG_FORMAT` | Text, or one JSON object per line for a log collector |
+| Author of Proxer's own commits | `PROXER_GIT_NAME`, `PROXER_GIT_EMAIL` | Name and e-mail of commits in the workspace that no account made. In effect at once |
+
+After you save, an entry that needs a restart says so and shows the value that is still in use. To go back to a default, type the default.
+
+If Proxer is behind a reverse proxy and the proxy is not listed here, every visitor seems to have the address of the proxy. A few wrong passwords by one person then lock the login for all.
+
+### What an update changes in this file
+
+`proxer.env` is written by the installer and again by each update. The entries above and other variables you added by hand stay. Comments do not stay. The address, ports and paths are set by the installer: an edit of them in the file is overwritten. [Environment variables](/reference/environment/) has the whole list.
+
+## Change the ports
+
+A new installation listens with HTTPS on 8443. Port 8080 redirects there. The installer sets the ports, and an update keeps them. To change them, run the installer of your version again:
+
+```bash title="In the Proxer container"
+proxer version
+install -m 700 /opt/proxer/src/install/proxer-install.sh /root/proxer-install.sh
+PROXER_HTTPS_PORT=443 PROXER_PORT=80 PROXER_VERSION=latest bash /root/proxer-install.sh
+```
+
+This is a full installation over the existing one, with a [rollback point](/operate/rollback/). `PROXER_VERSION=latest` installs the newest release and keeps following the releases. To stay on your version, name it, for example `PROXER_VERSION=0.24.0`; the installation is then pinned to it.
+
+Afterwards, change **Public URL** under <Ui path="Settings > This Proxer" /> if it names the port, and the address in the clients of your AI agents.
+
+:::caution
+`PROXER_TLS=no proxer-update` switches HTTPS off. Passwords and tokens then cross your network in clear text. Do this only if a reverse proxy in front handles HTTPS and the way from it to Proxer is trusted.
+:::
+
+## Replace the certificate of the web UI
+
+A new installation makes a certificate that signs itself, so browsers warn. You can stay with it, put a reverse proxy with a trusted certificate in front, or give Proxer a certificate of your own.
+
+You need two files in PEM format: the certificate together with its intermediate certificates, and its private key without a password. RSA keys from 2048 bits and the curves P-256 and P-384 are accepted.
+
+<Steps>
+
+1. On the card **Certificate of the web UI**, choose **Replace…** and add certificate and key.
+
+2. Choose **Check**. Proxer shows the names, the issuer and the expiry. It refuses a pair that cannot work: a key that does not belong to the certificate, one that is expired, or one that names no address. It warns about what may be a mistake, such as a certificate that is not valid for the address you are using, or a missing intermediate certificate.
+
+3. Choose **Replace the certificate**, then **Restart Proxer**. The new certificate is in use after the restart.
+
+4. Open Proxer under a name of the certificate, for example `https://proxer.home.arpa:8443`. The browser no longer warns.
+
+</Steps>
+
+The old pair stays beside the new one as `/etc/proxer/tls/proxer.crt.previous` and `proxer.key.previous`. If Proxer finds at a start that the pair cannot be used, it takes the previous one again, keeps the bad files as `*.refused` and writes that to the log.
+
+Proxer does not renew this certificate. Put the date in your calendar, or let a reverse proxy take care of it. The certificates under <Ui path="Network > Certificates" /> are for your machines and are not used here by themselves.
+
+Once a browser has seen a trusted certificate for a name, it accepts no untrusted one for the same name for a year. If you go back to a self-signed certificate, open Proxer by its IP address.
+
+To get a new self-signed certificate, for example because the address of the container changed, move both files away and let the installer make them again:
+
+```bash title="In the Proxer container"
+mkdir -p /root/old-tls
+mv /etc/proxer/tls/proxer.crt /etc/proxer/tls/proxer.key /root/old-tls/
+proxer-update
+```
+
+## Read the log
+
+There are two kinds of logs. What a run did on a machine is on the page of the run, under <Ui path="Activity > Runs" />. What the service itself does is in the system log.
+
+Admins read it under <Ui path="Settings > System log" />: the last 2000 lines since the start, with a filter by level and by text. The journal of the container has all of it, also from before the last start:
+
+```bash title="In the Proxer container"
+journalctl -u proxer -n 100
+journalctl -u proxer -f
+journalctl -u proxer -p warning --since today
+```
+
+| Level | What you see |
+|---|---|
+| `error` | Something failed that should not, with a traceback |
+| `warning` | Failed logins, refused requests, failed runs, files that do not load, connection errors |
+| `info` | Starts, logins, each changing request with who made it, runs, schedules |
+| `debug` | Every request, every call to Proxmox, every SSH run with its duration |
+
+Choose the level under <Ui path="Settings > This Proxer" />, **Log level**. It is in effect at once. Use `debug` while you look for a problem and go back to `info` afterwards.
+
+The log holds no request bodies, no scripts and no output of machines. Each line is filtered for tokens, passwords, webhook addresses and private keys before it is written. Names and addresses of your machines are in it.
+
+`PROXER_LOG_FILE` in `proxer.env` writes the log to a file as well. The file is rotated at 5 MB, and five old ones are kept. It has to be under `/var/lib/proxer`, because the service cannot write elsewhere.
+
+## The units
+
+| Unit | What it does |
+|---|---|
+| `proxer.service` | The web UI, the API, all runs and schedules |
+| `proxer-backup.timer` | Starts the [backup of Proxer](/operate/backup/) every night |
+| `proxer-self-update.path` | Waits for an [update from the web UI](/operate/update/#how-the-web-ui-can-update-without-being-root) |
+| `proxer-self-update.service` | Carries that update out, as root |
+| `proxer-restore-net.service` | Firewall rules for the isolated network of [restore tests](/storage/restore-tests/) |
+
+## Next
+
+- [Security](/operate/security/)
+- [Troubleshooting](/operate/troubleshooting/)
+- [Settings reference](/reference/settings/)
