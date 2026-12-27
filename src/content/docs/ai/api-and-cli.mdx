@@ -1,9 +1,222 @@
 ---
-title: Api and cli
-description: To be written.
-draft: false
+title: API and CLI for scripts
+description: Use Proxer from shell scripts, CI pipelines and agents without MCP, with the REST API, a job's trigger token, or the proxer command in the container.
 ---
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Everything the web UI does is a call to the REST API, so a script can do it too. This page shows the pattern every script follows (read, save, start a run, wait for it), how another system starts one fixed job with a token that can do nothing else, and what the `proxer` command in the container is for.</p>
 
-This page is being written.
+An agent that speaks MCP should use the [MCP server](/ai/connect-mcp/). It is the same API with a description for every call. The API itself is the better choice for a cron job, a CI pipeline, a home automation rule, or an agent that has a shell and `curl` and nothing else.
+
+## Which one to use
+
+| You want to | Use | Authentication |
+|---|---|---|
+| Read state or change the spec from a script | The REST API | An API token: `Authorization: Bearer pxr_…` |
+| Start runs and wait for their result | The REST API (`POST /api/jobs`) | An API token with the scope `write` |
+| Let CI, a webhook or a button start one job, and nothing else | The job's trigger URL (`POST /api/hooks/jobs/<id>`) | The trigger token of that job: `pxj_…` |
+| Work in a shell on the Proxmox host or in the container | `proxer …` | None: the command has its own token |
+
+## Before you start
+
+- An API token. [Tokens and permissions](/ai/permissions/#create-a-token) says how to create one and which scope fits. For a script that only reads, take `read`.
+- Proxer's certificate as a file, unless your Proxer has a certificate your system trusts already. [Trust the certificate](/ai/connect-mcp/#trust-the-certificate) shows how to fetch `proxer.crt`. Do not use `curl -k` in a script: it sends your token to whoever answers.
+
+The examples use these variables:
+
+```bash title="Shell on your computer"
+export PROXER=https://proxer.home.arpa:8443
+export PROXER_TOKEN=pxr_…
+auth=(--cacert proxer.crt -H "Authorization: Bearer $PROXER_TOKEN")
+json=(-H "Content-Type: application/json")
+```
+
+A first call shows who the token is and what it may do:
+
+```bash title="Shell on your computer"
+curl -s "${auth[@]}" "$PROXER/api/auth/me"
+```
+
+## How the API is built
+
+- **One address, JSON in and out.** Every route is under `/api/`. An error is a status code from 400 up and a body `{"detail": "…"}` that says what was wrong in a sentence.
+- **The interactive reference is in your Proxer.** `https://proxer.home.arpa:8443/api/docs` lists every route with its fields, `/api/openapi.json` is the same as an OpenAPI document. Both need a login. The link **API docs** on the card **API tokens** opens the first.
+- **Every workspace file has a schema.** `GET /api/schema/vm` (also `host`, `image`, `module`, `settings`, `baseline`, `job`, `integration`, `certificate`, `subnet`, `app`, `app-set`) returns the JSON Schema of the file. Proxer validates every save against the same model and answers `422` with the field that does not fit.
+- **A save is a commit.** A route that writes to the [workspace](/concepts/workspace/) answers with the header `X-Proxer-Commit`: the short hash of the commit, `unchanged` when nothing differed, or `pending` when the file is written and git could not commit yet. The author of the commit is the token's name.
+- **A save changes nothing outside.** Proxmox VE and the machines change only in a run.
+- **`/api/health` needs no token.** It answers `{"ok": true, …}` while the service is up, for a monitoring probe.
+
+The full list of routes is in the [API reference](/reference/api/).
+
+## Read
+
+```bash title="Shell on your computer"
+curl -s "${auth[@]}" "$PROXER/api/vms"                       # machines with address and drift count
+curl -s "${auth[@]}" "$PROXER/api/status"                    # live state on Proxmox
+curl -s "${auth[@]}" "$PROXER/api/plan"                      # what a rollout would change on Proxmox
+curl -s "${auth[@]}" "$PROXER/api/what-runs?machine=web01"   # apps, modules, records, jobs of one machine
+curl -s "${auth[@]}" "$PROXER/api/updates"                   # pending updates from the last check
+curl -s "${auth[@]}" "$PROXER/api/needs"                     # what each function needs and what is missing
+```
+
+Most of these answer from what Proxer knows already. Results of checks (updates, drift, service checks, space) are those of the last check. A new check is a run.
+
+## Change the spec
+
+Read the file, change it, send it back. `GET /api/vms/web01` wraps the machine in `vm` next to things Proxer adds (address, drift count). `PUT` takes the machine alone.
+
+```bash title="Give web01 4 GB of memory"
+curl -s "${auth[@]}" "$PROXER/api/vms/web01" \
+  | jq '.vm | .memory = 4096' \
+  | curl -s -i "${auth[@]}" "${json[@]}" -X PUT "$PROXER/api/vms/web01" -d @-
+```
+
+```text title="Answer (shortened)"
+HTTP/1.1 200 OK
+x-proxer-commit: 3f9c2ab
+```
+
+A new machine is `POST /api/vms` with the same body. It answers `409` when the name exists, so a script cannot overwrite a machine by accident. Before either, `POST /api/plan/preview` with the machine as body says what Proxmox would do with it, and saves nothing.
+
+## Start a run and wait for it
+
+A run is started with an action, usually a target, and options. [Job actions](/reference/job-actions/) lists them all.
+
+```bash title="Roll out web01"
+run=$(curl -s "${auth[@]}" "${json[@]}" -X POST "$PROXER/api/jobs" \
+  -d '{"action": "deploy", "target": "web01"}' | jq -r .id)
+```
+
+The answer comes at once, with the `id` of the run and the status `queued` or `running`. The run goes on in Proxer whether or not you ask about it. Ask until it has ended:
+
+```bash title="Wait for the run"
+while :; do
+  status=$(curl -s "${auth[@]}" "$PROXER/api/jobs/$run" | jq -r .status)
+  case $status in succeeded) break ;; failed|cancelled) exit 1 ;; esac
+  sleep 2
+done
+```
+
+`GET /api/jobs/<id>` returns the whole run: `status`, `log` (the lines so far), `events` (the same as structured records: which step on which machine, with which result) and, for a job, the state of each stage.
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> running
+  queued --> cancelled
+  running --> succeeded
+  running --> failed
+  running --> cancelled
+```
+
+### When another run is in the way
+
+Runs go at the same time when they cannot meet: runs that only read, and changes to different machines. A run that cannot start now is refused with `409`. The answer names the run that is in the way:
+
+```json title="409 Conflict"
+{"detail": "…", "job": {"id": "…", "action": "deploy", "target": "web01"}}
+```
+
+Send `"queue": true` with the request and the run waits its turn instead. It has the status `queued` with `waiting: true`, its `position` in the queue, and `waits_for`, the run it waits for. Asking for a run that already waits returns that run, not a second one. A full queue answers `409`.
+
+### Follow the log live
+
+`GET /api/jobs/<id>/stream` sends the log as Server-Sent Events until the run has ended:
+
+```bash title="Shell on your computer"
+curl -N -s "${auth[@]}" "$PROXER/api/jobs/$run/stream"
+```
+
+Log lines arrive as `data:` lines, structured events as `event: ev` with a JSON body, and the last message is `event: done` with the final status as data.
+
+### Stop a run or start it again
+
+```bash title="Shell on your computer"
+curl -s "${auth[@]}" -X POST "$PROXER/api/jobs/$run/cancel"   # stops after the current step, or leaves the queue
+curl -s "${auth[@]}" -X POST "$PROXER/api/jobs/$run/rerun"    # the same run again, with the same parameters
+```
+
+### Start a job you saved
+
+A [job](/automation/jobs/) is a saved sequence of steps. A token with the scope `write` starts it with its parameters:
+
+```bash title="Shell on your computer"
+curl -s "${auth[@]}" "${json[@]}" -X POST "$PROXER/api/job-defs/nightly/run" \
+  -d '{"params": {"machine": "web01"}}'
+```
+
+The answer is a run like any other.
+
+## Start a job from another system
+
+A CI pipeline, a webhook of your git server or a home automation rule often needs exactly one thing: start this job. Do not give such a system an API token. Every job can have a **trigger token** that starts this job and can do nothing else: it reads nothing, saves nothing, and starts no other job.
+
+A job can never destroy, replace or restore a machine, so the token cannot either. What the token can do is everything the steps of this job do. Look at them with that in mind.
+
+1. Open the job under <Ui path="Activity > Jobs" /> and edit it.
+2. On the card **API trigger**, tick the checkbox that allows starting the job with its own token, and save.
+3. Click **Create token**. The token starts with `pxj_` and is shown once. **Rotate** replaces it later, and the old one stops working at once.
+4. Call the trigger URL from the other system:
+
+   ```bash title="CI job or script"
+   curl -s --cacert proxer.crt -X POST \
+     -H "X-Proxer-Token: $PROXER_TRIGGER_TOKEN" \
+     -H "Content-Type: application/json" \
+     -d '{"params": {"version": "1.4.2"}}' \
+     https://proxer.home.arpa:8443/api/hooks/jobs/deploy-docs
+   ```
+
+The body is optional. With one, it sets parameters the job declares. The answer is the summary of the run with its `id`. The trigger token cannot read the run afterward: the result is under <Ui path="Activity > Runs" />, or the job sends it through its [notifications](/setup/notifications/).
+
+| Detail | Value |
+|---|---|
+| Where the token goes | The header `X-Proxer-Token`. For systems that cannot set a header: `?token=…` in the URL. A URL is written to more logs than a header, so prefer the header |
+| The job has to | Be enabled and have the API trigger turned on. Otherwise the answer is `401`, the same as for a wrong token |
+| Rate limit | 20 calls a minute from one address, then `429` with `Retry-After` |
+| Wrong tokens | 10 from one address within 15 minutes lock that address out until they are older than 15 minutes (`429`) |
+| In the audit log | The run is recorded as started by `hook` |
+
+## The CLI in the container
+
+The command `proxer` is installed in Proxer's container. Run it from the Proxmox host with `pct exec`, where `<ctid>` is the ID of the container, or in a shell in the container (`pct enter <ctid>`).
+
+```bash title="Shell on the Proxmox host"
+pct exec <ctid> -- proxer doctor            # is everything ready: Proxmox, token, templates, tools
+pct exec <ctid> -- proxer plan              # what a rollout would change
+pct exec <ctid> -- proxer deploy web01      # roll out one machine: Proxmox, then its modules
+pct exec <ctid> -- proxer configure --check # what the modules would change, on every machine
+pct exec <ctid> -- proxer drift             # compare Proxmox and the machines with the spec
+```
+
+The commands that start runs (`apply`, `deploy`, `configure`, `drift`, `services`, `vm-backup`, `image build`, `app install`, `dns apply`, `cert issue` and the others of that kind) do what a script does: they send `POST /api/jobs` to the running service, print the log as it grows and end with exit code `0` when the run succeeded and `1` otherwise. So they follow the same rules as every run, appear under <Ui path="Activity > Runs" />, and need the service to be up.
+
+The CLI authenticates with a token of its own named `cli`, which it creates at first use and keeps in `/etc/proxer/cli.token`. It has the scope `write` and its deletions do not wait for approval, because whoever has a root shell in the container is the owner.
+
+:::caution
+Do not give an agent a shell in Proxer's container or on the Proxmox host to let it use the CLI. From there it reads the key of the secret store, the Proxmox token and the SSH key for every machine, and none of the limits on [Tokens and permissions](/ai/permissions/) hold. An agent gets a token and the API.
+:::
+
+The CLI also reaches a Proxer on another computer when you set `PROXER_URL` and `PROXER_TOKEN`. That needs the Python package on that computer, so for remote use the API is the simpler way.
+
+Some commands work on files directly and have no route: `proxer passwd`, `proxer user`, `proxer token`, `proxer trust`, `proxer backup` and `proxer restore`. They are what you use when you are locked out or the service is down. The [CLI reference](/reference/cli/) lists every command with its options.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `curl: (60) SSL certificate problem` | `curl` does not trust Proxer's certificate, or the name in the URL is not in it | Pass `--cacert proxer.crt` and use a name or address the certificate holds ([Trust the certificate](/ai/connect-mcp/#trust-the-certificate)) |
+| `401` on every call | The token is mistyped, expired or revoked | Create a new one. A token is shown only once |
+| `401` at the trigger URL | Wrong trigger token, the job is disabled, or its API trigger is off | Check the card **API trigger** of the job |
+| `403` | The scope of the token does not allow the call, or the token is limited to machines the call goes beyond | [What each scope allows](/ai/permissions/#what-each-scope-allows) |
+| `202` with `"status": "waiting_for_approval"` | The call deletes, and this token has to ask | Approve it under <Ui path="Activity > Deletions" />, then read `GET /api/deletions/<id>` ([Deletions that need approval](/ai/permissions/#deletions-that-need-approval)) |
+| `409` at `POST /api/jobs` | Another run is in the way | Wait for the run named in `job`, or send `"queue": true` |
+| `422` | A field is missing or has the wrong form | `detail` names it. Compare with `GET /api/schema/<kind>` |
+| `429` at the trigger URL | More than 20 calls a minute, or too many wrong trigger tokens from your address | Wait for the seconds in `Retry-After` |
+| `proxer …` prints "cannot reach Proxer" | The service is not running | `pct exec <ctid> -- systemctl status proxer`, then `proxer doctor` |
+
+## Next
+
+- [API reference](/reference/api/)
+- [CLI reference](/reference/cli/)
+- [Jobs](/automation/jobs/)
+- [Triggers and schedules](/automation/triggers-and-schedules/)
