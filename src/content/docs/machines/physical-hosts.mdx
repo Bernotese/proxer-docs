@@ -1,9 +1,186 @@
 ---
 title: Physical hosts
-description: To be written.
-draft: false
+description: Manage a Linux machine that is not on Proxmox, such as a Raspberry Pi. Connect it with the bootstrap package, then find and import what runs on it.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Not everything in a homelab is a guest on Proxmox VE. A Raspberry Pi, a thin client or an old server can be managed by Proxer too: it gets modules, update checks and DNS names like a VM. This page covers how to connect such a machine and how to take over what already runs on it.</p>
 
-This page is being written.
+## What a host is to Proxer
+
+A physical host is a Linux machine Proxer reaches over SSH and nothing more. Proxer did not build it and cannot rebuild it, and Proxmox does not know it.
+
+| Works like on a VM | Does not exist for a host |
+|---|---|
+| Modules, the software part of a [rollout](/machines/rollout/) | Create, replace, destroy |
+| [Update checks and updates](/machines/updates/), vulnerability scan | Cores, memory, disks, network cards |
+| [Drift](/machines/drift/) checks of the modules | Start, stop, console |
+| DNS names, proxy hosts, [apps](/software/apps/), jobs | [Machine backups](/storage/machine-backups/) through Proxmox |
+
+On the Rollout page the Proxmox stage of a host reads "not used".
+
+Two defaults differ from a VM, because the machine existed before Proxer:
+
+- **The baseline is off.** Modules that every new machine gets, such as SSH hardening or automatic updates, would change a host without being asked. Tick **This machine gets the baseline** on the **Modules** tab once you have read what they do.
+- **Runs leave the host alone until its first successful connection check.** A host you saved and never connected is in no rollout and no check.
+
+Supported systems:
+
+| System | Versions | Note |
+|---|---|---|
+| Debian, Raspberry Pi OS (64-bit) | 12, 13 | |
+| Ubuntu | 22.04, 24.04, 26.04 | |
+| Raspberry Pi OS (32-bit) | 12, 13 | No vulnerability scan, and some modules have no 32-bit packages |
+
+Architectures: `amd64`, `arm64` and `armhf`. A module that installs a binary has to offer one for the architecture; the run says so when it does not.
+
+:::caution
+Do not add the Proxmox host that Proxer itself runs on. A module that restarts the network or Docker there takes Proxer down in the middle of its own run.
+:::
+
+## Connect a host
+
+Connecting takes three steps. Only the second happens on the machine, and you run it yourself: Proxer never asks for a password of the host.
+
+<Steps>
+
+1. **Save the host.** Open <Ui path="Machines > Machines" /> and choose **Add hardware**. Enter a **Name**, the **Address** (an IP address or a DNS name) and, if they differ from the defaults, the SSH port (22) and the user (`proxer`). Save. This writes `hosts/<name>.yaml` and touches nothing on the machine.
+
+2. **Run the bootstrap package on the host.** On the page of the host, the card **Connection: not connected** has **Download bootstrap package**. Copy the file to the host with a login you already have, unpack it and run the script:
+
+   ```bash title="On your computer"
+   scp proxer-bootstrap-pi01.tar.gz YOUR-LOGIN@10.0.0.60:
+   ```
+
+   ```bash title="On the host"
+   tar xzf proxer-bootstrap-pi01.tar.gz && cd proxer-bootstrap-pi01
+   sudo bash bootstrap.sh --check
+   sudo bash bootstrap.sh
+   ```
+
+   `--check` prints what the script would do and changes nothing.
+
+3. **Check the connection.** Back in Proxer, choose **Check connection**. Proxer logs in once, remembers the host's SSH key and reads the system's facts: distribution, architecture, hardware. The card turns to **Connection: connected**.
+
+</Steps>
+
+<Shot name="host-connection" alt="The page of a new host with the card Connection: not connected and its three steps, the second with the download button and the commands" caption="The card shows the commands with the name and address of this host filled in." />
+
+### What the bootstrap package does
+
+The package holds a script, a README and Proxer's public SSH key. It holds no secret, so it can travel on a USB stick. The script:
+
+- creates the user from the host's file (`proxer` by default) without a password,
+- puts Proxer's public key into that user's `authorized_keys`,
+- allows the user `sudo` without a password,
+- installs `openssh-server` and `sudo` if they are missing.
+
+It installs no agent and no service, and it applies no module. Running it again is safe. On a system that is not in the list above the script stops; `--force` runs it anyway, for a Debian derivative you want to try at your own risk.
+
+To take Proxer's login away again:
+
+```bash title="On the host"
+sudo bash bootstrap.sh --remove
+```
+
+### The host key
+
+The first connection check stores the host's SSH key, and every later login compares it. After a reinstall of the machine the key differs and Proxer refuses to log in, as any SSH client does.
+
+The card shows the fingerprint under **Host key Proxer remembers**. Compare it on the host:
+
+```bash title="On the host"
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+If the machine was reinstalled and the new key is the right one, choose **Forget host key…** and check the connection again. If you did not reinstall it, find out first why the key changed.
+
+A change of the address, the port or the user in the editor needs a new connection check before runs include the host again.
+
+## Work with a connected host
+
+The card of a connected host has four buttons: **Check connection**, **Check software**, **Roll out software** and **Check for updates**. The tab **Modules** in the editor works as for a VM: add modules, fill in their inputs, save, roll out. See [Modules](/software/modules/).
+
+The file of a host is short:
+
+```yaml title="hosts/pi01.yaml"
+name: pi01
+description: Raspberry Pi in the hallway
+address: 10.0.0.60
+ssh_port: 22
+user: proxer
+tags:
+  - arm
+enabled: true
+modules:
+  - id: docker
+    inputs: {}
+guest_drift: false
+baseline: false
+```
+
+The name shares one namespace with VMs and containers: a job that targets `pi01` or the tag `arm` does not care what kind of machine that is. The checkbox **Enabled: runs on all machines include this host** (`enabled`) takes a host out of every run without removing it, for a machine that is switched off for a while.
+
+**Remove** deletes the file, the stored secrets of the host and its check results. Nothing changes on the machine; Proxer's login stays until you run `bootstrap.sh --remove` there.
+
+From the API, hosts are under `/api/hosts`: `GET` and `POST /api/hosts`, `PUT` and `DELETE /api/hosts/<name>`, `GET /api/hosts/<name>/bootstrap` for the package and `POST /api/hosts/<name>/check` for the connection check.
+
+## Find what runs on a host
+
+A host that has been in use for years already runs things. The analysis reads them, so you can bring them into the workspace instead of starting again.
+
+On the page of a connected host, the card **Applications on this host** has **Analyse applications**. Nothing but this button starts an analysis: no schedule and no other run does. It reads and changes nothing on the host.
+
+The result has three parts:
+
+| Part | What it lists | Can be imported |
+|---|---|---|
+| **Software Proxer has a module for** | Installed software that matches a module in your workspace or the hub, for example Docker | Yes: the module is added to the host |
+| **Docker Compose stacks** | Each Compose project that runs, with its services and its folder | Yes, with the module `compose-app` installed |
+| **Also on this host** | Single containers started without Compose, open ports, enabled services | No. It is there so you know. |
+
+<Shot name="host-analysis" alt="The card Applications on this host with one module match for Docker, two Docker Compose stacks and the line Also on this host" caption="Each entry that can be imported has its own Import button." />
+
+### Import an application
+
+<Steps>
+
+1. Choose **Import…** on an entry.
+
+2. The dialog **Import into the spec of pi01?** shows what would be written: the module added to the host, and for a stack the Compose file as it would be stored.
+
+3. Choose **Import into the spec**. Proxer writes the change in one commit. Nothing happens on the host.
+
+4. Use **Check software** to see what a rollout would change, then **Roll out software**.
+
+</Steps>
+
+A Compose stack becomes a module of its own in the workspace, named `<host>-<stack>`, that holds the Compose file. The stack's `.env` file does not go into git: its content is stored in the [secret store](/software/secrets/) as `hosts/<host>/<stack>-env`. After the first rollout the stack runs from `/opt/stacks/<stack>`. Its named volumes stay where Docker has them; data in bind mounts stays in the folders the Compose file names.
+
+Proxer refuses to import a stack it could not run the same way from another folder:
+
+- relative paths in volumes or `env_file`,
+- a `build:` section, `extends:` or `include:`,
+- several Compose files for one project,
+- a password written into the Compose file. Move it to the `.env` file first.
+
+The dialog names the reason. Such a stack keeps running as it is; it is only not managed by Proxer.
+
+After an import, **Analyse again** updates the list.
+
+## When the connection check fails
+
+| The check says | Cause and fix |
+|---|---|
+| A timeout, or "no route to host" | Address or port is wrong, the machine is off, or a firewall blocks SSH from the Proxer container |
+| The host does not accept Proxer's key | The bootstrap script did not run, ran for another user name than the file says, or the key was removed. Run it again. |
+| The host key is not the one remembered | The machine was reinstalled, or the address now leads to another machine. See [The host key](#the-host-key). |
+| The login works, but the user may not use sudo without a password | The sudo rule is missing. Run the bootstrap script again. |
+
+## Next
+
+- [Modules](/software/modules/): put software on the host
+- [Updates](/machines/updates/): pending packages and container images
+- [Import from Proxmox](/machines/import/): the same idea for guests on Proxmox

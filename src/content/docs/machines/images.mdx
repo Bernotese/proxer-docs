@@ -1,9 +1,215 @@
 ---
 title: Images
-description: To be written.
-draft: false
+description: How a cloud image becomes a template on Proxmox, every field of an image, rebuilds on a schedule, images from the hub, and appliances.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Every VM Proxer creates is a clone of a template, and every template is built from an image: a file in the workspace that names a cloud image on the internet and says what to add to it. This page covers the fields of an image, the build, and the special case of an appliance.</p>
 
-This page is being written.
+Containers do not use images. They start from a system template of Proxmox VE, see [Containers](/machines/containers/#the-template).
+
+## Image, template, machine
+
+```mermaid
+flowchart LR
+  A["Image<br/>images/ubuntu-24.04.yaml"] -- build --> B["Template on Proxmox<br/>ubuntu-24-04"]
+  B -- "full clone" --> C[web01]
+  B -- "full clone" --> D[db01]
+```
+
+- An **image** is a file, `images/<id>.yaml`. It holds the address of a cloud image, how to verify it, and what the build adds: packages, files, commands.
+- A **build** downloads the cloud image, boots it once with those additions and turns the result into a **template** on Proxmox. There is one template per image; a new build replaces the one before.
+- A **machine** is a full clone of the template. It shares no disk with it, so a rebuild or the removal of a template never touches an existing machine.
+
+Because of the last point, a rebuild updates what **new** machines start from. Existing machines get their updates through [Updates](/machines/updates/). Only a change of the image a machine names (from `ubuntu-24.04` to `ubuntu-26.04`) means a [replace](/machines/rollout/#what-a-replace-is).
+
+## Add an image from the hub
+
+The [hub](/software/hub/) holds ready images: `debian-12`, `debian-13`, `ubuntu-22.04`, `ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-24.04-ai-host` (prepared for AI agent sandboxes) and `home-assistant-os` (an [appliance](#appliances)).
+
+<Steps>
+
+1. Open <Ui path="Machines > Images" /> and choose **From the hub**.
+
+2. In **Images in the hub**, choose **Add** next to an image. **Customise a copy** opens the editor with the hub's values under an ID of your own instead. An image marked "needs Proxer x" is newer than your installation.
+
+3. Back on the page, choose **Build now** on the card of the image.
+
+</Steps>
+
+The build takes a few minutes, most of it download and package upgrade. When it ends, the image can be picked in the machine editor.
+
+<Shot name="images-list" alt="The Images page with two cards, Ubuntu 24.04 with a built template and Home Assistant OS, each with its facts and buttons" caption="Each card shows where the image comes from, when it is rebuilt and which machines use it." />
+
+A card carries one of three badges: **hub** for an image as the hub has it, **modified** for a hub image you edited, **own image** for one you wrote. When the hub has a newer version, the card shows **Update to x.y.z…**. The dialog shows what changes; for a modified image you choose between **Take the new version** and **Keep mine**. A hub update usually moves the download address to a newer release. It changes the file, not the template: build again afterwards.
+
+## Write your own image
+
+Choose **Own image**, or **Duplicate** on an existing card. The editor has five tabs.
+
+### Source
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **ID** | `id` | Lowercase letters, digits, dots and dashes. Machines refer to it. |
+| **Name**, **Description** | `name`, `description` | Shown in lists |
+| **OS** | `os` | `ubuntu`, `debian` or `other`. Modules and update checks need Ubuntu or Debian. |
+| **Image URL** | `url` | An `https` address of a `.img`, `.qcow2` or `.qcow2.xz` file |
+| **Checksum file URL** | `checksum_url` | The `SHA256SUMS` or `SHA512SUMS` file next to the image. Proxer reads the line for the file name. |
+| **…or fixed checksum** | `checksum` | `sha256:<hex>`, for a publisher without a checksum file |
+| **Rebuild schedule** | `schedule` | A cron expression, for example `0 4 * * 0` for Sunday 04:00. Empty means: build by hand. |
+
+Give a checksum. Proxer verifies the download against it before anything boots, and a "current" address such as Ubuntu's changes its content with every release of the publisher: the checksum file is what tells Proxer that the file is the one the publisher signed off.
+
+### Build VM
+
+The virtual hardware of the build, which the template and all clones keep: **vCPUs** (2), **Memory** (2048 MB), **Build disk (GB)** (6), **CPU type** (`x86-64-v2-AES`), **Machine** (`q35` or `i440fx`) and **Firmware** (SeaBIOS or OVMF for UEFI). **Build on node** and **Template storage** place the template; empty means the defaults from <Ui path="Settings > Settings" />. **Extra Proxmox tags** are added to the template.
+
+The build disk is only the size during the build. Cloud images ship nearly full, and the first upgrade needs room for a new kernel. Each machine grows its own disk to the size in its file.
+
+### Customise
+
+What the build puts into the template, in this order:
+
+1. **Timezone** and **Locale**
+2. **Upgrade all packages** (on by default)
+3. **Packages baked in** (default: `qemu-guest-agent`, which Proxer needs to read a DHCP address)
+4. **Files**: path, mode, owner and content
+5. **Commands**: one shell line each, run as root
+6. **Packages to remove**
+7. Clean-up: the package cache is emptied and the machine ID cleared, so every clone gets its own
+
+**Extra cloud-config** takes further cloud-init keys as JSON, for example apt sources. The keys `power_state`, `package_update` and `package_upgrade` are Proxer's own and refused there.
+
+Keep the template small. What belongs on every machine and should stay correct over time is better in a [module](/software/modules/) in the baseline: a module is checked on every rollout and its drift is found, while a template is only as current as its last build. Bake in what is needed before the first login (the guest agent) and what takes long to install.
+
+### New machines
+
+**vCPUs**, **Memory**, **Disk** and **Modules preselected** (`vm_defaults`) are what the machine editor fills in when somebody picks this image. They are suggestions; the editor can change each.
+
+### cloud-init
+
+The last tab shows the cloud-config the build would hand to the build VM, generated from the other tabs. Nothing is edited there.
+
+An image file with a few customisations:
+
+```yaml title="images/ubuntu-24.04.yaml"
+id: ubuntu-24.04
+name: Ubuntu 24.04 LTS (Noble)
+os: ubuntu
+url: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+checksum_url: https://cloud-images.ubuntu.com/noble/current/SHA256SUMS
+schedule: "0 4 * * 0"
+timezone: Europe/Berlin
+packages:
+  - qemu-guest-agent
+  - htop
+remove_packages:
+  - snapd
+vm_defaults:
+  cores: 2
+  memory_mb: 2048
+  disk_gb: 32
+```
+
+## Build an image
+
+<Tabs>
+<TabItem label="Web UI">
+
+On <Ui path="Machines > Images" />, choose **Build now** on the card. The page of the run opens.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer image build ubuntu-24.04
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "image-build", "target": "ubuntu-24.04"}'
+```
+
+</TabItem>
+</Tabs>
+
+What the run does:
+
+```mermaid
+flowchart TD
+  A[Read the checksum] --> B[Download the cloud image and verify it]
+  B --> C[Write the cloud-config as a snippet]
+  C --> D[Create the build VM from the image and boot it]
+  D --> E[cloud-init upgrades, installs, runs the commands, cleans up, powers off]
+  E --> F[Turn the VM into a template]
+  F --> G[Delete the template before]
+```
+
+1. **Download.** The cloud image goes to the `import/` directory of Proxer's storage and is verified there. A file that is there already with the right checksum is not downloaded again.
+2. **Build VM.** Proxer creates a VM with an ID from the template range (9000 to 9999 by default), imports the disk and attaches the cloud-config as a snippet.
+3. **First boot.** The VM boots once. cloud-init does the work of the **Customise** tab and powers the VM off. Proxer waits for the power-off for up to 40 minutes.
+4. **Template.** The VM becomes a template named after the image ID with dots as dashes (`ubuntu-24-04`), tagged `proxer-image` and `img-ubuntu-24.04`.
+5. **Swap.** The template before is renamed to `<name>-old` and deleted once the new one is in place.
+
+The build VM powers off only when every package was installed and every command worked. Otherwise it stays up, and the build fails with "did not power off" once the wait is over. The build VM is left on Proxmox so you can open its console and look. The template before stays in use, and the next build removes the leftover. The usual causes are a download address that no longer exists (the publisher moved the release), a command that returns an error, and a build disk that is too small for the upgrade.
+
+With a **Rebuild schedule**, Proxer starts the build by itself. A weekly rebuild keeps the first rollout of a new machine short, because the template already has last week's package upgrades. Every schedule is listed on <Ui path="Activity > Schedules" />, and the event **Image build failed** tells a [notification channel](/setup/notifications/) when a build did not end well.
+
+## Change or remove an image
+
+**Edit** opens the editor; saving commits the file. The template does not change until the next build. Machines that exist are not affected by an edit at all: a machine is tied to the ID of its image, not to its content, so even a new download address leaves them alone.
+
+**Remove** deletes the file. Proxer refuses while a machine names the image or while it is the default image in the settings; the card lists the machines under **Used by**. The template on Proxmox is no longer used by Proxer after the removal; delete it in Proxmox if you want the space back.
+
+## Appliances
+
+An appliance is a finished system that sets itself up and is not meant to be configured from outside: Home Assistant OS is the one the hub carries. The checkbox **Appliance** on the **Source** tab (`appliance: true`) changes what Proxer does with the image and its machines.
+
+The build is short: the disk becomes the template as it is, with no first boot. The **Customise** and **cloud-init** tabs are gone.
+
+A machine from an appliance image is one Proxer never logs in to:
+
+| Proxer does | Proxer does not |
+|---|---|
+| Create, start, stop, resize and delete the VM | Run cloud-init: no user, no SSH keys, no static address |
+| [Back it up](/storage/machine-backups/) and restore it | Apply modules or the baseline |
+| Read its DHCP address through the guest agent, if the system has one | Check for updates, vulnerabilities or drift in the guest |
+| Declare DNS records and proxy hosts for it | Attach data disks |
+
+The address comes from DHCP. For a fixed one, set a **MAC address** on the machine's network card and reserve the address for it on your DHCP server.
+
+**Web interface** (`web`) is where the system's own UI answers, with `{address}` for the machine's address, for example `http://{address}:8123`. The machine page links there, and that is where you set the appliance up.
+
+```yaml title="images/home-assistant-os.yaml"
+id: home-assistant-os
+name: Home Assistant OS
+os: other
+url: https://github.com/home-assistant/operating-system/releases/download/18.4/haos_ova-18.4.qcow2.xz
+checksum_url: https://github.com/home-assistant/operating-system/releases/download/18.4/SHA256SUMS
+appliance: true
+web: http://{address}:8123
+machine: q35
+bios: ovmf
+vm_defaults:
+  cores: 2
+  memory_mb: 4096
+  disk_gb: 32
+```
+
+Home Assistant OS updates itself from its own interface. A newer release in the hub only matters for machines you create later.
+
+An existing VM of that kind can be [imported](/machines/import/#appliances) and marked as an appliance in the machine editor.
+
+## Next
+
+- [First image](/setup/first-image/): the short path during setup
+- [Create a machine](/machines/create/): pick the image and a size
+- [Hub](/software/hub/): where hub images come from and how updates arrive

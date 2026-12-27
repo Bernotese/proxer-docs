@@ -1,9 +1,147 @@
 ---
 title: Disks and network
-description: To be written.
-draft: false
+description: Boot disk, data disks with partitions, network cards and addresses from a subnet, what each becomes on Proxmox and what Proxer never does to a disk.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">How a machine's disks and network cards are described, what a rollout makes of them on Proxmox and inside the guest, and which changes are safe on a machine that holds data.</p>
 
-This page is being written.
+Everything here is part of the machine file `vms/<name>.yaml` and is edited on the tabs **Basics** and **Network & access** of the [machine editor](/machines/create/). This page is about VMs. A container has one root disk and volumes instead, see [Containers](/machines/containers/#volumes).
+
+## The boot disk
+
+Every VM has one boot disk (`disk`). It is the disk of the [image](/machines/images/): it keeps the image's partitions, and its root file system grows to the size you set.
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **Disk** (size card or slider) | `disk.size_gb` | Size in GB. A rollout grows the disk on Proxmox. Proxer runs nothing in the guest for it: the cloud-init of the image grows the root file system when the guest boots. |
+| **Storage** | `disk.storage` | The Proxmox storage the disk is created on. Empty means the default storage from the settings. |
+
+The storage is used when the VM is created. On a VM that exists, an empty **Storage** leaves the disk where it is. Naming another storage than the one the disk is on does not move it: it means a [replace](/machines/rollout/#what-a-replace-is), which destroys the VM and builds it again.
+
+## Data disks and partitions
+
+Next to the boot disk a VM can have up to eight data disks (`disks`), each with up to eight partitions. Use them to keep data apart from the system: a disk for `/var/lib/docker`, one for `/var/log`, one for backups on a slower storage.
+
+<Shot name="vm-editor-disks" alt="The Data disks part of the Basics tab with two disks, the first with three partitions" caption="A partition without a size takes the rest of its disk and grows with it." />
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **Size (GB)** of the disk | `size_gb` | It only grows. |
+| **Storage** | `storage` | Where the disk is created. Empty means the default storage. A disk that exists is never moved. |
+| **Mount point** | `partitions[].mount` | An absolute path such as `/var/lib/docker`, `/var/log`, `/home`, `/srv` or `/data`. |
+| **File system** | `partitions[].fs` | `ext4` (default), `xfs` or `swap`. Swap has no mount point. |
+| **Size (GB)** of the partition | `partitions[].size_gb` | Empty on the last partition means the rest of the disk. |
+| **Mount options** | `partitions[].options` | As in `/etc/fstab`. Default `defaults`. |
+| **Label** | `partitions[].label` | An optional file system label, up to 12 characters. |
+
+```yaml title="vms/web01.yaml" {2-11}
+disk: {size_gb: 32}
+disks:
+  - size_gb: 100
+    partitions:
+      - {mount: /var/log, size_gb: 20}
+      - {fs: swap, size_gb: 4}
+      - {mount: /var/lib/docker, fs: xfs, options: "defaults,noatime"}   # the rest
+  - size_gb: 500
+    storage: tank
+    partitions:
+      - {mount: /srv/backup}
+```
+
+The editor and the API refuse a layout that cannot work:
+
+- The partitions need more than the disk has.
+- A mount point is used twice, on one disk or across disks.
+- A mount point is `/` or belongs to the system: `/boot`, `/dev`, `/proc`, `/sys`, `/run`, `/etc`, `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/root`, and anything below them. The machine needs these before a data disk is there.
+- A partition without a size is not the last one.
+
+### How a layout becomes real
+
+Two separate parts of a rollout make a layout real, and both are needed.
+
+```mermaid
+flowchart LR
+  F["disks in vms/web01.yaml"] -->|"rollout, stage 2"| P["Proxmox: scsi10, scsi11, ..."]
+  P -->|"rollout, stage 3: module disks"| G["Guest: GPT, file systems, /etc/fstab, mount"]
+```
+
+1. **On Proxmox.** The infrastructure part of a rollout adds the disks to the VM and grows them. Data disks take the slots `scsi10`, `scsi11` and so on, in the order of the list. The boot disk is `scsi0`. Because Proxer's slots start at 10, a disk you attach by hand in Proxmox is never taken for one of them.
+2. **On the guest.** The module `disks` ("Disks and file systems") from the [hub](/software/hub/) partitions, formats and mounts them: a GPT partition table, the partitions in the order of the layout, the file systems, an `/etc/fstab` entry by UUID, and the mount. The module has no inputs. The layout of the machine is its input.
+
+The module `disks` is part of the module set **Base setup**. Put it in the baseline or on the machine. The editor shows a note with an install button while the module is missing from the workspace, and a machine with partitions but without the module shows a warning.
+
+A mount point that already has content on the boot disk, such as `/var/log`, is moved: the module copies the content to the new file system before it mounts it. Programs with open files there keep writing to the old place until they restart, so the machine then asks for a reboot.
+
+### What Proxer never does to a disk
+
+Proxer only ever adds here. These rules hold for every run:
+
+- **A disk grows, never shrinks.** A smaller size is an error in the plan ("disks can only grow"), and no rollout to Proxmox starts while the error is there. The last partition and its file system grow with the disk. New partitions can be added at the end while there is room.
+- **Nothing is formatted twice.** A disk is partitioned only while it is empty, and a partition that holds a file system is never formatted again. A partition with another file system than the layout names is an error of the run, not a reason to format.
+- **Nothing is removed.** A disk or partition you take out of the layout stays on Proxmox and on the guest, with its data. Remove it yourself when you mean it.
+- **Nothing is moved.** A disk on another storage than the file names stays where it is.
+
+:::caution
+A [replace](/machines/rollout/#what-a-replace-is) is the one exception: it destroys the VM with all its disks, data disks included. The plan and the confirmation list every disk that goes.
+:::
+
+### The default layout
+
+<Ui path="Settings > Settings > Defaults for new machines > Default disk layout" /> (`default_layout` in `proxer.yaml`) is what a new machine starts with: the size of the boot disk (`root_gb`, 32 GB unless you change it) and a list of data disks. The editor fills it in, and a machine file or API request that names no `disk` or no `disks` gets it.
+
+Once a machine is saved, its layout stands in its own file. Changing the default later changes no machine that exists. Imported VMs, appliances and physical hosts get no data disks from the default.
+
+## Network cards
+
+A machine has one to eight network cards (`networks`). Card 0 is `net0` on Proxmox, card 1 is `net1`, and so on.
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **Bridge** | `bridge` | A bridge of the node. Empty means the default bridge from the settings. |
+| **VLAN tag** | `vlan` | 1 to 4094, or empty. |
+| **DHCP** or **Static IP** | `mode` | `dhcp` or `static`. |
+| **Address (CIDR)** | `address` | With prefix length, for example `10.0.0.50/24`. IPv4 only. |
+| **Gateway** | `gateway` | Give one only to the card that carries the default route, usually the first. |
+| **MAC address** (Advanced) | `mac` | Empty keeps the address Proxmox generated. |
+| **Proxmox firewall** (Advanced) | `firewall` | **on**, **off**, or **leave as it is**. |
+
+The first card is the primary one. It usually carries the default gateway, and Proxer connects to the machine on its address: the static one, or with DHCP the address the QEMU guest agent reports for that card. Images built by Proxer contain the agent. Without it, Proxer cannot learn the address of a DHCP machine and cannot configure it.
+
+On a VM, cloud-init sets the addresses (`ipconfig0`, `ipconfig1`, …). That has two consequences:
+
+- A changed address, like a changed user or SSH key, reaches a running VM at its next boot. The plan notes "takes effect after a reboot".
+- An [appliance](/machines/images/#appliances) has no cloud-init, so its cards are DHCP only.
+
+Adding or removing a card is a normal change in the plan, never a replace. Moving a card up or down in the editor moves its settings to another slot. Each slot keeps its MAC address on Proxmox, so the interface names inside the guest stay stable.
+
+## Take an address from a subnet
+
+If you have described your networks under <Ui path="Network > Addresses" />, a card can take its address from one of them instead of you looking for a free one.
+
+<Steps>
+
+1. On **Network & access**, set the card to **Static IP**.
+
+2. Pick the network under **Subnet**. Proxer fills in the next free address of the subnet's ranges, and the gateway (first card only), bridge and VLAN tag of the subnet.
+
+3. To get a different one, choose **Next free address**.
+
+</Steps>
+
+Before Proxer hands out an address it checks that nothing uses it: no machine or physical host in the workspace, no guest or node Proxmox knows, no reservation, the gateway, and nothing that answered the last scan. It also probes the address on the network (ping, ARP, TCP ports 22, 80 and 443) and skips one that answers.
+
+The address is written into the machine file like one you typed. There is no lease list that could go stale: what is taken is worked out from the machine files every time. The key `subnet` itself never reaches a file. It exists only in API requests:
+
+```json
+{"name": "db01", "networks": [{"mode": "static", "subnet": "lan"}]}
+```
+
+A card like this gets its address when the machine is saved, and two saves at the same time never get the same one. How subnets, ranges, reservations and the scan work is on [Addresses](/network/addresses/).
+
+## Next
+
+- [Containers](/machines/containers/) for the root disk and volumes of an LXC container.
+- [Change, rename, delete](/machines/change-rename-delete/) for what else can change on a machine that exists.

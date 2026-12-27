@@ -1,9 +1,152 @@
 ---
-title: Import
-description: To be written.
-draft: false
+title: Import from Proxmox
+description: Bring VMs and containers that already run on Proxmox into the workspace, read-only at first, then hand them over to Proxer one by one.
+sidebar:
+  label: Import
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">You do not have to rebuild a homelab to manage it with Proxer. The import writes a file for a guest that exists on Proxmox VE and changes nothing on the guest. A second step, per machine and by an administrator, lets Proxer change it.</p>
 
-This page is being written.
+## How an import works
+
+An import has two steps that are apart on purpose.
+
+```mermaid
+flowchart LR
+  A[Guest on Proxmox] -- "import: writes the file" --> B[In the workspace, not managed]
+  B -- "Let Proxer manage: adds the tag" --> C[Managed]
+  C -- "remove the tag in Proxmox" --> B
+```
+
+**The import** reads the guest's configuration and writes `vms/<name>.yaml` with `imported: true` and the guest's VM ID. From then on Proxer shows the machine, its state and its differences. It changes nothing: the plan line for the machine reads **not managed**.
+
+**The hand-over** adds the tag `proxer` to the guest (for a container also `proxer-ct`). Proxer only ever touches guests that carry its tag, so this is the moment it starts to apply the file.
+
+An imported machine stays different from one Proxer built in three ways:
+
+- **It is never replaced.** Proxer does not know the image it came from and cannot build it again. A change that would mean a replace is an error for this machine.
+- **It is not created again.** If it disappears from Proxmox, the plan shows an error for it and stops there.
+- **The baseline is off.** The modules every machine gets are not applied until you tick **This machine gets the baseline** on the **Modules** tab.
+
+## Before you start
+
+- You need the role operator or administrator for the import, and administrator for the hand-over.
+- The guest has to be visible to Proxer's API token. The token usually sees only its own pool. If a guest is missing from the list, add it to the pool in Proxmox under **Datacenter > Pools > proxer > Members**. That changes nothing on the guest.
+- Templates are not offered. Proxer's own container is not offered either.
+
+## Import machines
+
+<Tabs>
+<TabItem label="Web UI">
+<Steps>
+
+1. Open <Ui path="Machines > Machines" /> and choose **Import from Proxmox**.
+
+2. Under **1. Pick the machines**, tick the guests. The table shows ID, type, name on Proxmox, node, state, CPU and memory, tags, and under **In the spec** whether a file exists already. Choose **Preview N imports**.
+
+3. Under **2. Review what would be written**, read each machine: the file as it would be saved, a badge (**managed after import** when the guest carries the tag already, otherwise **read-only after import**), conflicts, and the list **Not mapped, missing, or good to know**.
+
+4. Change the name if the one on Proxmox does not fit, and choose **Check name**. Proxer suggests a valid one where the Proxmox name is not (lowercase letters, digits and dashes).
+
+5. Under **3. Confirm**, choose **Import N machines into the spec**.
+
+</Steps>
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+# what can be imported
+curl https://proxer.home.arpa/api/import/vms \
+  -H "Authorization: Bearer $PROXER_TOKEN"
+
+# preview: the files and notes, nothing is written
+curl -X POST https://proxer.home.arpa/api/import/vms/preview \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"vmids": [120, 121], "names": {"121": "db01"}}'
+
+# import
+curl -X POST https://proxer.home.arpa/api/import/vms \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"vmids": [120, 121], "names": {"121": "db01"}, "confirm": true}'
+```
+
+`names` gives a machine another name than it has on Proxmox. Without `"confirm": true` the last call is refused.
+
+</TabItem>
+</Tabs>
+
+<Shot name="import-review" alt="The page Import from Proxmox at step 2 with the file of one VM, the badge read-only after import and the list of notes" caption="The notes say what the file cannot hold and what the first rollout after the hand-over would change." />
+
+All machines of one import are written in one commit, or none is: a conflict on one machine stops the whole import. Afterwards Proxer opens the **Rollout** page, where each imported machine shows as **not managed**.
+
+### Read the notes
+
+The file holds what Proxer's model of a machine knows. Everything else is listed, and left as it is on Proxmox.
+
+| Note | Meaning |
+|---|---|
+| **Extra disk … is not in the spec** | Proxer knows only the boot disk of an imported VM. Other disks, CD drives and unused disks stay untouched. |
+| **This hardware is not in the spec** | Passed-through devices, USB, serial ports and the like stay as they are. |
+| **Address setting cannot be mapped**, **IPv6**, **VLAN trunks** | The file says DHCP or leaves the setting out. Proxmox keeps what it has. |
+| **No cloud-init drive** | User, SSH keys and addresses from the file are stored on Proxmox and never reach the guest. Set them in the guest by hand. |
+| **The QEMU guest agent is not enabled** | Proxer cannot learn a DHCP address. Enable the agent or give the first card a static address. |
+| **Name: the VM is called …** | You chose another name. The first rollout after the hand-over renames the guest on Proxmox. |
+| **Tags the spec does not accept** | Tags with characters the file does not allow are left out of it. |
+| **The container is privileged** | Root in it is root on the Proxmox host. Proxer leaves that as it is. |
+| **The system is …** | Modules and update checks need Debian or Ubuntu in the guest. |
+
+A **conflict** blocks the import of that selection: the name or the VM ID is already in the workspace, a MAC address or a static address belongs to another machine, or the configuration cannot be read.
+
+## Let Proxer manage a machine
+
+Until the hand-over, the editor of the machine shows a banner: **Imported from Proxmox. Not managed yet**. Proxer only reads the guest: rollouts, modules, updates and power actions leave it alone, and nothing is compared with the file.
+
+<Steps>
+
+1. Open the machine and choose **Let Proxer manage this VM…** (or **…this container…**). Only an administrator sees the button.
+
+2. Confirm. Proxer adds the tag on Proxmox and nothing else.
+
+3. Open <Ui path="Machines > Rollout" /> for the machine and read the plan. Now that the guest is managed, the plan lists what a rollout would change. For most guests that is two things: Proxer's SSH key is added to the cloud-init keys, and tags on the guest that are not in the file are removed.
+
+4. If the plan shows a change you do not want, make the file match first: edit the machine, or run a drift check and use **Adopt** on <Ui path="Machines > Drift" />.
+
+5. Choose **Roll out**.
+
+6. Reboot a VM once, so cloud-init brings Proxer's SSH key into the guest. From then on modules, update checks and drift checks can log in.
+
+</Steps>
+
+The tag alone changes nothing on the guest, and a rollout is always a step you start. Scheduled jobs that roll out to all machines do include a managed machine, though: if you have such a job, go through steps 3 to 5 right after the hand-over.
+
+From the API the hand-over is `POST /api/vms/web01/manage` with `{"vmid": 120, "confirm": true}`. The VM ID is part of the call so the tag can never land on another guest than the one you looked at.
+
+To take the hand-over back, remove the tag `proxer` from the guest in Proxmox. The machine is **not managed** again at the next look.
+
+### Guests without cloud-init
+
+A VM that was installed from an ISO has no cloud-init drive, and nothing Proxer writes there reaches the guest. Add Proxer's public key to the `authorized_keys` of the login user by hand; the key is on <Ui path="Settings > Settings" />, below **Default SSH public keys**. The same holds for an imported container: it needs an SSH server, and Proxer's key in `/root/.ssh/authorized_keys`. Proxer then creates its own user on the first rollout of the software.
+
+### Appliances
+
+Some guests should never be logged in to: Home Assistant OS, a firewall, a router. On an imported VM the editor has the checkbox **Appliance**. With it, Proxer manages the hardware on Proxmox (cores, memory, disk size, power, tags) and stays out of the guest: no modules, no update checks, no drift check on the guest. See [Appliances](/machines/images/#appliances).
+
+## After the import
+
+An imported, managed machine takes part in everything else: modules, [apps](/software/apps/), [DNS records](/network/dns/), [backups](/storage/machine-backups/), [updates](/machines/updates/). Two habits help in the first days:
+
+- Add modules one at a time and use **Check without changing** on the Rollout page first. A module describes a state, and on a machine set up by hand it may want to change a configuration file you care about. The check lists every step that would change something.
+- Leave the baseline off until you have read what it does on a machine like this one.
+
+If you would rather have the machine built by Proxer, do not import it. Create a new machine from an image, move the data, and delete the old one in Proxmox.
+
+## Next
+
+- [Rollout](/machines/rollout/): read the plan of the imported machine
+- [Drift](/machines/drift/): adopt what the machine has instead of changing it
+- [Physical hosts](/machines/physical-hosts/): bring in a machine that is not on Proxmox

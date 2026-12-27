@@ -1,9 +1,130 @@
 ---
 title: Containers
-description: To be written.
-draft: false
+description: LXC containers next to VMs, what differs in the file, the template, volumes, login and address, and the limits of an unprivileged container.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">When to pick an LXC container over a VM, the fields only a container has, how Proxer gets a login on it without cloud-init, and what an unprivileged container cannot do.</p>
 
-This page is being written.
+A container shares the kernel of the Proxmox host. It starts in seconds and needs far less memory and disk than a VM. A VM has its own kernel and is separated from the host more strictly. For Proxer the two are the same kind of thing: the file is `vms/<name>.yaml`, and the plan, the [rollout](/machines/rollout/), modules, updates, [drift](/machines/drift/), DNS records and jobs treat both alike. This page lists the differences.
+
+## What differs from a VM
+
+| | Virtual machine | Container |
+|---|---|---|
+| Built from | An [image](/machines/images/) Proxer turned into a template | A system template of Proxmox, downloaded when first needed |
+| Tags on Proxmox | `proxer` | `proxer` and `proxer-ct` |
+| Extra storage | Data disks with partitions, set up by the module `disks` | Volumes, formatted and mounted by Proxmox |
+| First login | cloud-init creates the user | Proxmox sets root's SSH keys, Proxer then creates the user over SSH |
+| Address with DHCP | Reported by the QEMU guest agent | Read from Proxmox, no agent needed |
+| Changes to cores, memory and addresses | After a reboot | At once, on the running container |
+| Smallest size | 2 vCPU, 2 GB, 32 GB | 1 vCPU, 512 MB, 8 GB |
+| Hard reset | Yes | No. Use reboot, or stop and start |
+
+The second tag exists for a reason. Proxer itself runs in a container that carries the tag `proxer`. A managed container needs `proxer-ct` as well, so Proxer's own container can never look like a machine that left the workspace and is offered for destruction.
+
+## Create a container
+
+<Steps>
+
+1. Open <Ui path="Machines > Machines" />, choose **New machine** and set **Type** to **Container (LXC)**. The type is fixed once the machine is saved.
+
+2. Pick a **Template**. The list comes from Proxmox and shows the version of each template and whether it is downloaded already.
+
+3. Pick a **Size**, add **Volumes** if the container needs space apart from its root disk, and set **Swap (MB)** and **Nesting**.
+
+4. Go through **Network & access** and **Modules** as for a VM, then **Save & review rollout**.
+
+</Steps>
+
+<Shot name="vm-editor-container" alt="The Basics step of a new container with the template list, a volume at /srv, the swap field and the nesting box" />
+
+The file that results:
+
+```yaml title="vms/db01.yaml" {2,4,9-16}
+name: db01
+type: container
+description: ''
+image: debian-13-standard
+cores: 1
+memory_mb: 512
+disk:
+  size_gb: 8
+container:
+  swap_mb: 512
+  nesting: true
+  volumes:
+  - mount: /var/lib/postgresql
+    size_gb: 20
+    backup: true
+networks:
+- mode: static
+  address: 10.0.0.51/24
+  gateway: 10.0.0.1
+user: proxer
+```
+
+`type: container` is the switch. Left out, the machine is a VM. The block `container` exists only on a container, and `disks` (data disks) only on a VM.
+
+## Container fields
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **Template** | `image` | A Debian or Ubuntu system template of Proxmox such as `debian-13-standard`, not an image from the Images page. Left out, it is `debian-13-standard`. |
+| **Disk** | `disk.size_gb` | The root disk. Left out, it is 8 GB. It only grows. |
+| **Volumes** | `container.volumes` | Up to 16 further disks, each mounted at one path. |
+| **Swap (MB)** | `container.swap_mb` | Swap of the host the container may use on top of its memory. Default 512, `0` means none. |
+| **Nesting** | `container.nesting` | Needed by Docker and by the systemd of current Debian and Ubuntu, so it is on by default. A change takes effect with the next restart. |
+
+### The template
+
+Proxer reads the list of templates from Proxmox's own signed index and offers the `-standard` templates of Debian and Ubuntu for amd64. When the first container needs a template that is not on a storage yet, the rollout downloads the newest version into Proxer's storage and checks it against the SHA-512 from that index. The plan line then reads `container on pve from debian-13-standard … (downloaded first)`.
+
+Changing the template of a container that exists is a [replace](/machines/rollout/#what-a-replace-is), like changing the image of a VM: the container is destroyed and made again, and the data on its disks is lost.
+
+### Volumes
+
+A volume is a further disk of the container, mounted at one path (`mp0`, `mp1`, … on Proxmox).
+
+| Field | In the file | Meaning |
+|---|---|---|
+| **Mount point** | `mount` | An absolute path in the container, for example `/srv` or `/var/lib/docker`. The same system paths are refused as for a [data disk](/machines/disks-and-network/#data-disks-and-partitions). |
+| **Size (GB)** | `size_gb` | It only grows. |
+| **Storage** | `storage` | Empty means the default storage. |
+| Backup | `backup` | Whether the volume is part of the container's backups. Default `true`. Proxmox leaves volumes out of a backup unless told so. |
+
+Proxmox formats and mounts a volume itself, so the module `disks` is not needed. A volume is known by its mount point, not by its number. It can be added and it can grow. One you take out of the list stays on the container with its data, and the same goes for a volume on another storage than the file names: nothing is removed or moved.
+
+## Login and address
+
+A container has no cloud-init. The login is set up in two moves:
+
+1. When Proxmox creates the container, it puts the SSH keys of the machine (yours and Proxer's own) into root's account.
+2. Before Proxer's first run on the container, it tries to log in as the **User** of the machine. When that fails, it logs in as root once, creates the user with passwordless `sudo` and the keys, and then works as that user. This is the same script a [physical host](/machines/physical-hosts/) is bootstrapped with.
+
+Proxer makes this attempt before every run until it has worked, so a first attempt that failed because the container was still starting is made up for later.
+
+A later change of **User** or **SSH public keys** in the file does not reach a container that exists. Use a module that manages users for that, for example `users` from the hub.
+
+With DHCP, Proxer reads the address of the first card from Proxmox once the container runs. A static address is set by Proxmox directly and takes effect at once.
+
+## Limits
+
+- **Always unprivileged.** Proxer creates no privileged container. Proxmox lets an API token set no feature but nesting, so FUSE, NFS mounts inside the container, bind mounts of host folders and device passthrough are not in the file. If you set one of them by hand in Proxmox, Proxer leaves it as it is.
+- **The kernel is the host's.** Modules that change kernel settings or load kernel modules can fail in a container. A router or an NFS server belongs in a VM.
+- **No appliances.** An [appliance](/machines/images/#appliances) is always a VM.
+- **No hard reset.** A power run with `reset` is refused for a container.
+- **The storage must hold templates.** Proxer's storage needs the content type for container templates. On an installation from before Proxer knew containers, <Ui path="Settings > Settings > Ready to roll out?" /> shows the warning **Container templates**. Running the installer `proxer.sh` again on the Proxmox host fixes it as part of the update.
+
+## Import a container
+
+Containers that exist on Proxmox are [imported](/machines/import/) like VMs. Their volumes are taken over. Bind mounts, devices and other features are listed in the preview and stay on Proxmox as they are. An imported container may be privileged: Proxer did not make it and does not change that.
+
+Proxer needs a way in before it can run modules on an imported container: an SSH server in the container and Proxer's public key in `/root/.ssh/authorized_keys`. The first run then sets up the user as described above.
+
+## Next
+
+- [Roll out](/machines/rollout/) the container.
+- [Disks and network](/machines/disks-and-network/#network-cards) for network cards, which work the same on a container.
