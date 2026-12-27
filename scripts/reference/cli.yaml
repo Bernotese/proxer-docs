@@ -1,0 +1,91 @@
+# What the arguments of each command mean, by command and argument. The arguments themselves come from cli.py.
+serve:
+  --host: Address to listen on. Default `PROXER_HOST`, or `0.0.0.0`.
+  --port: Port. Default `PROXER_PORT`, or `8080`.
+passwd: &pw
+  --stdin: Read the password from standard input instead of asking.
+  --user: Account to change. Default `admin`.
+user add:
+  NAME: Login name.
+  --role: Role of the account. Default `viewer`.
+  --stdin: Read the password from standard input instead of asking.
+user remove:
+  NAME: Login name.
+backup:
+  --dest: Folder for the archive. Default `PROXER_BACKUP_DIR`, or `/var/lib/proxer/backups`.
+  --keep: Archives to keep. Default 14, 0 keeps all.
+  --set-passphrase: Create the passphrase file that turns encryption on, instead of making a backup. A random passphrase is printed once.
+  --stdin: With `--set-passphrase`, read your own passphrase from standard input.
+  --force: With `--set-passphrase`, replace an existing passphrase file.
+restore:
+  ARCHIVE: A file, or a copy on an NFS share as `server:/share` (the newest one) or `server:/share/FILE`.
+  --force: Overwrite a workspace that is not empty.
+  --passphrase-file: File with the passphrase. Default is the passphrase file of this machine; without one you are asked.
+  --backup-token: Take the Proxmox token and CA from the archive, although this machine has its own.
+token create:
+  NAME: Name of the token.
+  --scope: What the token may do. Default `write`.
+  --expires-days: Days until the token stops working.
+  --deletes: "`ask` makes deletions wait for approval, `alone` lets the token delete at once. Default `ask`, except for `read`."
+token set:
+  NAME: Name of the token.
+  --deletes: As above. Required.
+token revoke:
+  NAME: Name of the token.
+trust:
+  --endpoint: Address of the Proxmox API. Default is the current one.
+  --ca: PEM file to trust, for example a copy of `/etc/pve/pve-root-ca.pem`.
+  --yes: Do not ask to confirm the fingerprint.
+set:
+  KEY: Key of `proxer.yaml`.
+  VALUE: New value, read as YAML.
+apply: &apply
+  VM: Only this machine.
+  --allow-destroy: Destroy machines that are gone from the workspace.
+  --allow-replace: Destroy and rebuild machines whose plan says "replace". Their disks are lost.
+  --replace-vmid: With `--allow-replace`, a VM ID that may be replaced. Repeatable.
+deploy: *apply
+configure:
+  VM: Only this machine.
+  --check: Report what the modules would change, and change nothing.
+services:
+  VM: Only this machine.
+app install:
+  ID: Id of the app.
+app remove:
+  ID: Id of the app.
+image build:
+  ID: Id of the image.
+dns check: &check
+  CONNECTION: Only this connection.
+dns apply: &keep
+  CONNECTION: Only this connection.
+  --keep: Do not remove what is no longer wanted.
+proxy check: *check
+proxy apply: *keep
+nas check: *check
+nas apply: *keep
+pbs check: *check
+pbs apply: *check
+vm-backup:
+  VM: Only this machine. Default is every machine.
+  --storage: Storage on Proxmox. Default is the one of the backup connection.
+cert issue:
+  ID: Id of the certificate.
+  --force: Also when it is not due yet.
+cert renew:
+  --force: Renew all of them now. Mind the rate limits of the CA.
+hub list:
+  --installed: Only what is in the workspace.
+  --updates: Only what has a newer version.
+hub install:
+  IDS: Modules to install, with the modules they require.
+  --set: Install the modules of a set that are missing.
+  --app-set: Put an app set into the workspace.
+  --images: With `--set`, also add the images of the set.
+hub update:
+  IDS: Modules and images to update. Default is everything with an update.
+  --keep: For what you changed, leave the files alone and record the new version.
+  --replace: For what you changed, take the new version and drop your changes.
+hub remove:
+  ID: Id of the module.

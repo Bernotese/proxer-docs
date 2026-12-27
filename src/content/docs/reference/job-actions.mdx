@@ -1,9 +1,571 @@
 ---
 title: Job actions
-description: To be written.
-draft: false
+description: Every action a job step or a single run can have, what it works on, whether it changes something, and its options.
 ---
 
-{/* STUB: this page is not written yet */}
+<p class="lead">An action is what a run does. The steps of a job name one each, and most of them can also be started as a single run from a page, the command line or the API.</p>
 
-This page is being written.
+{/* generated: actions */}
+
+| Action | Shown as | Group | Works on | Also a single run |
+|---|---|---|---|---|
+| `deploy` | Roll out | Machines | `hosts` | yes |
+| `apply` | Infrastructure only | Machines | `hosts` | yes |
+| `plan` | Plan | Machines |  | yes |
+| `power` | Power | Machines | `hosts` | yes |
+| `image-build` | Image build | Machines | image | yes |
+| `drift` | Drift check | Machines |  | yes |
+| `configure` | Software only | Software | `hosts` | yes |
+| `check` | Check | Software | `hosts` | yes |
+| `service-check` | Service check | Software | `hosts` | yes |
+| `updates` | Update check | Updates | `hosts` | yes |
+| `upgrade` | Upgrade | Updates | `hosts` | yes |
+| `dns-record` | DNS record | Network | connection | no |
+| `dns-machines` | DNS records of machines | Network | `hosts` and connection | no |
+| `dns-check` | DNS check | Network | connection | yes |
+| `dns-apply` | DNS apply | Network | connection | yes |
+| `proxy-host` | Proxy host | Network | connection | no |
+| `proxy-check` | Proxy check | Network | connection | yes |
+| `proxy-apply` | Proxy apply | Network | connection | yes |
+| `certificate` | Certificate | Network | certificate | yes |
+| `space-check` | Space check | Storage and backups | `hosts` | yes |
+| `vm-backup` | Machine backup | Storage and backups | `hosts` | yes |
+| `restore-test` | Restore test | Storage and backups | `hosts` | yes |
+| `pbs-check` | Backup server check | Storage and backups | connection | yes |
+| `pbs-apply` | Backup server apply | Storage and backups | connection | yes |
+| `nas-share` | NAS share | Storage and backups | connection | no |
+| `nas-check` | NAS check | Storage and backups | connection | yes |
+| `nas-apply` | NAS apply | Storage and backups | connection | yes |
+| `backup` | Proxer’s own backup | Storage and backups |  | no |
+| `command` | Own commands | Own steps | `hosts` | no |
+| `http` | Call a URL | Own steps |  | no |
+| `wait` | Wait for a service | Own steps |  | no |
+
+{/* end generated */}
+
+These exist as single runs only, never as a step of a job: `destroy`, `vm-restore`, `vm-rename`, `module-remove`, `app-install` and `app-remove`.
+
+**Works on** `hosts` means that the step has a [host scope](/reference/workspace-files/#host-scope). A single run takes the machine as `target` instead.
+
+## Rules for options
+
+- Options are checked strictly: an unknown key or a text where a boolean belongs is an error.
+- `${param}` in an option is replaced by the param of the job when the run starts. Steps that declare something (`dns-record`, `dns-machines`, `proxy-host`, `nas-share`, `pbs-apply`) take no params.
+- A job never destroys or replaces a machine. Those options are refused in a step.
+
+## Which runs go together
+
+| Runs | Together with others |
+|---|---|
+| `plan`, `check`, `drift`, `updates`, `service-check`, `space-check`, `wait`, and `check` of a connection | With each other. Only one drift check at a time, and one update check per machine. |
+| `apply`, `deploy`, `configure`, `power`, `upgrade`, `command` | With runs that name other machines. |
+| `vm-backup` | With runs that only read. |
+| Everything else, a run on every machine, and one that may destroy or replace | Alone. |
+
+`parallel_runs` in the [settings](/reference/settings/#runs) limits how many go at the same time. A run on a physical host, or on a machine that a connection runs on, also goes alone.
+
+## Machines
+
+### `plan`
+
+Computes what `apply` would change on Proxmox. Changes nothing. No options.
+
+### `apply`
+
+Creates and changes the machines on Proxmox. Target: a machine, or none for every machine. The options are for single runs only.
+
+{/* generated: options:ApplyOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `allow_destroy` | boolean | `false` | Destroy machines on Proxmox that are gone from the workspace. |
+| `allow_replace` | boolean | `false` | Destroy and rebuild machines whose plan says "replace". Their disks are lost. |
+| `destroy_vmids` | list of numbers | empty | Only these VM IDs, from the plan you reviewed. |
+| `replace_vms` | list | empty | The replacements of the plan you reviewed, as `vmid` and `changes`. The run stops when its own plan differs. Without it a target is required. |
+
+{/* end generated */}
+
+### `deploy`
+
+`apply`, then `configure`. The same target and options as `apply`.
+
+### `drift`
+
+Compares Proxmox with the workspace. Changes nothing.
+
+{/* generated: options:DriftOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `guests` | boolean | `true` | Also check the machines that have `guest_drift` on. |
+
+{/* end generated */}
+
+### `power`
+
+Starts, stops or restarts machines. Containers have no `reset`.
+
+{/* generated: options:PowerOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `machines` | list of texts | empty | Several machines instead of a target. Not in a job, where `hosts` picks them. |
+| `action` | `start`, `stop`, `shutdown`, `reboot`, `reset` | `start` | What to do. `stop` and `reset` do not wait for the system. |
+
+{/* end generated */}
+
+### `image-build`
+
+Builds the template of an image. Target: the image, or none for every image. No options.
+
+### `destroy`
+
+Destroys a machine on Proxmox. Single run only.
+
+{/* generated: options:DestroyOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `all` | boolean | `false` | Every machine of the workspace, instead of a target. |
+
+{/* end generated */}
+
+### `vm-rename`
+
+Brings the new name of a renamed machine to Proxmox and to the DNS servers. Renaming a machine starts it.
+
+{/* generated: options:RenameOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `old` | text | **required** | The name before. Its DNS record goes. |
+
+{/* end generated */}
+
+## Software
+
+### `configure`
+
+Runs the modules inside the machines: checks every step, and fixes what differs. In a job, `modules` of the step replaces the modules of the machine.
+
+{/* generated: options:ConfigureOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `machines` | list of texts | empty | Several machines instead of a target. Not in a job, where `hosts` picks them. |
+
+{/* end generated */}
+
+### `check`
+
+The same as `configure`, without the fixing. The same option.
+
+### `service-check`
+
+Asks the service checks of the modules. Target: a machine, or none for every machine. No options.
+
+### `module-remove`
+
+Runs the `remove` steps of a module and takes it out of the machine file. Target: the machine. Single run only.
+
+{/* generated: options:ModuleRemoveOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `module` | text | **required** | Module on the target, `<id>` or `<id>@<instance>`. |
+
+{/* end generated */}
+
+### `app-install`
+
+Sets up an app on its machine, or brings it up to date. Target: the app. Single run only.
+
+{/* generated: options:AppInstallOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `backup` | boolean | `true` | Back up the machines of an app that runs before it is updated. |
+
+{/* end generated */}
+
+### `app-remove`
+
+Takes an app off its machine and out of the workspace. Its data stays. Target: the app. Single run only. No options.
+
+## Updates
+
+### `updates`
+
+Looks for pending packages, container images and known vulnerabilities. Changes nothing.
+
+{/* generated: options:UpdatesOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `machines` | list of texts | empty | Several machines instead of a target. Not in a job, where `hosts` picks them. |
+| `vulns` | boolean | `true` | Also look for known vulnerabilities. |
+
+{/* end generated */}
+
+### `upgrade`
+
+Installs the pending updates.
+
+```yaml title="jobs/example.yaml"
+- name: Update everything, docs01 first
+  action: upgrade
+  hosts: {all: true}
+  options: {pilot: docs01, health_timeout: 180, reboot: true}
+```
+
+{/* generated: options:UpgradeOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `all` | boolean | `false` | Every machine, instead of a target. Not in a job. |
+| `apt` | boolean | `true` | Upgrade packages. |
+| `packages` | list of texts | empty | Only these packages. |
+| `docker` | boolean | `true` | Pull newer images of Compose stacks and recreate their containers. |
+| `stacks` | list of texts | empty | Only these stacks. |
+| `prune` | boolean | `true` | Remove old images afterwards. |
+| `reboot` | boolean | `false` | Reboot when the update asks for it. |
+| `pilot` | text | empty | Update this machine first. The others follow one by one after its health check. |
+| `health_timeout` | number, 10 to 1800 | `120` | Seconds a health check may take. Only with `pilot`. |
+
+{/* end generated */}
+
+With `pilot`, the first machine that fails its update or its health check ends the step.
+
+## Network
+
+`target` is a connection. For the `check` and `apply` actions, none means every enabled connection of that kind.
+
+### `dns-record`
+
+Declares one DNS record and sets it. Needs `target`, and either `value` or `vm`.
+
+```yaml title="jobs/example.yaml"
+- name: wiki
+  action: dns-record
+  target: home-dns
+  options: {name: wiki, vm: docs01}
+```
+
+{/* generated: options:DnsRecordOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Full name, or relative to the zone. `@` is the zone itself. |
+| `type` | `A`, `AAAA`, `CNAME` | empty | Left out, it follows from the value. Not together with `vm`. |
+| `value` | text | empty | IP address, or a host name for a `CNAME`. |
+| `vm` | text | empty | Machine whose address the record follows, instead of `value`. |
+| `ttl` | number, 1 to 604800 | empty | Seconds. Empty means the default of the server. |
+
+{/* end generated */}
+
+### `dns-machines`
+
+Declares a record for every machine in `hosts` and sets them. One such step per connection.
+
+{/* generated: options:DnsMachinesOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `pattern` | text | `{name}.{zone}` | How the names are built. |
+| `ttl` | number, 1 to 604800 | empty | Seconds. Empty means the default of the server. |
+
+{/* end generated */}
+
+### `dns-check`
+
+Compares the wanted records with the DNS server. Changes nothing. No options.
+
+### `dns-apply`
+
+Creates and updates all wanted records of a connection.
+
+{/* generated: options:DnsApplyOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `delete` | boolean | `true` | Remove records Proxer owns that are no longer wanted. |
+
+{/* end generated */}
+
+### `proxy-host`
+
+Declares one proxy host and sets it. Needs `target`, and either `vm` or `forward_host`.
+
+```yaml title="jobs/example.yaml"
+- name: wiki.home.arpa
+  action: proxy-host
+  target: npm
+  options: {domains: [wiki.home.arpa], vm: docs01, forward_port: 8000, websockets: true}
+```
+
+{/* generated: options:ProxyHostSpec */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `domains` | list of texts | **required** | Domain names. Together they identify the host. |
+| `scheme` | `http`, `https` | `http` | How the proxy talks to the target. |
+| `forward_host` | text | empty | Host name or address of the target. Either this or `vm`. |
+| `vm` | text | empty | Machine as the target. Its address is looked up in every run. |
+| `forward_port` | number, 1 to 65535 | **required** | Port of the target. |
+| `certificate` | text | empty | Secret of the kind certificate, or `npm:<id or name>` for one the proxy has. |
+| `ssl_forced` | boolean | `false` | Redirect HTTP to HTTPS. Needs a certificate. |
+| `http2` | boolean | `false` | HTTP/2. Needs a certificate. |
+| `hsts` | boolean | `false` | Send the HSTS header. Needs `ssl_forced`. |
+| `hsts_subdomains` | boolean | `false` | Include subdomains. Needs `hsts`. |
+| `block_exploits` | boolean | `false` | The switch of the same name in Nginx Proxy Manager. |
+| `websockets` | boolean | `false` | Allow WebSocket connections. |
+| `caching` | boolean | `false` | Cache assets. |
+| `access_list` | text | empty | Access list of the proxy, by name. |
+| `advanced_config` | text | empty | Extra nginx configuration. The account needs to be an administrator there. |
+| `enabled` | boolean | `true` | Whether the host is active. |
+
+{/* end generated */}
+
+### `proxy-check`
+
+Compares the wanted proxy hosts and certificates with the proxy. Changes nothing. No options.
+
+### `proxy-apply`
+
+Creates and updates all wanted proxy hosts, and uploads renewed certificates.
+
+{/* generated: options:ProxyApplyOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `delete` | boolean | `true` | Remove proxy hosts Proxer owns that are no longer wanted, and replaced certificates. |
+
+{/* end generated */}
+
+### `certificate`
+
+Issues or renews certificates. Target: a certificate, or none for every enabled one that is due.
+
+{/* generated: options:CertificateOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `force` | boolean | `false` | Renew although it is not due. |
+
+{/* end generated */}
+
+## Storage and backups
+
+### `nas-share`
+
+Declares one folder on the NAS with its shares and creates it. Needs `target`. Never deletes anything.
+
+```yaml title="jobs/example.yaml"
+- name: Media
+  action: nas-share
+  target: nas
+  options:
+    path: /mnt/tank/media
+    nfs: {machines: [web01]}
+    smb: {name: Media}
+```
+
+{/* generated: options:NasShareOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `path` | text | **required** | Folder on the NAS, such as `/mnt/tank/media`. |
+| `dataset` | boolean | `true` | Create the dataset when there is none. `false` means a folder in a dataset. |
+| `comment` | text | empty | Shown on the NAS. |
+| `quota_gib` | number, 1 to 1048576 | empty | The most a new dataset may take. |
+| `compression` | `inherit`, `off`, `lz4`, `zstd` | `inherit` | Compression of a new dataset. |
+| `preset` | `generic`, `nfs`, `smb`, `multiprotocol` | empty | Permission model of a new dataset. Empty means what fits the shares. |
+| `nfs` | map | empty | NFS share: the fields of an [NFS share](/reference/workspace-files/#nas-connections) without `path` and `comment`. |
+| `smb` | map | empty | SMB share: the fields of an [SMB share](/reference/workspace-files/#nas-connections) without `path` and `comment`. |
+
+{/* end generated */}
+
+### `nas-check`
+
+Compares the wanted datasets, volumes and shares with the NAS. Changes nothing. No options.
+
+### `nas-apply`
+
+Creates and updates all wanted datasets, volumes and shares. Never deletes data.
+
+{/* generated: options:NasApplyOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `delete` | boolean | `true` | Remove shares Proxer owns that are no longer wanted. Files and datasets stay. |
+
+{/* end generated */}
+
+### `vm-backup`
+
+Backs up machines with Proxmox, one after the other. The backup server itself is left out.
+
+{/* generated: options:VmBackupOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `storage` | text | empty | Storage on Proxmox. Empty means the one of the backup connection. |
+| `mode` | `snapshot`, `suspend`, `stop` | `snapshot` | `stop` shuts the machine down for the backup. |
+
+{/* end generated */}
+
+### `restore-test`
+
+Restores the newest backup of a machine as an isolated copy, checks it, writes a report and deletes the copy.
+
+{/* generated: options:RestoreTestOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `backup` | text | empty | Volume ID of a backup. Empty means the newest. Not in a job. |
+| `storage` | text | empty | Storage for the copy. Empty means `default_storage`. |
+| `memory_mb` | number, 128 to 1048576 | empty | Memory of the copy. Empty means as much as the machine has. |
+| `boot_min` | number, 1 to 120 | `10` | Minutes the copy gets until a login works. |
+| `hold_min` | number, 0 to 60 | `0` | Minutes to keep the copy after the test. Not in a job. |
+| `count` | number, 1 to 50 | empty | Test only this many machines of the scope, longest untested first. |
+
+{/* end generated */}
+
+### `vm-restore`
+
+Overwrites a machine with one of its backups. Target: the machine. Single run only.
+
+{/* generated: options:VmRestoreOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `backup` | text | **required** | Volume ID of the backup, from `GET /api/backups`. |
+| `save` | boolean | `true` | Back up the current state first. |
+| `storage` | text | empty | Storage for the disks. Empty means where they were. |
+| `allow_overwrite` | boolean | **required** | Has to be `true`. |
+
+{/* end generated */}
+
+### `pbs-check`
+
+Compares retention and verification with the backup server. Changes nothing. No options.
+
+### `pbs-apply`
+
+Sets retention, garbage collection and verification on the backup server. The options are allowed in a job step only, need `target`, and win over the connection. They have no defaults here: what is left out comes from the connection.
+
+{/* generated: options:PbsApplyOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `keep` | map | empty | Backups to keep per machine: `last`, `daily`, `weekly`, `monthly`, `yearly`. |
+| `prune_schedule` | text | empty | When old backups are thinned out, such as `04:30`. |
+| `gc_schedule` | text | empty | When freed space is collected, such as `sat 05:30`. |
+| `verify_schedule` | text | empty | When backups are verified. |
+| `verify_days` | number | empty | Verify a backup again after this many days. |
+| `verify_new` | boolean | empty | Verify every backup right after it was made. |
+
+{/* end generated */}
+
+### `space-check`
+
+Measures how full the disks of the machines and the storages of Proxmox are. Fails when one is over the limit.
+
+{/* generated: options:SpaceCheckOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `max_used` | number, 1 to 99 | `85` | Percentage from which a disk or storage fails the check. |
+| `storages` | boolean | `true` | Also look at the storages of Proxmox. |
+
+{/* end generated */}
+
+### `backup`
+
+Backs up Proxer itself: the workspace, the secret store and `/etc/proxer`. In a job only. No options.
+
+## Own steps
+
+In a job only. They can use secrets as `${secret:name}`. Each use needs an approval, which the save of the job gives when you may read the secret.
+
+### `command`
+
+Runs your own commands on every machine of the scope.
+
+```yaml title="jobs/example.yaml"
+- name: Copy the site
+  action: command
+  hosts: {names: [web01]}
+  options:
+    run: |
+      rsync -a "/srv/$site/" /mnt/nas/
+    env: {TOKEN: "${secret:app/token}"}
+```
+
+{/* generated: options:CommandOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `run` | text | **required** | Bash script, run as root. Stops at the first command that fails. Params of the job are environment variables in it. |
+| `env` | map | empty | Further environment variables. Values may hold `${secret:name}` and `${param}`. |
+| `timeout` | number, 1 to 7200 | `300` | Seconds per machine. |
+
+{/* end generated */}
+
+A command runs every time. For a state a machine should keep, [write a module](/software/write-a-module/).
+
+### `http`
+
+Sends one request from Proxer and checks the answer. Redirects are not followed, and the answer is not shown.
+
+```yaml title="jobs/example.yaml"
+- name: Tell the monitoring
+  action: http
+  options:
+    url: https://status.example.com/api/deployments
+    method: POST
+    headers: {Authorization: "Bearer ${secret:status/token}"}
+    body: '{"site": "${site}"}'
+    expect: [201]
+```
+
+{/* generated: options:HttpOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `url` | text | **required** | Address. The host is written out or comes from a secret; `${param}` works behind it. |
+| `method` | `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` | `GET` | Method. |
+| `headers` | map | empty | Headers. Values may hold secrets. |
+| `body` | text | empty | Body. May hold params and secrets. |
+| `expect` | list | empty | Status codes that count as success. Left out means `2xx`. |
+| `contains` | text | empty | Text the answer has to hold. |
+| `verify` | boolean | `true` | Check the certificate. |
+| `timeout` | number, 1 to 300 | `30` | Seconds. |
+
+{/* end generated */}
+
+### `wait`
+
+Waits until a port or an address answers. The step fails when `timeout` is over.
+
+```yaml title="jobs/example.yaml"
+- name: Wait for the site
+  action: wait
+  options: {host: web01, port: 443, timeout: 120}
+```
+
+{/* generated: options:WaitOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `url` | text | empty | Address to ask. Either `url` or `host`. |
+| `host` | text | empty | Machine, host name or address. Needs `port`. |
+| `port` | number, 1 to 65535 | empty | TCP port. |
+| `expect` | list | empty | Status codes that count as success. Left out means `2xx` and `3xx`. |
+| `verify` | boolean | `true` | Check the certificate. |
+| `timeout` | number, 1 to 7200 | `300` | Seconds after which the step fails. |
+| `interval` | number, 1 to 300 | `5` | Seconds between two tries. |
+
+{/* end generated */}
+
+Addresses of Proxer itself, `localhost` and link-local addresses are refused in `http` and `wait`.

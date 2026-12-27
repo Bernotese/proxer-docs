@@ -1,9 +1,138 @@
 ---
 title: Glossary
-description: To be written.
-draft: false
+description: The words Proxer uses for its parts, each explained in one or two sentences with a link to the page about it.
 ---
 
-{/* STUB: this page is not written yet */}
+<p class="lead">The web UI, the API and this documentation use each of these words in one meaning only.</p>
 
-This page is being written.
+The API and the files use the names of the engine. Where the web UI says it differently, the entry names both.
+
+## A
+
+**Adopt**: Resolve drift by writing the value of Proxmox into the workspace. The opposite is *revert*. See [Drift](/machines/drift/).
+
+**App**: One installation of an app set on a machine, with its answers, its database and its address. File `apps/<id>.yaml`. See [Apps](/software/apps/).
+
+**App set**: A template for an application: questions, modules and files. One set can become several apps. See [Write an app set](/software/write-an-app-set/).
+
+**Appliance**: A finished system, such as Home Assistant OS, that Proxer creates, starts and backs up and does not configure. See [Images](/machines/images/).
+
+**Apply**: Create and change machines on Proxmox, without touching what runs in them. In the web UI **Infrastructure only**. See [Plan and rollout](/concepts/plan-and-rollout/).
+
+**Approval**: The permission for one module or job step to use one secret in one place. A changed module needs a new one. See [Secrets and approvals](/concepts/secrets/).
+
+## B
+
+**Baseline**: The modules every machine gets before its own. See [Modules on a machine](/software/modules/).
+
+**Blueprint**: The YAML of a machine, shown next to the editor. See [Create a machine](/machines/create/).
+
+## C
+
+**Check**: A look at the modules of a machine that reports what a rollout would change, and changes nothing. In the web UI **Check software**. See [Plan and rollout](/concepts/plan-and-rollout/).
+
+**Configure**: Run the modules inside the machines. In the web UI **Software only**. See [Plan and rollout](/concepts/plan-and-rollout/).
+
+**Connection**: An external program that Proxer manages over its API: a DNS server, a reverse proxy, a NAS or a backup server. See [Connections](/setup/connections/).
+
+**Container**: An LXC container on Proxmox. In Proxer it is a machine with `type: container`. See [Containers](/machines/containers/).
+
+## D
+
+**Deploy**: Apply, then configure. In the web UI the button **Roll out**. See [Plan and rollout](/concepts/plan-and-rollout/).
+
+**Drift**: A difference between the workspace and reality, on Proxmox or inside a machine. A drift check finds it and changes nothing. See [Drift](/machines/drift/).
+
+## E
+
+**Engine**: The part of Proxer that talks to Proxmox and to the machines. See [Architecture](/concepts/architecture/).
+
+**Environment**: A group of secrets with its own access list. See [Secrets and approvals](/concepts/secrets/).
+
+## F
+
+**Fix**: Resolve drift inside a machine by running its modules. See [Drift](/machines/drift/).
+
+## H
+
+**Held deletion**: A deletion an API token asked for and a person has to approve. See [Permissions for agents](/ai/permissions/).
+
+**Host scope**: The machines a job step works on: all, by name or by tag, minus exceptions. See [Jobs](/automation/jobs/).
+
+**Hub**: The public collection of modules, images and app sets that Proxer installs from. See [Hub](/software/hub/).
+
+## I
+
+**Image**: The description of a cloud image. Proxer builds a template from it. See [Images](/machines/images/).
+
+**Import**: Take a machine that exists on Proxmox into the workspace. See [Import](/machines/import/).
+
+**Input**: A value a module asks for, such as a server name. See [Modules on a machine](/software/modules/).
+
+## J
+
+**Job**: A saved sequence of steps with triggers. File `jobs/<id>.yaml`. See [Jobs](/automation/jobs/).
+
+## M
+
+**Machine**: A VM, a container or a physical host. What Proxer manages. See [Architecture](/concepts/architecture/).
+
+**Machine group**: A set of machines that limits an account or token to them. See [Roles and scopes](/reference/roles-and-scopes/#machine-groups).
+
+**Module**: A small YAML program that sets up one thing on a machine. Every step checks first and then fixes. See [Modules and hub](/concepts/modules-and-hub/).
+
+**Module instance**: One of several copies of the same module on a machine, written `<id>@<instance>`. See [Modules on a machine](/software/modules/).
+
+## P
+
+**Param**: A value a run of a job can set, used as `${name}`. See [Jobs](/automation/jobs/).
+
+**Physical host**: A Linux machine that Proxmox does not know, such as a Raspberry Pi. Reached over SSH. See [Physical hosts](/machines/physical-hosts/).
+
+**Plan**: What an apply would change on Proxmox, computed without changing anything. See [Plan and rollout](/concepts/plan-and-rollout/).
+
+**Pool**: A group of machines on Proxmox. The rights of Proxer end at its own pool. See [Security](/operate/security/).
+
+**Proxmox**: Short for Proxmox VE, the hypervisor. See [Requirements](/setup/requirements/).
+
+**Proxy host**: One entry of Nginx Proxy Manager: domain names that lead to a target. See [Proxy hosts](/network/proxy/).
+
+## R
+
+**Replace**: Destroy a machine and build it again, because the change is not possible otherwise. Its disks are lost, so it has to be allowed each time. See [Safety nets](/concepts/safety-nets/).
+
+**Restore test**: Restore a backup as an isolated copy, check it and delete the copy. See [Restore tests](/storage/restore-tests/).
+
+**Revert**: Resolve drift by putting the value of the workspace back on Proxmox. See [Drift](/machines/drift/).
+
+**Rollback point**: The state of the Proxer installation, saved before an update. See [Rollback](/operate/rollback/).
+
+**Rollout**: Bringing a saved change to Proxmox and into the machines. The page **Rollout** shows it before it happens. See [Roll out changes](/machines/rollout/).
+
+**Run**: One execution, with a log and a result. A run belongs to a job or is a single action. See [Runs and history](/automation/runs-and-history/).
+
+## S
+
+**Scope**: What an API token may do: `read`, `write`, `admin` or `secrets`. See [Roles and scopes](/reference/roles-and-scopes/).
+
+**Secret**: A value in the encrypted secret store. Files hold only its name. See [Manage secrets](/software/secrets/).
+
+**Service check**: A question of a module whether its service answers, over HTTP, TCP, systemd or a command. See [Service checks](/software/service-checks/).
+
+**Stage**: A named group of steps in a job. Stages run one after the other. See [Jobs](/automation/jobs/).
+
+**Step**: In a module, one change with its check. In a job, one action. See [Jobs](/automation/jobs/).
+
+**Subnet**: A network with the ranges Proxer assigns addresses from. See [Addresses](/network/addresses/).
+
+## T
+
+**Take over**: Make a DNS record, proxy host, dataset or share that exists already one of Proxer's, so that Proxer may change it. See [Connections](/setup/connections/).
+
+**Template**: A VM on Proxmox that new machines are cloned from. For containers, the system archive they are made from. See [Images](/machines/images/).
+
+**Trigger**: What starts a job: a schedule, or a call with the trigger token. See [Triggers and schedules](/automation/triggers-and-schedules/).
+
+## W
+
+**Workspace**: The git repository with the desired state of your homelab. See [Workspace](/concepts/workspace/).

@@ -1,9 +1,158 @@
 ---
-title: Environment
-description: To be written.
-draft: false
+title: Environment and paths
+description: Environment variables, paths, ports, system services and files in /etc/proxer of a Proxer installation.
 ---
 
-{/* STUB: this page is not written yet */}
+import { FileTree } from '@astrojs/starlight/components';
+import Ui from '../../../components/Ui.astro';
 
-This page is being written.
+<p class="lead">Where Proxer keeps its files in the container, what it listens on, and which variables its service reads.</p>
+
+## Ports
+
+| Port | Direction | For |
+|---|---|---|
+| 8443/tcp | in | Web UI, API and MCP server over HTTPS. `PROXER_HTTPS_PORT` of the installer. |
+| 8080/tcp | in | Redirects to HTTPS. Serves the web UI itself when TLS is off. `PROXER_PORT` of the installer. |
+| 8006/tcp | out | Proxmox API. |
+| 22/tcp | out | SSH to machines and physical hosts, or the port in their file. Also the git remote. |
+| 443/tcp | out | GitHub (updates, hub), image servers, OSV.dev (vulnerabilities), container registries, Let's Encrypt. |
+| 53 | out | DNS, also to the name servers of a zone while a certificate is issued. |
+| 111, 2049/tcp | out | NFS server, when copies of Proxer's backups go to a share. |
+
+Connections, notification channels and service checks add the addresses you enter there.
+
+## Paths
+
+<FileTree>
+
+- /opt/proxer/
+  - src/ source of the installed version
+  - venv/ Python environment
+- /etc/proxer/ configuration, keys and accounts
+- /var/lib/proxer/
+  - workspace/ the workspace, a git repository
+    - .proxer/ runtime data and the secret store
+  - backups/ archives of `proxer backup`
+  - acme/ data of Certbot
+- /var/lib/proxer-rollback/ rollback points, for root only
+- /var/lib/proxer-update/ state and log of updates started in the web UI
+- /mnt/proxer-storage/ storage shared with the Proxmox host
+- /usr/local/bin/
+  - proxer
+  - proxer-update
+  - proxer-rollback
+
+</FileTree>
+
+The files of the workspace are listed in [Workspace files](/reference/workspace-files/).
+
+On the Proxmox host, `/var/lib/proxer-storage` is the folder behind `/mnt/proxer-storage`. It is a directory storage with the name `proxer`.
+
+## Files in `/etc/proxer`
+
+The folder belongs to the service user `proxer`.
+
+| File | Content |
+|---|---|
+| `proxer.env` | Environment of the service, see below. |
+| `secrets.env` | API token for Proxmox and the address it is bound to. |
+| `pve-ca.pem` | CA of Proxmox that Proxer trusts. |
+| `vault.key` | Key of the secret store. Without it the secrets cannot be read. |
+| `backup.pass` | Passphrase of the backups. Never part of a backup, so keep a copy elsewhere. |
+| `admin.hash` | Password hash of `admin`. |
+| `users.json` | The other accounts with their password hashes. |
+| `api-tokens.json` | API tokens, as hashes. |
+| `cli.token` | Token of the command line. |
+| `machine-groups.json` | Machine groups. |
+| `oidc.json` | Login provider with its client secret. |
+| `session.key`, `sessions-revoked.json` | Signing key of the sessions, and ended sessions. |
+| `ssh/` | Key pair Proxer logs in to machines with. |
+| `tls/` | Certificate and key of the web UI, `proxer.crt` and `proxer.key`. |
+| `git-sync/` | Key pair and known host keys of the git remote. |
+
+A backup contains all of this except `proxer.env` and `backup.pass`.
+
+## Environment variables
+
+`/etc/proxer/proxer.env` is read at every start of the service. A change by hand needs a restart.
+
+### Set in the web UI
+
+An admin changes these in <Ui path="Settings > Proxer service" />.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Addresses of reverse proxies whose `X-Forwarded-*` headers count. |
+| `PROXER_LOG_FORMAT` | `text` | `text` or `json`. |
+| `PROXER_GIT_NAME` | `Proxer` | Name on the commits of the workspace. Counts without a restart. |
+| `PROXER_GIT_EMAIL` | `proxer@localhost` | Address on the commits. Counts without a restart. |
+
+### Kept by an update
+
+Add these by hand.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_LOG_LEVEL` | `info` | `debug`, `info`, `warning` or `error`. `log_level` in the settings wins. |
+| `PROXER_LOG_FILE` | none | Also log to this file, rotated. |
+| `PROXER_BACKUP_PASSPHRASE_FILE` | `backup.pass` in the configuration folder | Backups are encrypted when this file exists. |
+| `PROXER_VAULT_KEY_FILE` | `vault.key` in the configuration folder | Key of the secret store. |
+| `PROXER_PASSWORD_FILE` | `admin.hash` in the configuration folder | Password hash of `admin`. |
+| `PROXER_SESSION_KEY_FILE` | `session.key` in the configuration folder | Signing key of the sessions. |
+| `PROXER_TOKENS_FILE` | `api-tokens.json` in the configuration folder | API tokens. |
+| `PROXER_GIT_SYNC_DIR` | `git-sync` in the configuration folder | Keys of the git remote. |
+| `PROXER_ACME_DIR` | `acme` next to the workspace | Data of Certbot. |
+| `PROXER_CERTBOT` | the one in the Python environment | Another Certbot program. |
+| `PROXER_AUTH` | `on` | `off` switches the login off, for a reverse proxy that does it. Everybody who reaches the port is then an admin. |
+
+### Reset by every update
+
+The installer writes these. To change a port, run the installer again, see [Change the ports](/reference/installer/#change-the-ports).
+
+| Variable | After an installation |
+|---|---|
+| `PROXER_WORKSPACE` | `/var/lib/proxer/workspace` |
+| `PROXER_CONFIG_DIR` | `/etc/proxer` |
+| `PROXER_SECRETS` | `/etc/proxer/secrets.env` |
+| `PROXER_SSH_KEY` | Private key in `/etc/proxer/ssh` |
+| `PROXER_STATIC` | Folder of the built web UI |
+| `PROXER_BACKUP_DIR` | `/var/lib/proxer/backups` |
+| `PROXER_HOST` | `0.0.0.0` |
+| `PROXER_PORT` | `8443`, or `8080` without TLS |
+| `PROXER_HTTP_REDIRECT_PORT` | `8080` |
+| `PROXER_TLS_CERT`, `PROXER_TLS_KEY` | The two files in `/etc/proxer/tls` |
+
+### Access to Proxmox
+
+In `/etc/proxer/secrets.env`:
+
+| Variable | Meaning |
+|---|---|
+| `PROXMOX_VE_API_TOKEN` | API token, `proxer@pve!proxer=…`. |
+| `PROXMOX_VE_ENDPOINT` | Address the token is bound to. |
+| `PROXMOX_VE_CA` | File with the CA. Default is `pve-ca.pem` next to it. |
+
+### Command line
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_URL` | the local service | Address of the API. |
+| `PROXER_TOKEN` | `/etc/proxer/cli.token` | API token. |
+
+The variables of the installer are on [its own page](/reference/installer/).
+
+## System services
+
+| Unit | What it does |
+|---|---|
+| `proxer.service` | Web UI, API and engine. Runs as the user `proxer`, restarts after a crash. |
+| `proxer-backup.timer` | Starts `proxer-backup.service` once a day, up to 30 minutes after midnight. Keeps 14 archives. |
+| `proxer-self-update.path` | Starts `proxer-self-update.service` as root when the web UI asks for an update. |
+| `proxer-restore-net.service` | Loads the firewall rules that keep the network of the restore tests closed. |
+
+```bash title="In the Proxer container"
+systemctl status proxer
+journalctl -u proxer -n 100
+systemctl list-timers proxer-backup.timer
+```

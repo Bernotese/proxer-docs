@@ -1,9 +1,177 @@
 ---
 title: Installer
-description: To be written.
-draft: false
+description: What the install script does on the Proxmox host and in the container, all its variables, and how releases are verified.
 ---
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Two scripts install Proxer. `proxer.sh` runs on the Proxmox host and prepares it, `proxer-install.sh` runs in the container. Both can be run again.</p>
 
-This page is being written.
+The guided way is described in [Install Proxer](/setup/install/). This page is the list of what happens and what can be set.
+
+```bash title="On the Proxmox host"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh)"
+```
+
+It needs root and Proxmox VE 8.4 or newer, on amd64 or arm64.
+
+## Options
+
+| Option | Meaning |
+|---|---|
+| `-y`, `--yes` | Ask nothing. Use the defaults and the variables below. |
+| `--new` | Create another container, although the host has one with Proxer. |
+| `--source DIR` | Install from a checkout on the host instead of a release. |
+| `--fix-permissions CTID` | Bring role, pool, token and CA of an existing installation to the current state. |
+| `-h`, `--help` | Show the help. |
+
+Without `--yes` the script shows a form with every setting. Variables fill the form.
+
+```bash title="On the Proxmox host"
+export PROXER_CTID=105 PROXER_IP=10.0.0.10/24 PROXER_GW=10.0.0.1
+bash proxer.sh --yes
+```
+
+## What happens on the host
+
+1. The script checks the version and architecture of the host, and installs `jq` when it is missing.
+2. It looks for a container with Proxer. If there is one, it [updates that one](#update-of-an-existing-installation) instead.
+3. It downloads the installer for the container and [checks its signature](#verified-installation).
+4. It creates the directory storage `proxer` for image files and cloud-init data.
+5. It downloads a Debian template and creates an unprivileged container that starts with the host.
+6. It creates the pool `proxer`, the role `Proxer`, the user `proxer@pve` and an API token.
+7. It runs the second script in the container.
+8. It mounts the storage into the container.
+9. It creates the bridge `vmbrtest` without a port and without an address, for restore tests, and gives the container a card on it.
+10. It prints the address, the password of `admin` and the passphrase of the backups, both only once, and runs `proxer doctor`.
+
+## What happens in the container
+
+1. System packages and the service user `proxer`.
+2. The source of the release, compared with its signed list of files.
+3. The web UI is built with a Node.js that is removed afterwards.
+4. The Python environment with fixed versions and checksums.
+5. Configuration, a self-signed certificate, an SSH key and the first commit of the workspace.
+6. The service, the daily backup and the unit that waits for updates.
+
+## Rights on Proxmox
+
+The token has the role `Proxer` on these paths, and nothing on `/`:
+
+| Path | For |
+|---|---|
+| `/pool/proxer` | Machines and templates of Proxer. |
+| `/nodes/<node>` | Reading the state of the node. |
+| `/sdn/zones/localnetwork` | Using the bridges. |
+| `/storage/<id>` | The storage `proxer`, and every storage for disks. |
+
+Privileges of the role: `Datastore.AllocateSpace`, `Datastore.Audit`, `Pool.Audit`, `SDN.Use`, `Sys.Audit`, `VM.Allocate`, `VM.Audit`, `VM.Clone`, `VM.Config.CDROM`, `VM.Config.Cloudinit`, `VM.Config.CPU`, `VM.Config.Disk`, `VM.Config.HWType`, `VM.Config.Memory`, `VM.Config.Network`, `VM.Config.Options`, `VM.PowerMgmt`, `VM.Monitor` and `VM.GuestAgent.Audit`. A privilege your version of Proxmox does not know is left out.
+
+## Variables
+
+### Container
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_CTID` | next free ID | ID of the container. For an update, the container to update. |
+| `PROXER_HOSTNAME` | `proxer` | Host name. |
+| `PROXER_CORES` | `2` | CPU cores. |
+| `PROXER_RAM` | `2048` | Memory in MiB, at least 1024. |
+| `PROXER_DISK` | `8` | Disk in GiB, at least 4. |
+| `PROXER_STORAGE` | first that fits | Storage of the container's disk. |
+| `PROXER_TEMPLATE_STORAGE` | first that fits | Storage of the Debian template. |
+| `PROXER_BRIDGE` | `vmbr0` | Bridge. |
+| `PROXER_VLAN` | none | VLAN tag. |
+| `PROXER_IP` | `dhcp` | `dhcp`, or an address with prefix length. |
+| `PROXER_GW` | none | Gateway, for a fixed address. |
+
+### Web UI
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_HTTPS_PORT` | `8443` | Port of the web UI. |
+| `PROXER_PORT` | `8080` | HTTP port. Redirects to HTTPS. |
+| `PROXER_TLS` | `yes` | `no` serves plain HTTP, for example behind a proxy on the same host. |
+
+### Proxmox
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_TOKEN` | `yes` | Create the API token. With `no` you enter one later. |
+| `PROXER_POOL` | `proxer` | Pool of the machines. |
+| `PROXER_VM_STORAGE` | first that fits | Default storage for disks of machines. |
+| `PROXER_STORAGE_ID` | `proxer` | Name of the directory storage. |
+| `PROXER_STORAGE_PATH` | `/var/lib/proxer-storage` | Its folder on the host. |
+| `PROXER_RESTORE_NET` | `yes` | Create the network for restore tests. |
+| `PROXER_TEMPLATES` | `no` | Also build two templates the old way. Not needed: images are built in the web UI. |
+
+### Version and source
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_VERSION` | `latest` | Release to install, such as `0.24.0`. A fixed version stays fixed for later updates. |
+| `PROXER_VERIFY` | `auto` | How strictly releases are checked, see below. |
+| `PROXER_REPO` | the official repository | Another git repository. |
+| `PROXER_REPO_TOKEN` | none | Access token for a private repository. |
+| `PROXER_RELEASE_URL` | the releases on GitHub | Address of the release files, for a repository elsewhere. |
+| `PROXER_REF` | none | A branch instead of a release. For development. |
+| `PROXER_RAW` | from the repository | Address the second script is downloaded from. For development. |
+
+### Backup and update
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROXER_BACKUP_ENCRYPT` | `yes` | Encrypt the backups. |
+| `PROXER_SNAPSHOT` | `yes` | Take a snapshot of the container before an update. |
+| `PROXER_ROLLBACK_KEEP` | `2` | Rollback points to keep. Only for the script in the container. |
+| `PROXER_NODE_MAJOR` | the version of the release | Another version of Node.js for the build. Only for the script in the container. |
+
+## Update of an existing installation
+
+Run on a host that has Proxer, `proxer.sh` updates the container. It takes a snapshot `proxer-pre-update-…` where the storage can do that, and keeps the last two. Then it runs `proxer-update` in the container.
+
+The script in the container saves a rollback point before it changes the program. When a later step fails, or the service does not answer within 30 seconds, it puts that state back by itself. See [Update Proxer](/operate/update/) and [Rollback](/operate/rollback/).
+
+## Change the ports
+
+The ports are changed by running the script in the container again, from a copy, because it replaces its own source.
+
+```bash title="In the Proxer container"
+install -m 700 /opt/proxer/src/install/proxer-install.sh /root/proxer-install.sh
+PROXER_VERSION=0.24.0 PROXER_HTTPS_PORT=443 PROXER_PORT=80 bash /root/proxer-install.sh
+```
+
+Name the version you have installed. Without `PROXER_VERSION` it also updates to the latest release. A named version pins the installation; `PROXER_VERSION=latest proxer-update` follows releases again.
+
+## Verified installation
+
+Every release since 0.13.0 has a manifest, `SHA256SUMS`, and a signature of it, `SHA256SUMS.sig`. The two scripts carry the public key. They check the signature first, then the files they downloaded: the first script checks the second one, and the second script checks every file of the release. If something differs, nothing of it is used and an installed version keeps running.
+
+| `PROXER_VERIFY` | Meaning |
+|---|---|
+| `auto` | A signed release has to pass. A release before 0.13.0, a branch, or a repository without known release files passes with a warning. |
+| `require` | Only a signed release whose files all match. |
+| `no` | No check. |
+
+The first script cannot check itself. To verify it before it runs, take it from a release:
+
+```bash title="On the Proxmox host"
+base=https://github.com/Bernotese/proxer/releases/latest/download
+curl -fsSL --remote-name-all "$base/proxer.sh" "$base/SHA256SUMS" "$base/SHA256SUMS.sig"
+
+echo 'release@proxer namespaces="proxer-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEYqL1EUdnfzHC5UXr8YeAGdt3vD1tZ4CK3F0u0iGEJ3' > proxer-release-signers
+ssh-keygen -Y verify -f proxer-release-signers -I release@proxer -n proxer-release \
+  -s SHA256SUMS.sig < SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+Go on only when the output says both of these:
+
+```text
+Good "proxer-release" signature for release@proxer with ED25519 key SHA256:SZahR/rTR5M2j36AI/OT0wnCl7is821kuNDbO4wqw0g
+proxer.sh: OK
+```
+
+```bash title="On the Proxmox host"
+PROXER_VERIFY=require bash proxer.sh
+```
+
+The key is also in the repository of Proxer, in `install/release-signers`.

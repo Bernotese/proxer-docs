@@ -1,0 +1,266 @@
+# One line per route of the API, by area. generate.py compares this list with the routes of Proxer and stops when
+# one is missing or gone. `api-<area>` is the name of the generated block in api.mdx.
+service:
+  GET /api/health: Liveness probe. `instance` changes with every start of the service.
+  GET /api/info: Version, commit and basic facts about this Proxer.
+  GET /api/doctor: The checks of `proxer doctor`.
+  GET /api/needs: What each function needs before it works, and what is missing. The page **Requirements**.
+  GET /api/proxmox/check: Connection test against Proxmox.
+  GET /api/nodes: Usage of the nodes, with the storages and bridges of the default node.
+  GET /api/logs: "The log of the service: `limit`, `level`, `after` (a `seq`), `q` (text)."
+  GET /api/schema/{kind}: "JSON Schema of a workspace file: `vm`, `host`, `image`, `module`, `settings`, `baseline`, `job`, `integration`, `certificate`, `subnet`, `app`, `app-set`."
+  GET /api/settings: The settings in `proxer.yaml`.
+  PUT /api/settings: Replace the settings.
+  GET /api/settings/connection: Which Proxmox address the token is bound to, and how its certificate is checked.
+  GET /api/variables: Settings, baseline inputs and effective module inputs per machine, each with its source.
+  GET /api/usage/{kind}/{ident}: What refers to an object (`used_by`) and what it refers to (`uses`).
+login:
+  GET /api/auth/status: What the login page needs, for example the name of the login provider.
+  POST /api/auth/login: Log in with user name and password. Sets the session cookie.
+  POST /api/auth/logout: End this session on the server.
+  GET /api/auth/me: "Who sent the request: user or token, role or scope, and the machines it is limited to."
+  POST /api/auth/password: Change your own password. Ends your other sessions.
+  GET /api/auth/oidc/login: Send the browser to the login provider.
+  GET /api/auth/oidc/callback: The way back from the login provider.
+  GET /api/oidc: The login provider without its client secret, and the redirect URI to enter there.
+  PUT /api/oidc: Save the login provider. Without `client_secret` the stored one stays.
+  POST /api/oidc/test: Read the provider's configuration with these values. Saves nothing.
+  DELETE /api/oidc: Remove the login provider. Its accounts stay in the list and cannot log in.
+accounts:
+  GET /api/users: Every account with its role.
+  POST /api/users: Add an account.
+  PUT /api/users/{name}: Change role, display name or password, or disable the account.
+  DELETE /api/users/{name}: Delete an account.
+  GET /api/tokens: Every API token with its scope and the secret environments it can reach.
+  POST /api/tokens: Create a token. The answer is the only place that shows its value.
+  PUT /api/tokens/{name}: Set whether deletions of this token wait for approval.
+  DELETE /api/tokens/{name}: Revoke a token.
+  GET /api/machine-groups: The machine groups and which accounts are limited to them.
+  PUT /api/machine-groups/{group_id}: Create or replace a group.
+  DELETE /api/machine-groups/{group_id}: Delete a group. Its members stay limited, without these machines.
+  POST /api/machine-groups/limit: "Limit an account to its groups, or lift the limit with `limited: false`."
+machines:
+  GET /api/vms: Every VM and container.
+  POST /api/vms: Create a machine file. 409 when the name exists.
+  GET /api/vms/{name}: One machine. `live=true` asks Proxmox for the address first.
+  PUT /api/vms/{name}: Create or replace a machine file.
+  DELETE /api/vms/{name}: Remove a machine from the workspace. On Proxmox it stays until a run with `allow_destroy`.
+  GET /api/vms/{name}/status: State of the machine on Proxmox.
+  GET /api/vms/{name}/updates: Pending updates of one machine, from the last check.
+  GET /api/vms/{name}/copy: A draft for another machine like this one, without VM ID, MAC and fixed addresses.
+  POST /api/vms/{name}/manage: Hand an imported machine over to Proxer by adding its tag on Proxmox.
+  GET /api/status: What runs on Proxmox for each machine of the workspace.
+  POST /api/machines/{name}/rename: Rename a machine everywhere Proxer knows it. Starts the run `vm-rename` where needed.
+  POST /api/machines/tags: Add and remove tags on several machines in one commit.
+  POST /api/preview: "What saving this machine means: the file, the Proxmox settings and the module steps."
+  GET /api/container-templates: The system templates a container can be made from.
+  GET /api/what-runs: Apps, modules, DNS records, proxy hosts, NAS folders and jobs per machine.
+  GET /api/import/vms: Machines on Proxmox that the token can see, and which of them can be imported.
+  POST /api/import/vms/preview: What an import would write, per VM ID.
+  POST /api/import/vms: Write the machine files. Nothing changes on Proxmox.
+hosts:
+  GET /api/hosts: Every physical host with its connection state.
+  POST /api/hosts: Add a host to the workspace.
+  GET /api/hosts/{name}: One host.
+  PUT /api/hosts/{name}: Create or replace a host file.
+  DELETE /api/hosts/{name}: Remove a host with its stored secrets. The machine is not touched.
+  POST /api/hosts/{name}/preview: What saving this host means.
+  GET /api/hosts/{name}/bootstrap: The bootstrap package as `.tar.gz`, to run as root on the host.
+  POST /api/hosts/{name}/check: Log in once and read distribution and hardware. The first success connects the host.
+  POST /api/hosts/{name}/forget-key: Forget the SSH host key, after the machine was reinstalled.
+  GET /api/hosts/{name}/analysis: The last application analysis. Starts nothing.
+  POST /api/hosts/{name}/analyze: Look at what runs on the host. Reads only.
+  POST /api/hosts/{name}/import: Take what the analysis found into the workspace.
+rollout:
+  GET /api/plan: What an `apply` would change on Proxmox.
+  POST /api/plan/preview: The plan for one machine as given, unsaved.
+  GET /api/rollout: The preview stage by stage, from the workspace to the last drift check.
+  GET /api/open-changes: What is saved and not rolled out, per machine.
+  GET /api/drift: The last drift report.
+  POST /api/drift/adopt: Write Proxmox's value of one drifted field into the workspace.
+runs:
+  GET /api/jobs: The runs, newest first.
+  POST /api/jobs: "Start a run: `action`, `target`, `options`, `queue`."
+  GET /api/jobs/{job_id}: One run with its log and events.
+  GET /api/jobs/{job_id}/stream: The log and events of a run as Server-Sent Events.
+  POST /api/jobs/{job_id}/cancel: Stop at the next machine or step boundary, or take a waiting run out of the queue.
+  POST /api/jobs/{job_id}/rerun: Start the same run again.
+  GET /api/schedules: Every cron trigger with its next and last run.
+  GET /api/checks: The recurring checks with their last result, and who is told.
+jobs:
+  GET /api/job-defs: Every job with its last ten runs and its next scheduled run.
+  GET /api/job-defs/{job_id}: One job.
+  PUT /api/job-defs/{job_id}: Create or replace a job. `create=true` answers 409 when the id exists.
+  DELETE /api/job-defs/{job_id}: Delete a job.
+  POST /api/job-defs/{job_id}/step: Change or remove one step that declares a record, proxy host or NAS share.
+  POST /api/job-defs/{job_id}/run: "Start the job: `params`, `queue`."
+  POST /api/job-defs/{job_id}/token: Create or replace the trigger token. Shown once.
+  DELETE /api/job-defs/{job_id}/token: Remove the trigger token.
+  POST /api/job-defs/preview-hosts: Which machines a host scope matches now.
+  POST /api/cron/preview: Whether a cron expression is valid, and the next three times it runs.
+  POST /api/hooks/jobs/{job_id}: Start the job with its trigger token instead of an account.
+modules:
+  GET /api/modules: Every module in the workspace.
+  GET /api/modules/{module_id}: One module with its file, its data and its templates.
+  PUT /api/modules/{module_id}: Create or replace a module.
+  DELETE /api/modules/{module_id}: Delete a module. Refused while something uses it.
+  POST /api/modules/validate: Check a draft. Returns errors, warnings and the normalized YAML.
+  GET /api/step-types: The step types and their parameters.
+  GET /api/baseline: The modules every machine gets.
+  PUT /api/baseline: Replace the baseline.
+  GET /api/service-checks: The last result of every service check, with its history.
+hub:
+  GET /api/hub: The whole catalog with what is installed and which updates exist. Reads the cache only.
+  GET /api/hub/search: The catalog in short form, filtered by words and kind.
+  POST /api/hub/refresh: Fetch the index of every source, then return the catalog.
+  GET /api/hub/updates: Installed modules, images and app sets with a newer version.
+  GET /api/hub/modules/{module_id}: A module version before it is installed, with the diff to the workspace.
+  POST /api/hub/modules/{module_id}/install: Install a module.
+  POST /api/hub/modules/{module_id}/update: Update a module.
+  DELETE /api/hub/modules/{module_id}: Remove a module that came from the hub. 409 while something uses it.
+  POST /api/hub/sets/{set_id}/install: Install a set of modules.
+  GET /api/hub/app-sets/{set_id}: An app set version before it is installed.
+  POST /api/hub/app-sets/{set_id}/install: Install a version of an app set next to the ones that are there.
+  GET /api/hub/images/{image_id}: An image definition of the hub.
+  POST /api/hub/images/{image_id}/add: Add an image definition to the workspace.
+  POST /api/hub/images/{image_id}/update: Update an image definition.
+  POST /api/hub/upload: Install a module or an app set from a `.tar.gz`. `replace=true` overwrites.
+apps:
+  GET /api/apps: Every app with its modules and the state of its service checks.
+  POST /api/apps: Save a new app. Nothing happens on the machine before the run `app-install`.
+  GET /api/apps/{app_id}: One app.
+  PUT /api/apps/{app_id}: Change the answers, the name or the version of the set.
+  DELETE /api/apps/{app_id}: Take the app out of the workspace only. What it set up keeps running.
+  POST /api/apps/preview: What saving and installing this app means.
+  POST /api/apps/offers: Which databases, folders and Docker hosts that exist fit an app set.
+  GET /api/survey: What the last look at each machine found.
+  POST /api/survey: Look at the machines now, over SSH. Reads only.
+  GET /api/app-sets: Every app set in every version, with the apps made from it.
+  GET /api/app-sets/{set_id}: One version of a set with its questions, modules and files.
+  PUT /api/app-sets/{set_id}: Write a version of a set.
+  DELETE /api/app-sets/{set_id}: Remove one version of a set. Refused while an app uses it.
+  POST /api/app-sets/check: Check whether a set is written correctly. Saves nothing.
+  POST /api/app-sets/running: What runs in Docker on a machine.
+  POST /api/app-sets/draft: A draft from a Compose file or from what runs on a machine. Saves nothing.
+  GET /api/app-sets/{set_id}/share: The set with private values replaced, as others would get it.
+  GET /api/app-sets/{set_id}/archive: The cleaned set as `.tar.gz`.
+  POST /api/app-sets/{set_id}/submit: Open a public pull request with the set on GitHub.
+images:
+  GET /api/images: Every image with the state of its template.
+  GET /api/images/catalog: The images of the hub.
+  PUT /api/images/{image_id}: Create or replace an image definition.
+  DELETE /api/images/{image_id}: Delete an image definition.
+  POST /api/images/preview: The cloud-init data a build would use. Saves nothing.
+updates:
+  GET /api/updates: Pending packages, reboots and container images per machine, from the last check.
+  GET /api/vulns: Known vulnerabilities per machine, from the last check.
+  POST /api/image-updates/preview: What taking over a newer container image would change.
+  POST /api/image-updates: Write a newer version of a container image into the workspace.
+  GET /api/update: What an update of Proxer itself would do. Reads only.
+  POST /api/update/start: Start the update of Proxer itself.
+  GET /api/update/run: How the last update started in the web UI goes or went.
+network:
+  GET /api/subnets: Every subnet with its addresses, who uses them, and conflicts.
+  GET /api/subnets/{subnet_id}: One subnet.
+  PUT /api/subnets/{subnet_id}: Create or change a subnet. No machine changes.
+  DELETE /api/subnets/{subnet_id}: Remove a subnet. Machines keep their addresses.
+  GET /api/subnets/{subnet_id}/next: The next free addresses, each one probed.
+  POST /api/subnets/{subnet_id}/reservations: Reserve an address or a range. Without `address` the next free one.
+  DELETE /api/subnets/{subnet_id}/reservations/{address}: Release a reservation.
+  POST /api/subnets/{subnet_id}/scan: Probe every address of the subnet once.
+  GET /api/certificates: Every certificate with its state, expiry and next renewal.
+  GET /api/certificates/{cert_id}: One certificate.
+  PUT /api/certificates/{cert_id}: Create or change a certificate definition. Issues nothing.
+  DELETE /api/certificates/{cert_id}: Remove a definition. The certificate stays in the secret store.
+connections:
+  GET /api/integrations: Every connection with its state and the counts of its last check.
+  GET /api/integrations/types: The types with their capabilities and the schema of their `config`.
+  GET /api/integrations/{integration_id}: One connection with its last check, its owned and its wanted items.
+  PUT /api/integrations/{integration_id}: Create or change a connection.
+  DELETE /api/integrations/{integration_id}: Delete a connection. The other side is not touched.
+  POST /api/integrations/{integration_id}/test: Log in and read something small. Tests a draft when the body holds one.
+  POST /api/integrations/{integration_id}/dns/records: Add a step `dns-record` to the job `dns-records`.
+  POST /api/integrations/{integration_id}/dns/machines: Add a step `dns-machines` to the job `dns-records`.
+  POST /api/integrations/{integration_id}/dns/to-job: Move the records of the connection into the job `dns-records`.
+  POST /api/integrations/{integration_id}/dns/adopt: Take over a DNS record.
+  GET /api/integrations/{integration_id}/proxy: The last check of the proxy hosts.
+  GET /api/integrations/{integration_id}/proxy/options: Certificates and access lists the proxy has.
+  POST /api/integrations/{integration_id}/proxy/hosts: Add a step `proxy-host` to the job `proxy-hosts`.
+  POST /api/integrations/{integration_id}/proxy/to-job: Move the proxy hosts of the connection into the job `proxy-hosts`.
+  POST /api/integrations/{integration_id}/proxy/adopt: Take over a proxy host.
+  GET /api/integrations/{integration_id}/proxy/import: Every host on the proxy, and what an import would do with it.
+  POST /api/integrations/{integration_id}/proxy/import/preview: What an import of these hosts would write.
+  POST /api/integrations/{integration_id}/proxy/import: Import hosts as steps of the job `proxy-hosts`.
+storage:
+  GET /api/space: How full disks and storages were at the last space check.
+  GET /api/integrations/{integration_id}/nas: The last check of datasets and shares.
+  GET /api/integrations/{integration_id}/nas/overview: Pools, disks, alerts and load of the NAS, read now.
+  POST /api/integrations/{integration_id}/nas/folder: Add a step `nas-share` to the job `nas-shares`.
+  POST /api/integrations/{integration_id}/nas/share: Let machines mount an NFS share.
+  POST /api/integrations/{integration_id}/nas/to-job: Move the shares of the connection into the job `nas-shares`.
+  POST /api/integrations/{integration_id}/nas/adopt: Take over a dataset, volume or share.
+  GET /api/nas-shares: The NFS shares of every NAS connection. `machine` says which are open to it.
+  GET /api/nas-updates: Whether there is an update for the NAS itself.
+  GET /api/backups: Every machine with its backups and a verdict.
+  GET /api/backups/servers/{integration_id}: State of a backup server, read now.
+  GET /api/backups/setup: The guided setup, step by step, checked now.
+  POST /api/backups/setup: Write everything a backup server needs into the workspace.
+  GET /api/restore-tests: The restore tests, newest first.
+  GET /api/restore-tests/{test_id}: One report, also as Markdown.
+  POST /api/restore-tests/{test_id}/notes: Add an observation to the report.
+  POST /api/restore-tests/{test_id}/look: Ask a kept copy one of a fixed list of questions.
+  POST /api/restore-tests/{test_id}/finish: Delete the copy now and close the test.
+  GET /api/own-backup: The backups of Proxer itself, and how the last copy went.
+  POST /api/own-backup/run: Back up Proxer now, and copy the archive when a share is set.
+  POST /api/own-backup/target: Set the NFS share for the copies.
+secrets:
+  GET /api/secrets: The metadata of every entry you may list. Never values.
+  POST /api/secrets: Create an entry with a value, or let Proxer generate one.
+  GET /api/secrets/{name:path}: The metadata of one entry.
+  PUT /api/secrets/{name:path}: Create or change an entry. Without a value only the metadata changes.
+  DELETE /api/secrets/{name:path}: Delete an entry for good.
+  POST /api/secrets/{name:path}/reveal: The value and fields of one entry. Recorded in the audit log of the secret store.
+  POST /api/secrets/generate: A random value for a form. Stores nothing.
+  GET /api/secrets/usage: Where every entry is used.
+  GET /api/secrets/audit: Who created, changed, read or deleted which entry.
+  GET /api/secret-envs: The environments you may list, with your access level.
+  GET /api/secret-envs/subjects: Users, roles and tokens an environment can grant access to.
+  POST /api/secret-envs: Create an environment.
+  PUT /api/secret-envs/{env_id}: Change an environment and its access list.
+  DELETE /api/secret-envs/{env_id}: Delete an environment.
+  GET /api/secret-approvals: Every use of a secret by a module or step, and whether it is approved.
+  POST /api/secret-approvals/approve: Approve a use for the module version you looked at.
+  POST /api/secret-approvals/revoke: Withdraw an approval.
+history:
+  GET /api/files: The files of the workspace.
+  GET /api/files/content: The content of one file.
+  GET /api/history: The commits of the workspace.
+  GET /api/history/{commit}: One commit with its diff and the runs that started from it.
+  GET /api/history/pending: Saved changes that git could not commit yet.
+  GET /api/audit: Who changed or started what.
+  GET /api/git-remote: State of the git remote, with Proxer's public key.
+  POST /api/git-remote/test: Test the connection. Sends nothing.
+  POST /api/git-remote/sync: Push now and wait for the result.
+  POST /api/git-remote/key: Create a new key pair.
+  DELETE /api/git-remote/host-keys: Forget the stored host keys.
+deletions:
+  GET /api/deletions: What tokens asked to delete. A token sees its own requests.
+  GET /api/deletions/{deletion_id}: One request with its state.
+  POST /api/deletions/{deletion_id}/approve: Send the kept request now, once.
+  POST /api/deletions/{deletion_id}/reject: Refuse it. Nothing is deleted.
+notifications:
+  GET /api/notifications/events: The events a channel can subscribe to.
+  GET /api/notifications/status: The last delivery per channel since the service started.
+  POST /api/notifications/test: Send a test message to a channel, saved or not.
+  GET /api/discord/webhooks: Names of the secrets that can serve as a Discord webhook.
+  POST /api/discord/webhooks: Store a Discord webhook URL in the secret store.
+  POST /api/discord/test: Send a test message to a stored Discord webhook.
+own-config:
+  GET /api/own-config: The entries of `proxer.env` with their value, source and default.
+  PUT /api/own-config: Change entries. `null` goes back to the default.
+  POST /api/own-config/certificate/check: Check a certificate and key for the web UI. Saves nothing.
+  POST /api/own-config/certificate: Replace the certificate of the web UI.
+  POST /api/own-config/restart: Restart the service. 409 while runs go or wait.
+mcp:
+  POST /api/mcp: The MCP server. Each tool is one call of this API with the same token.
+  GET /api/mcp: Always 405, because the server sends no stream of its own.

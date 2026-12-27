@@ -1,9 +1,828 @@
 ---
 title: Workspace files
-description: To be written.
-draft: false
+description: Every file of the Proxer workspace with all fields, their types, limits and defaults, and an example of each.
 ---
 
-{/* STUB: this page is not written yet */}
+import { FileTree } from '@astrojs/starlight/components';
 
-This page is being written.
+<p class="lead">The workspace is a git repository in `/var/lib/proxer/workspace`. Its YAML files are the desired state. This page lists every file and every field.</p>
+
+<FileTree>
+
+- workspace/
+  - proxer.yaml settings
+  - baseline.yaml modules every machine gets
+  - hub.lock.yaml what came from the hub
+  - AGENTS.md notes for AI agents, rewritten at every start
+  - vms/
+    - web01.yaml a VM or container
+  - hosts/
+    - pi01.yaml a physical host
+  - images/
+    - debian-13.yaml
+  - modules/
+    - nginx/
+      - module.yaml
+  - jobs/
+    - nightly.yaml
+  - `integrations/`
+    - home-dns.yaml a connection
+  - certificates/
+    - web.yaml
+  - subnets/
+    - lan.yaml
+  - apps/
+    - paperless.yaml
+  - sets/
+    - paperless-ngx/
+      - 1.0.0/
+        - set.yaml an app set
+  - .proxer/ runtime data, not in git
+
+</FileTree>
+
+Rules for all files:
+
+- The file name is the `name` or `id` in the file.
+- A field left out has its default. In the tables, *empty* means that nothing is set (`null`, an empty text or an empty list).
+- A file that does not load is reported by `proxer doctor`, and nothing is done for it.
+- The web UI and the API check a file before they write it, and commit it. After an edit by hand you commit yourself.
+- Never write a secret into a file. Write a reference: `${secret:name}`, `${secret:name#field}` or, in an input of type `secret`, `vault:name`.
+- The JSON Schema of each file is at `/api/schema/<kind>`, see [REST API](/reference/api/).
+
+`proxer.yaml` has a page of its own, [Settings](/reference/settings/), and so have [`module.yaml`](/reference/module-yaml/) and [`set.yaml`](/reference/app-set-yaml/).
+
+## Machines
+
+`vms/<name>.yaml` is one VM or one LXC container.
+
+```yaml title="vms/web01.yaml"
+name: web01
+image: debian-13
+cores: 2
+memory_mb: 2048
+disk: {size_gb: 32}
+disks:
+  - size_gb: 50
+    partitions:
+      - {mount: /var/log, size_gb: 10}
+      - {mount: /var/lib/docker, fs: xfs}
+networks:
+  - {mode: static, address: 10.0.0.21/24, gateway: 10.0.0.1}
+tags: [web]
+modules:
+  - id: nginx
+    inputs: {server_name: web01.home.arpa, proxy_pass: "http://127.0.0.1:3000"}
+```
+
+{/* generated: fields:VM */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | File name, host name and name on Proxmox. Starts with a letter; lowercase letters, digits and dashes, at most 63. Not `new` or `edit`. |
+| `type` | `vm`, `container` | `vm` | `vm` is cloned from an image, `container` is an LXC container from a system template. Fixed once the machine exists. |
+| `description` | text | empty | Free text. |
+| `node` | text | empty | Node the machine is created on. Empty means `default_node`. |
+| `vmid` | number, 100 to 999999999 | empty | VM ID on Proxmox. Leave it out for a new machine; Proxer writes it back after creating it. |
+| `image` | text | empty | Image id, or a key of `templates`. Left out means `default_image`. For a container a system template; left out means `debian-13-standard`. |
+| `cores` | number, 1 to 512 | `2` | CPU cores. |
+| `memory_mb` | number, from 128 | `2048` | Memory in MiB. |
+| `disk` | map | see text | Boot disk: `size_gb` and `storage`. Left out means `default_layout.root_gb`, for a container 8 GB. Only grows. |
+| `disks` | list | empty | Data disks, see below. Left out means `default_layout.disks`; an empty list means none. Not for containers. |
+| `container` | map | empty | Options of a container, see below. Only with `type: container`. |
+| `networks` | list | see text | Network cards. The first one carries the default route, and Proxer connects to it. |
+| `user` | text | `proxer` | Login that cloud-init creates and Proxer uses over SSH. |
+| `ssh_port` | number, 1 to 65535 | `22` | Port Proxer connects to. Change it after the machine listens there. |
+| `ssh_keys` | list of texts | empty | Public keys for `user`. Empty means `default_ssh_keys`. Proxer's own key is always added. |
+| `tags` | list of texts | empty | Tags for job scopes and for Proxmox. `proxer` is always added. |
+| `started` | boolean | `true` | Whether the machine runs. A rollout starts or stops it to match. |
+| `on_boot` | boolean | `true` | Start with the node. |
+| `modules` | list | empty | Modules of this machine. They run after the baseline. |
+| `guest_drift` | boolean | `false` | Also check the modules during drift checks. |
+| `baseline` | boolean | `true` | Run the modules of `baseline.yaml` first. |
+| `imported` | boolean | `false` | Taken over from Proxmox. `image` is not used, and the machine is never replaced. |
+| `appliance` | boolean | empty | A finished system that Proxer does not configure. Follows the image; set by hand only together with `imported`. |
+| `dns_names` | list of texts | empty | Further DNS names. A single label gets the zone of each connection, a full name goes to the connection of its zone. |
+
+{/* end generated */}
+
+The settings can change three defaults of a file that names none: `image`, `disk` and `disks`.
+
+### Data disks
+
+Entries of `disks`, at most 8.
+
+{/* generated: fields:DataDisk */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `size_gb` | number, 1 to 65536 | **required** | Size. It only grows. |
+| `storage` | text | empty | Storage a new disk is created on. Empty means `default_storage`. Never moved later. |
+| `partitions` | list | empty | Partitions, set up in the machine by the module `disks`. A partition that holds a file system is never formatted. |
+
+{/* end generated */}
+
+Entries of `partitions`, at most 8:
+
+{/* generated: fields:Partition */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `mount` | text | empty | Absolute mount point. None for `swap`. System paths such as `/etc` and `/usr` are refused. |
+| `fs` | `ext4`, `xfs`, `swap` | `ext4` | File system. |
+| `size_gb` | number, 1 to 65536 | empty | Size. Only the last partition may leave it out; it takes the rest of the disk. |
+| `options` | text | `defaults` | Mount options as in `fstab`. |
+| `label` | text | empty | File system label, at most 12 characters. |
+
+{/* end generated */}
+
+### Network cards
+
+Entries of `networks`, 1 to 8.
+
+{/* generated: fields:Network */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `bridge` | text | empty | Bridge on Proxmox. Empty means `default_bridge`. |
+| `vlan` | number, 1 to 4094 | empty | VLAN tag. |
+| `mode` | `dhcp`, `static` | `dhcp` | How the card gets its address. |
+| `address` | text | empty | IPv4 address with prefix length, such as `10.0.0.21/24`. For `static`. |
+| `gateway` | text | empty | Default gateway. Usually only on the first card. |
+| `mac` | text | empty | Fixed MAC address. Empty keeps the one Proxmox generated. |
+| `firewall` | boolean | empty | Firewall flag of the card on Proxmox. Empty leaves it as it is. |
+| `subnet` | text | empty | Only in API requests, never in a file. The id of a subnet that fills in address, gateway, bridge and VLAN. |
+
+{/* end generated */}
+
+### Containers
+
+`container` with `type: container`. Proxer creates unprivileged containers only.
+
+```yaml title="vms/docs01.yaml"
+name: docs01
+type: container
+image: debian-13-standard
+cores: 1
+memory_mb: 1024
+disk: {size_gb: 8}
+container:
+  swap_mb: 512
+  volumes:
+    - {mount: /srv, size_gb: 50}
+```
+
+{/* generated: fields:ContainerOptions */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `swap_mb` | number, 0 to 1048576 | `512` | Swap in MiB. |
+| `nesting` | boolean | `true` | Needed by Docker and by the systemd of current Debian and Ubuntu versions. |
+| `volumes` | list | empty | Further volumes, see below. A volume taken out of the list stays on Proxmox. |
+
+{/* end generated */}
+
+Entries of `volumes`, at most 16:
+
+{/* generated: fields:Volume */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `mount` | text | **required** | Absolute mount point. It identifies the volume. |
+| `size_gb` | number, 1 to 65536 | **required** | Size. It only grows. |
+| `storage` | text | empty | Storage a new volume is created on. Empty means `default_storage`. |
+| `backup` | boolean | `true` | Include the volume in backups of the container. |
+
+{/* end generated */}
+
+### Modules of a machine
+
+Entries of `modules`. The same form is used in `baseline.yaml`, on physical hosts and in job steps.
+
+{/* generated: fields:ModuleSelection */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | Module id. `compose-app@notes` is short for `id` plus `instance`. |
+| `instance` | text | empty | Name of this copy, for a module that can be on a machine several times. |
+| `inputs` | map | empty | Values for the inputs of the module. Secret ones are references, never values. |
+
+{/* end generated */}
+
+The order in the list does not decide the order of the run. Modules say themselves what they need first.
+
+## Physical hosts
+
+`hosts/<name>.yaml` is a Linux machine Proxmox does not know. Runs leave it alone until its first successful connection check.
+
+```yaml title="hosts/pi01.yaml"
+name: pi01
+address: 10.0.0.60
+tags: [edge]
+modules:
+  - id: node-exporter
+```
+
+{/* generated: fields:Host */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | File name. Shares one namespace with the VMs and containers. |
+| `description` | text | empty | Free text. |
+| `address` | text | **required** | IP address or DNS name Proxer connects to. |
+| `ssh_port` | number, 1 to 65535 | `22` | SSH port. |
+| `user` | text | `proxer` | Login the bootstrap package sets up, with passwordless sudo and Proxer's key. |
+| `tags` | list of texts | empty | Tags for job scopes. |
+| `enabled` | boolean | `true` | With `false`, runs leave the host out. |
+| `modules` | list | empty | Modules of this host, see [Modules of a machine](#modules-of-a-machine). |
+| `guest_drift` | boolean | `false` | Also check the modules during drift checks. |
+| `baseline` | boolean | `false` | Run the baseline too. Off, because the host existed before Proxer. |
+| `dns_names` | list of texts | empty | Further DNS names, as on a machine. |
+
+{/* end generated */}
+
+## Images
+
+`images/<id>.yaml` describes a cloud image that Proxer turns into a template.
+
+```yaml title="images/debian-13.yaml"
+id: debian-13
+name: Debian 13 (Trixie)
+url: https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
+checksum_url: https://cloud.debian.org/images/cloud/trixie/latest/SHA512SUMS
+os: debian
+packages: [qemu-guest-agent, curl]
+schedule: "0 4 * * 0"
+```
+
+{/* generated: fields:Image */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | File name. Lowercase letters, digits, dots and dashes. |
+| `name` | text | **required** | Shown name. |
+| `description` | text | empty | Free text. |
+| `url` | text | **required** | Address of the cloud image. `https` only. |
+| `checksum_url` | text | empty | Address of the `SHA256SUMS` or `SHA512SUMS` file next to it. |
+| `checksum` | text | empty | Fixed checksum instead, `sha256:` followed by the hex value. |
+| `os` | `ubuntu`, `debian`, `other` | `other` | Family of the system. |
+| `appliance` | boolean | `false` | A finished system that is taken as it is, without a first boot. Rules out every customization below. |
+| `web` | text | empty | Address of the web interface of its machines, such as `http://{address}:8123`. |
+| `packages` | list of texts | `qemu-guest-agent` | Packages to install during the build. |
+| `upgrade` | boolean | `true` | Upgrade all packages during the build. |
+| `build_disk_gb` | number, 2 to 1024 | `6` | Disk of the build VM. Machines grow it further. |
+| `schedule` | text | empty | Cron expression for automatic rebuilds. |
+| `node` | text | empty | Node to build on. Empty means `default_node`. |
+| `storage` | text | empty | Storage of the template. Empty means `default_storage`. |
+| `cores` | number, 1 to 64 | `2` | CPU cores of the build VM. |
+| `memory_mb` | number, 512 to 65536 | `2048` | Memory of the build VM in MiB. |
+| `cpu` | text | `x86-64-v2-AES` | CPU type. Clones inherit it. |
+| `machine` | `q35`, `pc` | `q35` | Machine type. Clones inherit it. |
+| `bios` | `seabios`, `ovmf` | `seabios` | Firmware. `ovmf` is UEFI and adds an EFI disk. Clones inherit it. |
+| `timezone` | text | empty | Time zone, such as `Europe/Berlin`. |
+| `locale` | text | empty | Locale, such as `en_US.UTF-8`. |
+| `remove_packages` | list of texts | empty | Packages to remove. |
+| `files` | list | empty | Files to write, see below. |
+| `commands` | list of texts | empty | Shell commands, run as root, one line each. |
+| `cloud_config` | map | empty | Further cloud-config keys. `power_state`, `package_update` and `package_upgrade` are refused. |
+| `tags` | list of texts | empty | Further Proxmox tags for the template. |
+| `vm_defaults` | map | see text | What the machine editor starts with, see below. |
+
+{/* end generated */}
+
+The build works in this order: time zone and locale, packages, `files`, `commands`, clean-up.
+
+Entries of `files`:
+
+{/* generated: fields:ImageFile */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `path` | text | **required** | Absolute path. |
+| `content` | text | empty | Content of the file. |
+| `mode` | text | `0644` | Octal mode. |
+| `owner` | text | `root:root` | `user` or `user:group`. |
+
+{/* end generated */}
+
+Fields of `vm_defaults`. Each one only fills the editor and can be changed there:
+
+{/* generated: fields:ImageVMDefaults */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `cores` | number, 1 to 512 | empty | CPU cores. |
+| `memory_mb` | number, from 128 | empty | Memory in MiB. |
+| `disk_gb` | number, 1 to 65536 | empty | Size of the boot disk. |
+| `modules` | list of texts | empty | Module ids. |
+
+{/* end generated */}
+
+## Baseline
+
+`baseline.yaml` lists the modules every VM and container runs before its own. A new workspace has an empty baseline.
+
+```yaml title="baseline.yaml"
+enabled: true
+modules:
+  - id: qemu-guest-agent
+  - id: timezone
+    inputs: {timezone: Europe/Berlin}
+  - id: unattended-upgrades
+exclude: [docs01]
+```
+
+{/* generated: fields:Baseline */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | boolean | `true` | Whether the baseline runs at all. |
+| `modules` | list | empty | Modules every machine gets, in the form shown in [Modules of a machine](#modules-of-a-machine). A machine that lists one of them itself uses its own inputs. |
+| `exclude` | list of texts | empty | Names of machines that do not get the baseline. |
+
+{/* end generated */}
+
+## Jobs
+
+`jobs/<id>.yaml` is a job: stages with steps, and what starts it.
+
+```yaml title="jobs/nightly.yaml"
+id: nightly
+name: Nightly
+stages:
+  - name: Backup
+    steps:
+      - name: Machines
+        action: vm-backup
+        hosts: {all: true, exclude: [docs01]}
+  - name: Configure
+    steps:
+      - name: Web servers
+        action: configure
+        hosts: {tags: [web]}
+        modules:
+          - id: nginx
+            inputs: {server_name: "${domain}"}
+triggers:
+  schedules: ["0 3 * * *"]
+  api: false
+notify:
+  channels:
+    - {channel: phone, on: [failure]}
+params:
+  domain: {description: Name of the site, default: web01.home.arpa}
+```
+
+{/* generated: fields:JobDef */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | File name. Lowercase letters, digits, dots and dashes. |
+| `name` | text | empty | Shown name. |
+| `description` | text | empty | Free text. |
+| `enabled` | boolean | `true` | With `false`, schedules and hooks do not start the job. |
+| `stages` | list | **required** | Stages, run in order. Each has a `name` and a list of `steps`. |
+| `triggers` | map | see text | `schedules` is a list of cron expressions. `api: true` allows the trigger token. |
+| `notify` | map | see text | `channels` is a list of channels, see below. |
+| `params` | map | empty | Variables a run may set, see below. Used as `${name}` in module inputs and options. |
+
+{/* end generated */}
+
+### Steps
+
+{/* generated: fields:PipelineStep */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Shown name. |
+| `action` | text | **required** | What the step does, see [Job actions](/reference/job-actions/). |
+| `hosts` | map | see text | The machines, see below. Left out means every machine. |
+| `modules` | list | empty | For `configure`, `check` and `deploy`. Empty runs the machine's own modules, a list runs exactly these. |
+| `target` | text | empty | Image, certificate or connection the action works on. Depends on the action. |
+| `options` | map | empty | Options of the action. |
+| `continue_on_error` | boolean | `false` | Go on with the next step when this one fails. |
+
+{/* end generated */}
+
+A step in a job never destroys or replaces a machine: `allow_destroy`, `destroy_vmids` and `allow_replace` are refused.
+
+### Host scope
+
+`hosts` of a step, and of the DNS records for machines. A machine matches when `all` is true, when it is in `names` or when it has one of the `tags`, and it is not in `exclude`.
+
+{/* generated: fields:HostScope */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `all` | boolean | `false` | Every machine. |
+| `names` | list of texts | empty | Machines by name. |
+| `tags` | list of texts | empty | Machines that carry one of these tags. |
+| `exclude` | list of texts | empty | Machines to leave out, whatever else matches. |
+
+{/* end generated */}
+
+### Notifications of a job
+
+Entries of `notify.channels`:
+
+{/* generated: fields:ChannelNotify */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `channel` | text | **required** | Name of a channel in `notifications`. |
+| `on` | list of `failure`, `success`, `always` | `failure` | When to tell. |
+
+{/* end generated */}
+
+### Params
+
+`params` maps a name to `description` and `default`. Names have lowercase letters, digits and `_`.
+
+{/* generated: fields:JobParam */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `description` | text | empty | Shown next to the field. |
+| `default` | text or number or boolean | empty | Value of a run that sets none. |
+
+{/* end generated */}
+
+## Connections
+
+`integrations/<id>.yaml` is a connection to one external program.
+
+```yaml title="integrations/home-dns.yaml"
+id: home-dns
+name: Home DNS
+type: technitium
+endpoint: http://10.0.0.3:5380
+credentials: {secret: dns/technitium}
+config:
+  zone: home.arpa
+```
+
+{/* generated: fields:Integration */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | File name. Lowercase letters, digits, dots and dashes. |
+| `name` | text | empty | Shown name. |
+| `type` | text | **required** | Type of the connection, see the table above. |
+| `endpoint` | text | **required** | Address of the API, without credentials. |
+| `credentials` | map | see text | `secret` is the name of a secret, `username` the login where the product needs one. |
+| `tls` | map | see text | `verify: false` accepts any certificate. `ca` is the PEM of a CA or of the certificate itself. |
+| `enabled` | boolean | `true` | With `false`, runs leave the connection out. |
+| `config` | map | empty | Settings of the type, see below. |
+
+{/* end generated */}
+
+### Types
+
+{/* generated: providers */}
+
+| Type | Product | Capabilities | Version | Login |
+|---|---|---|---|---|
+| `adguard` | AdGuard Home | `dns` | 0.107.30 | User name and password |
+| `cloudflare` | Cloudflare | `dns`, `txt` | API v4 | API token |
+| `npm` | Nginx Proxy Manager | `proxy` | 2.9 | E-mail address and password of a user without two-factor login |
+| `pbs` | Proxmox Backup Server | `backup` | 4 | User with realm and password, or an API token |
+| `pihole` | Pi-hole | `dns` | 6.0 | Web password or app password |
+| `technitium` | Technitium DNS Server | `dns`, `txt` | 9.0 | API token |
+| `truenas` | TrueNAS | `nas` | 25.10 | User name and API key |
+| `unifi` | UniFi Network | `dns` | Network 9.0.114 on UniFi OS | API key |
+
+{/* end generated */}
+
+The capability decides which actions work with a connection: `dns` for DNS records, `txt` for certificates, `proxy`, `nas` and `backup`.
+
+### DNS connections
+
+`config` of `pihole`, `adguard`, `technitium`, `unifi` and `cloudflare`:
+
+{/* generated: fields:DnsConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `zone` | text | **required** | The DNS zone. Records outside it are never read or changed. |
+| `records` | list | empty | Records with `name`, `type`, `value` and `ttl`. New ones belong into a job step `dns-record`. |
+| `machines` | map | see text | Records for machines with `enabled`, `hosts`, `pattern` and `ttl`. New ones belong into a job step `dns-machines`. |
+
+{/* end generated */}
+
+Also for `cloudflare`:
+
+{/* generated: fields:CloudflareConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `zone_id` | text | empty | Id of the zone. With it the token needs no right to read zones. |
+| `proxied` | boolean | `false` | Create records behind the Cloudflare proxy. Leave it off for private addresses. |
+
+{/* end generated */}
+
+Also for `unifi`:
+
+{/* generated: fields:UnifiConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `site` | text | `default` | Short name of the site, the part of the URL after `/site/`. |
+| `api` | `auto`, `official`, `legacy` | `auto` | `auto` picks the official API from Network 10.1 on, and the older one before that. |
+
+{/* end generated */}
+
+### Proxy connections
+
+`config` of `npm`:
+
+{/* generated: fields:ProxyConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `proxy_hosts` | list | empty | Proxy hosts, with the options of [`proxy-host`](/reference/job-actions/#proxy-host). New ones belong into a job step. |
+
+{/* end generated */}
+
+### NAS connections
+
+`config` of `truenas`:
+
+{/* generated: fields:NasConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `datasets` | list | empty | Datasets and volumes, see below. None is ever deleted. |
+| `nfs` | list | empty | NFS shares. New ones belong into a job step `nas-share`. |
+| `smb` | list | empty | SMB shares. New ones belong into a job step `nas-share`. |
+| `manage_services` | boolean | `true` | Start the NFS or SMB service when a wanted share needs it. It is never stopped. |
+
+{/* end generated */}
+
+Entries of `datasets`:
+
+{/* generated: fields:DatasetSpec */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Pool and path, such as `tank/media`. |
+| `kind` | `filesystem`, `volume` | `filesystem` | `volume` is a block device (zvol). |
+| `comment` | text | empty | Shown on the NAS. |
+| `compression` | `inherit`, `off`, `lz4`, `zstd` | `inherit` | Compression. |
+| `quota_gib` | number, 1 to 1048576 | empty | For a dataset, the most it may take with everything below it. |
+| `size_gib` | number, 1 to 1048576 | empty | For a volume, its size. It only grows. |
+| `sparse` | boolean | `true` | For a new volume, take the space when it is written. |
+| `preset` | `generic`, `nfs`, `smb`, `multiprotocol` | `generic` | Permission model of a new dataset. |
+
+{/* end generated */}
+
+An NFS share, in `nfs` or in the job step `nas-share`. It needs at least one of `machines`, `clients` and `networks`, or `everyone: true`:
+
+{/* generated: fields:NfsShareSpec */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `path` | text | **required** | Path on the NAS. It identifies the share. |
+| `comment` | text | empty | Shown on the NAS. |
+| `machines` | list of texts | empty | Machines of the workspace that may mount it. Their addresses are looked up. |
+| `clients` | list of texts | empty | Further addresses or host names. |
+| `networks` | list of texts | empty | Networks in CIDR form. |
+| `everyone` | boolean | `false` | Open to everyone. Not together with the three lists above. |
+| `readonly` | boolean | `false` | Read only. |
+| `access` | `squash`, `root`, `all` | `squash` | `squash` maps root to nobody, `root` keeps root, `all` maps every user to `map_user`. |
+| `map_user` | text | empty | User on the NAS, for `access: all`. |
+| `map_group` | text | empty | Group on the NAS, for `access: all`. |
+| `enabled` | boolean | `true` | Whether the share is active. |
+
+{/* end generated */}
+
+An SMB share, in `smb` or in the job step `nas-share`:
+
+{/* generated: fields:SmbShareSpec */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Name of the share. |
+| `path` | text | **required** | Path on the NAS. |
+| `comment` | text | empty | Shown on the NAS. |
+| `readonly` | boolean | `false` | Read only. |
+| `browsable` | boolean | `true` | Listed when clients browse the server. |
+| `purpose` | `default`, `multiprotocol`, `timemachine` | `default` | Set when the share is created. `multiprotocol` is safe next to an NFS share of the same path. |
+| `enabled` | boolean | `true` | Whether the share is active. |
+
+{/* end generated */}
+
+### Backup connections
+
+`config` of `pbs`. The guided setup writes this file:
+
+{/* generated: fields:PbsConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `datastore` | text | `backup` | Datastore on the backup server. |
+| `storage` | text | `pbs` | Name of the backup server as a storage in Proxmox. |
+| `storage_user` | text | `pve@pbs` | Account Proxmox logs in with. It cannot remove backups. |
+| `storage_secret` | text | empty | Secret with its password, shown in the guided setup. |
+| `machine` | text | empty | Machine of the workspace the backup server runs on. It is never backed up itself. |
+| `keep` | map | see text | Backups to keep per machine: `last`, `daily`, `weekly`, `monthly`, `yearly`. |
+| `prune_schedule` | text | `04:30` | When old backups are thinned out. A calendar event of Proxmox, not cron. |
+| `gc_schedule` | text | `sat 05:30` | When the space of removed backups is freed. |
+| `verify_schedule` | text | `sun 06:30` | When backups are verified. |
+| `verify_days` | number, 1 to 3650 | `30` | Verify a backup again after this many days. |
+| `verify_new` | boolean | `true` | Verify every backup right after it was made. |
+| `warn_hours` | number, 1 to 8784 | `48` | A machine whose newest backup is older counts as overdue. |
+
+{/* end generated */}
+
+`keep`, the three schedules, `verify_days` and `verify_new` can also stand in the options of a job step [`pbs-apply`](/reference/job-actions/#pbs-apply). There they win over the connection.
+
+## Certificates
+
+`certificates/<id>.yaml` is a certificate that Certbot issues over DNS and renews. Saving the file issues nothing.
+
+```yaml title="certificates/web.yaml"
+id: web
+domains: [home.example.com, "*.home.example.com"]
+dns: cloudflare
+staging: true
+deploy: proxy-rollout
+```
+
+{/* generated: fields:Certificate */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | File name, also the name of the certificate in Certbot. |
+| `description` | text | empty | Free text. |
+| `domains` | list of texts | **required** | DNS names. The first is the common name. A wildcard does not cover the bare domain. |
+| `email` | text | empty | Contact of the ACME account. Empty means `acme_email`. |
+| `dns` | text | **required** | DNS connection that sets the TXT records. Its type has to support them. |
+| `secret` | text | empty | Entry of the secret store that receives the result. Empty means `certs/<id>`. |
+| `secret_env` | text | `default` | Environment a new entry is created in. |
+| `key_type` | `ecdsa`, `rsa` | `ecdsa` | `ecdsa` is P-256, `rsa` is 2048 bit. |
+| `staging` | boolean | `false` | Use the staging environment of Let's Encrypt. Its certificates are not trusted. |
+| `profile` | text | empty | ACME profile, such as `classic`, `tlsserver` or `shortlived`. Empty means the default of the CA. |
+| `server` | text | empty | Directory URL of another ACME server. Empty means Let's Encrypt. |
+| `server_ca` | text | empty | PEM of the CA that signed the certificate of that server. |
+| `renew_days_before` | number, 1 to 365 | `30` | Days before expiry the renewal starts. At most half the lifetime counts. |
+| `propagation_seconds` | number, 0 to 3600 | `10` | Shortest wait after a TXT record is set. |
+| `propagation_check` | boolean | `true` | Then ask the name servers of the zone until all have the record. `false` only waits. |
+| `enabled` | boolean | `true` | With `false`, the daily renewal skips it. |
+| `deploy` | text | empty | Job to start after the certificate was issued or renewed. |
+
+{/* end generated */}
+
+The result is one secret of the kind certificate: its value is the certificate, and it has the fields `private_key` and `chain`.
+
+## Subnets
+
+`subnets/<id>.yaml` is a network and the ranges Proxer assigns addresses from.
+
+```yaml title="subnets/lan.yaml"
+id: lan
+name: Home network
+cidr: 10.0.0.0/24
+gateway: 10.0.0.1
+ranges: [10.0.0.50-10.0.0.99]
+dhcp: [10.0.0.100-10.0.0.199]
+reserved:
+  - {address: 10.0.0.5, note: NAS}
+```
+
+{/* generated: fields:Subnet */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | File name. |
+| `name` | text | empty | Shown name. |
+| `description` | text | empty | Free text. |
+| `cidr` | text | **required** | The network, `/8` to `/30`. Subnets do not overlap. |
+| `gateway` | text | empty | Default gateway for the first card of a machine. |
+| `bridge` | text | empty | Bridge on Proxmox. Empty means `default_bridge`. |
+| `vlan` | number, 1 to 4094 | empty | VLAN tag. |
+| `ranges` | list of texts | empty | Ranges Proxer assigns from, in this order, such as `10.0.0.50-10.0.0.99`. |
+| `dhcp` | list of texts | empty | Ranges a DHCP server hands out. Never assigned, and they must not overlap `ranges`. |
+| `reserved` | list | empty | Addresses of other devices: `address` (one address or a range) and `note`. |
+
+{/* end generated */}
+
+The file holds no list of leases. The address of a machine stands in its own file only.
+
+## Apps
+
+`apps/<id>.yaml` is one installation of an app set on a machine.
+
+```yaml title="apps/paperless.yaml"
+id: paperless
+set: paperless-ngx
+version: 1.0.0
+machine: docs01
+values: {port: 8000, timezone: Europe/Berlin}
+needs:
+  database: {use: bundled}
+address: {name: docs.home.arpa, dns: home-dns, proxy: npm}
+```
+
+{/* generated: fields:App */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | File name, and the name of the app's module copies. At most 32 characters. |
+| `name` | text | empty | Shown name. Empty means the name of the set. |
+| `set` | text | **required** | Id of the app set. |
+| `version` | text | empty | Version of the set. |
+| `machine` | text | **required** | Machine the app runs on. Fixed once it is saved. |
+| `values` | map | empty | Answers to the questions of the set. A secret one is a reference such as `vault:<name>`. |
+| `needs` | map | see text | `database` says where the database is, see below. Only when the set asks for one. |
+| `images` | map | empty | Image versions newer than those of the set, image without tag to tag. |
+| `address` | map | see text | DNS name, proxy host and certificate, see below. |
+
+{/* end generated */}
+
+Fields of `needs.database`. Fixed once the app is saved:
+
+{/* generated: fields:DatabaseChoice */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `use` | `bundled`, `existing`, `new` | **required** | `bundled` is a container of the app, `existing` a server Proxer found, `new` one it sets up. |
+| `machine` | text | empty | Machine of the server. For `new`, empty means the machine of the app. |
+| `container` | text | empty | Container of an existing server, when it runs in one. |
+| `engine` | `postgresql`, `mariadb`, `mysql` | empty | Empty means the first one the set works with. |
+| `port` | number, 1 to 65535 | empty | Filled in when the app is saved. |
+
+{/* end generated */}
+
+Fields of `address`:
+
+{/* generated: fields:AppAddress */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | empty | Full DNS name. |
+| `dns` | text | empty | DNS connection that gets the record. |
+| `proxy` | text | empty | Proxy connection that gets the proxy host. |
+| `target` | text | empty | Where the record points. Empty means the proxy, or the machine when there is none. |
+| `certificate` | text | empty | Certificate for HTTPS: a secret, `npm:<id or name>`, or `new` in an API request to have one issued. |
+| `access_list` | text | empty | Access list of the proxy, by name. |
+
+{/* end generated */}
+
+`sets/<id>/<version>/` holds the app sets themselves, see [`set.yaml`](/reference/app-set-yaml/).
+
+## Hub lock file
+
+`hub.lock.yaml` records what came from a hub. Proxer writes it; do not edit it.
+
+```yaml title="hub.lock.yaml"
+modules:
+  nginx:
+    source: https://raw.githubusercontent.com/Bernotese/proxer-hub/gh-pages/index.json
+    version: 1.1.0
+    sha256: 3f0c…
+images:
+  debian-13: {source: "https://…", version: 1.0.0, sha256: 91ab…}
+app_sets:
+  paperless-ngx/1.0.0: {source: "https://…", version: 1.0.0, sha256: 5c2e…}
+```
+
+| State | When |
+|---|---|
+| `hub` | There is an entry, and the files match its checksum. |
+| `modified` | There is an entry, and the files differ. |
+| `own` | There is no entry. |
+
+## Runtime data
+
+`.proxer/` is not in git. Do not edit it. A backup of Proxer contains it.
+
+| File or folder | Content |
+|---|---|
+| `vault.enc` | The secret store with its environments and approvals, encrypted with `/etc/proxer/vault.key`. |
+| `vault-audit.jsonl` | Who created, changed, read or deleted which secret. |
+| `audit.jsonl` | Who changed or started what. |
+| `jobs/` | The last 200 runs with their logs. Of the successful runs of a schedule, the last 10. |
+| `job-tokens.json` | Trigger tokens of jobs, as hashes. |
+| `deletions.json` | Deletions that wait for approval, and the last decided ones. |
+| `pending-commits.json` | Changes that are saved and that git could not commit yet. |
+| `rolled-out.json` | What was rolled out last per machine. The source of the bar with open changes. |
+| `outputs.json` | VM IDs and addresses of the machines, as last seen. |
+| `drift.json` | The last drift report. |
+| `updates.json`, `vulns.json`, `osv/` | The last update check, the last vulnerability check and its cache. |
+| `service-checks/` | Results of the service checks per machine. |
+| `space.json` | The last space check. |
+| `integrations.json` | What Proxer owns on each connection, and the last checks. |
+| `certificates.json` | Last attempt and expiry per certificate. |
+| `apps.json`, `apps-running.json` | Where the modules of an app are, and which versions run. |
+| `hosts.json`, `analysis.json` | Connection checks and application analyses of physical hosts. |
+| `survey.json` | What was found on the machines for apps. |
+| `subnet-scans.json` | What answered in the last scans of the subnets. |
+| `restore-tests/`, `restores/` | Reports of restore tests, and state of restores that go on. |
+| `schedules.json` | When each schedule ran last. |
+| `notify.json` | What was told already, so that it is told once. |
+| `git-sync.json` | State of the git remote. |
+| `own-backup.json` | How the last copy of Proxer's own backup went. |
+| `releases.json`, `self-update.json` | The last look for a release, and an update started in the web UI. |
+| `rename.json` | A rename that goes on. |
+| `hub/` | Cache of the hub indexes. |
+| `ssh/` | Known SSH host keys of the machines. |

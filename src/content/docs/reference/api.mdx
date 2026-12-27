@@ -1,9 +1,536 @@
 ---
-title: Api
-description: To be written.
-draft: false
+title: REST API
+description: How to sign in to the Proxer API, its conventions and error codes, and every route with the scope it needs.
+sidebar:
+  label: REST API
 ---
 
-{/* STUB: this page is not written yet */}
+import Ui from '../../../components/Ui.astro';
 
-This page is being written.
+<p class="lead">The web UI, the command line and the MCP server all use this API. Everything a page shows or changes has a route here.</p>
+
+The same routes with their request and response bodies are in the running Proxer: a page to try them at `/api/docs`, and the OpenAPI document at `/api/openapi.json`. Both need a login.
+
+## Authentication
+
+| Way | How | For |
+|---|---|---|
+| API token | Header `Authorization: Bearer pxr_…` | Scripts, agents, other programs |
+| Session cookie | `POST /api/auth/login`, cookie `proxer_session`, valid for 12 hours | The web UI |
+| Trigger token | Header `X-Proxer-Token` or `?token=`, for `POST /api/hooks/jobs/<id>` only | Starting one job |
+
+Create tokens in <Ui path="Settings > Users" /> or with [`proxer token create`](/reference/cli/#proxer-token-create). [Roles and scopes](/reference/roles-and-scopes/) says what each scope allows.
+
+```bash title="On your computer"
+export PROXER_URL=https://proxer.home.arpa:8443
+read -rs PROXER_TOKEN && export PROXER_TOKEN
+curl -fsS --cacert proxer.pem -H "Authorization: Bearer $PROXER_TOKEN" "$PROXER_URL/api/vms"
+```
+
+`proxer.pem` is the certificate of the web UI, `/etc/proxer/tls/proxer.crt` in the container. You do not need it when you replaced the certificate with one your computer trusts.
+
+## Conventions
+
+- Bodies and answers are JSON. The exceptions are archives, the upload to the hub and the event stream of a run. A request body may have at most 8 MiB.
+- What the UI calls a *run* is a *job* in the paths: `/api/jobs` are runs, `/api/job-defs` are the jobs you define.
+- `PUT` replaces the whole object. Read it, change it, send it back. On several routes `?create=true` turns it into "create, or answer 409".
+- Every change of the workspace is one git commit. The header `X-Proxer-Commit` holds its hash, `unchanged` when nothing differed, or `pending` when the change is saved but not committed yet.
+- Saving changes the workspace only. A machine changes with the next run.
+- Times are seconds since 1970, sizes are named by their unit (`memory_mb`, `size_gb`).
+- Secret values never appear in an answer, except in the ones of `POST /api/secrets/{name}/reveal` and of the routes that create a token.
+- The JSON Schema of every file is at `/api/schema/{kind}`.
+
+## Errors
+
+Errors have the body `{"detail": …}`. `detail` is a sentence, or a list of fields for a body that does not match its schema.
+
+| Status | Meaning |
+|---|---|
+| 202 | A deletion waits for a person. Nothing was deleted yet, `id` names the request. |
+| 401 | No login, or the token is wrong, revoked or expired. |
+| 403 | The role, scope, secret environment or machine group does not allow it, or the request comes from another website. |
+| 404 | No such object. |
+| 409 | Conflict: the id exists, the object is in use or changed meanwhile, or a run is in the way. In the last case `job` names that run. |
+| 413 | The body is too large. |
+| 422 | The values are not valid. |
+| 429 | Too many attempts. `Retry-After` says how many seconds to wait. |
+| 500 | An error in Proxer. The log has the details. |
+| 502 | Proxmox, the hub, the git remote or another program Proxer asked has failed. |
+| 503 | What a held deletion would remove cannot be determined now. |
+
+Limits:
+
+- 5 failed logins from one address lock the login for that address for 15 minutes.
+- `/api/hooks/` takes 20 calls per minute from one address, and locks it after 10 wrong tokens in 15 minutes.
+
+## Start a run
+
+`POST /api/jobs` takes `action`, `target`, `options` and `queue`. The actions and their options are listed under [Job actions](/reference/job-actions/).
+
+```bash title="On your computer"
+curl -fsS --cacert proxer.pem -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "deploy", "target": "web01", "queue": true}' \
+  "$PROXER_URL/api/jobs"
+```
+
+With `queue: true` the run waits when it cannot go together with another one. Without it the answer is 409. The answer has the `id` of the run.
+
+`GET /api/jobs/{job_id}` returns the state and the log: `queued`, `running`, `succeeded`, `failed` or `cancelled`. `GET /api/jobs/{job_id}/stream` sends the same as Server-Sent Events: log lines as `data:`, structured events as `event: ev`, and `event: done` at the end.
+
+## Routes
+
+The column **Needs** names the lowest scope of a token, or the role with the same rights: `read` is a viewer, `write` an operator, `admin` an admin. Further values:
+
+| Value | Meaning |
+|---|---|
+| nothing | Works without a login. |
+| any | Works with every scope. |
+| environment | The access list of the [secret environment](/concepts/secrets/) decides. |
+| trigger token | Takes the trigger token of the job instead of an account. |
+| a person | A logged-in account that could do the deletion itself. No token. |
+| admin, no token | A logged-in admin. No token. |
+
+A limited account reaches only the routes and machines its [machine groups](/reference/roles-and-scopes/#machine-groups) allow.
+
+### Machines
+
+{/* generated: api:machines */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/vms` | `read` | Every VM and container. |
+| POST | `/api/vms` | `write` | Create a machine file. 409 when the name exists. |
+| GET | `/api/vms/{name}` | `read` | One machine. `live=true` asks Proxmox for the address first. |
+| PUT | `/api/vms/{name}` | `write` | Create or replace a machine file. |
+| DELETE | `/api/vms/{name}` | `write` | Remove a machine from the workspace. On Proxmox it stays until a run with `allow_destroy`. |
+| GET | `/api/vms/{name}/status` | `read` | State of the machine on Proxmox. |
+| GET | `/api/vms/{name}/updates` | `read` | Pending updates of one machine, from the last check. |
+| GET | `/api/vms/{name}/copy` | `read` | A draft for another machine like this one, without VM ID, MAC and fixed addresses. |
+| POST | `/api/vms/{name}/manage` | `admin` | Hand an imported machine over to Proxer by adding its tag on Proxmox. |
+| GET | `/api/status` | `read` | What runs on Proxmox for each machine of the workspace. |
+| POST | `/api/machines/{name}/rename` | `write` | Rename a machine everywhere Proxer knows it. Starts the run `vm-rename` where needed. |
+| POST | `/api/machines/tags` | `write` | Add and remove tags on several machines in one commit. |
+| POST | `/api/preview` | `read` | What saving this machine means: the file, the Proxmox settings and the module steps. |
+| GET | `/api/container-templates` | `read` | The system templates a container can be made from. |
+| GET | `/api/what-runs` | `read` | Apps, modules, DNS records, proxy hosts, NAS folders and jobs per machine. |
+| GET | `/api/import/vms` | `write` | Machines on Proxmox that the token can see, and which of them can be imported. |
+| POST | `/api/import/vms/preview` | `write` | What an import would write, per VM ID. |
+| POST | `/api/import/vms` | `write` | Write the machine files. Nothing changes on Proxmox. |
+
+{/* end generated */}
+
+### Physical hosts
+
+{/* generated: api:hosts */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/hosts` | `read` | Every physical host with its connection state. |
+| POST | `/api/hosts` | `write` | Add a host to the workspace. |
+| GET | `/api/hosts/{name}` | `read` | One host. |
+| PUT | `/api/hosts/{name}` | `write` | Create or replace a host file. |
+| DELETE | `/api/hosts/{name}` | `write` | Remove a host with its stored secrets. The machine is not touched. |
+| POST | `/api/hosts/{name}/preview` | `write` | What saving this host means. |
+| GET | `/api/hosts/{name}/bootstrap` | `read` | The bootstrap package as `.tar.gz`, to run as root on the host. |
+| POST | `/api/hosts/{name}/check` | `write` | Log in once and read distribution and hardware. The first success connects the host. |
+| POST | `/api/hosts/{name}/forget-key` | `write` | Forget the SSH host key, after the machine was reinstalled. |
+| GET | `/api/hosts/{name}/analysis` | `read` | The last application analysis. Starts nothing. |
+| POST | `/api/hosts/{name}/analyze` | `write` | Look at what runs on the host. Reads only. |
+| POST | `/api/hosts/{name}/import` | `write` | Take what the analysis found into the workspace. |
+
+{/* end generated */}
+
+### Plan and rollout
+
+{/* generated: api:rollout */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/plan` | `read` | What an `apply` would change on Proxmox. |
+| POST | `/api/plan/preview` | `read` | The plan for one machine as given, unsaved. |
+| GET | `/api/rollout` | `read` | The preview stage by stage, from the workspace to the last drift check. |
+| GET | `/api/open-changes` | `read` | What is saved and not rolled out, per machine. |
+| GET | `/api/drift` | `read` | The last drift report. |
+| POST | `/api/drift/adopt` | `write` | Write Proxmox's value of one drifted field into the workspace. |
+
+{/* end generated */}
+
+### Runs
+
+{/* generated: api:runs */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/jobs` | `read` | The runs, newest first. |
+| POST | `/api/jobs` | `write` | Start a run: `action`, `target`, `options`, `queue`. |
+| GET | `/api/jobs/{job_id}` | `read` | One run with its log and events. |
+| GET | `/api/jobs/{job_id}/stream` | `read` | The log and events of a run as Server-Sent Events. |
+| POST | `/api/jobs/{job_id}/cancel` | `write` | Stop at the next machine or step boundary, or take a waiting run out of the queue. |
+| POST | `/api/jobs/{job_id}/rerun` | `write` | Start the same run again. |
+| GET | `/api/schedules` | `read` | Every cron trigger with its next and last run. |
+| GET | `/api/checks` | `read` | The recurring checks with their last result, and who is told. |
+
+{/* end generated */}
+
+### Jobs
+
+{/* generated: api:jobs */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/job-defs` | `read` | Every job with its last ten runs and its next scheduled run. |
+| GET | `/api/job-defs/{job_id}` | `read` | One job. |
+| PUT | `/api/job-defs/{job_id}` | `write` | Create or replace a job. `create=true` answers 409 when the id exists. |
+| DELETE | `/api/job-defs/{job_id}` | `write` | Delete a job. |
+| POST | `/api/job-defs/{job_id}/step` | `write` | Change or remove one step that declares a record, proxy host or NAS share. |
+| POST | `/api/job-defs/{job_id}/run` | `write` | Start the job: `params`, `queue`. |
+| POST | `/api/job-defs/{job_id}/token` | `write` | Create or replace the trigger token. Shown once. |
+| DELETE | `/api/job-defs/{job_id}/token` | `write` | Remove the trigger token. |
+| POST | `/api/job-defs/preview-hosts` | `read` | Which machines a host scope matches now. |
+| POST | `/api/cron/preview` | `read` | Whether a cron expression is valid, and the next three times it runs. |
+| POST | `/api/hooks/jobs/{job_id}` | trigger token | Start the job with its trigger token instead of an account. |
+
+{/* end generated */}
+
+### Modules and baseline
+
+{/* generated: api:modules */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/modules` | `read` | Every module in the workspace. |
+| GET | `/api/modules/{module_id}` | `read` | One module with its file, its data and its templates. |
+| PUT | `/api/modules/{module_id}` | `write` | Create or replace a module. |
+| DELETE | `/api/modules/{module_id}` | `write` | Delete a module. Refused while something uses it. |
+| POST | `/api/modules/validate` | `write` | Check a draft. Returns errors, warnings and the normalized YAML. |
+| GET | `/api/step-types` | `read` | The step types and their parameters. |
+| GET | `/api/baseline` | `read` | The modules every machine gets. |
+| PUT | `/api/baseline` | `write` | Replace the baseline. |
+| GET | `/api/service-checks` | `read` | The last result of every service check, with its history. |
+
+{/* end generated */}
+
+### Hub
+
+{/* generated: api:hub */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/hub` | `read` | The whole catalog with what is installed and which updates exist. Reads the cache only. |
+| GET | `/api/hub/search` | `read` | The catalog in short form, filtered by words and kind. |
+| POST | `/api/hub/refresh` | `read` | Fetch the index of every source, then return the catalog. |
+| GET | `/api/hub/updates` | `read` | Installed modules, images and app sets with a newer version. |
+| GET | `/api/hub/modules/{module_id}` | `read` | A module version before it is installed, with the diff to the workspace. |
+| POST | `/api/hub/modules/{module_id}/install` | `write` | Install a module. |
+| POST | `/api/hub/modules/{module_id}/update` | `write` | Update a module. |
+| DELETE | `/api/hub/modules/{module_id}` | `write` | Remove a module that came from the hub. 409 while something uses it. |
+| POST | `/api/hub/sets/{set_id}/install` | `write` | Install a set of modules. |
+| GET | `/api/hub/app-sets/{set_id}` | `read` | An app set version before it is installed. |
+| POST | `/api/hub/app-sets/{set_id}/install` | `write` | Install a version of an app set next to the ones that are there. |
+| GET | `/api/hub/images/{image_id}` | `read` | An image definition of the hub. |
+| POST | `/api/hub/images/{image_id}/add` | `write` | Add an image definition to the workspace. |
+| POST | `/api/hub/images/{image_id}/update` | `write` | Update an image definition. |
+| POST | `/api/hub/upload` | `write` | Install a module or an app set from a `.tar.gz`. `replace=true` overwrites. |
+
+{/* end generated */}
+
+### Apps and app sets
+
+{/* generated: api:apps */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/apps` | `read` | Every app with its modules and the state of its service checks. |
+| POST | `/api/apps` | `write` | Save a new app. Nothing happens on the machine before the run `app-install`. |
+| GET | `/api/apps/{app_id}` | `read` | One app. |
+| PUT | `/api/apps/{app_id}` | `write` | Change the answers, the name or the version of the set. |
+| DELETE | `/api/apps/{app_id}` | `write` | Take the app out of the workspace only. What it set up keeps running. |
+| POST | `/api/apps/preview` | `read` | What saving and installing this app means. |
+| POST | `/api/apps/offers` | `write` | Which databases, folders and Docker hosts that exist fit an app set. |
+| GET | `/api/survey` | `read` | What the last look at each machine found. |
+| POST | `/api/survey` | `write` | Look at the machines now, over SSH. Reads only. |
+| GET | `/api/app-sets` | `read` | Every app set in every version, with the apps made from it. |
+| GET | `/api/app-sets/{set_id}` | `read` | One version of a set with its questions, modules and files. |
+| PUT | `/api/app-sets/{set_id}` | `write` | Write a version of a set. |
+| DELETE | `/api/app-sets/{set_id}` | `write` | Remove one version of a set. Refused while an app uses it. |
+| POST | `/api/app-sets/check` | `read` | Check whether a set is written correctly. Saves nothing. |
+| POST | `/api/app-sets/running` | `write` | What runs in Docker on a machine. |
+| POST | `/api/app-sets/draft` | `write` | A draft from a Compose file or from what runs on a machine. Saves nothing. |
+| GET | `/api/app-sets/{set_id}/share` | `read` | The set with private values replaced, as others would get it. |
+| GET | `/api/app-sets/{set_id}/archive` | `read` | The cleaned set as `.tar.gz`. |
+| POST | `/api/app-sets/{set_id}/submit` | `admin` | Open a public pull request with the set on GitHub. |
+
+{/* end generated */}
+
+### Images
+
+{/* generated: api:images */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/images` | `read` | Every image with the state of its template. |
+| GET | `/api/images/catalog` | `read` | The images of the hub. |
+| PUT | `/api/images/{image_id}` | `write` | Create or replace an image definition. |
+| DELETE | `/api/images/{image_id}` | `write` | Delete an image definition. |
+| POST | `/api/images/preview` | `read` | The cloud-init data a build would use. Saves nothing. |
+
+{/* end generated */}
+
+### Updates
+
+{/* generated: api:updates */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/updates` | `read` | Pending packages, reboots and container images per machine, from the last check. |
+| GET | `/api/vulns` | `read` | Known vulnerabilities per machine, from the last check. |
+| POST | `/api/image-updates/preview` | `read` | What taking over a newer container image would change. |
+| POST | `/api/image-updates` | `write` | Write a newer version of a container image into the workspace. |
+| GET | `/api/update` | `read` | What an update of Proxer itself would do. Reads only. |
+| POST | `/api/update/start` | admin, no token | Start the update of Proxer itself. |
+| GET | `/api/update/run` | `admin` | How the last update started in the web UI goes or went. |
+
+{/* end generated */}
+
+### Addresses and certificates
+
+{/* generated: api:network */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/subnets` | `read` | Every subnet with its addresses, who uses them, and conflicts. |
+| GET | `/api/subnets/{subnet_id}` | `read` | One subnet. |
+| PUT | `/api/subnets/{subnet_id}` | `write` | Create or change a subnet. No machine changes. |
+| DELETE | `/api/subnets/{subnet_id}` | `write` | Remove a subnet. Machines keep their addresses. |
+| GET | `/api/subnets/{subnet_id}/next` | `read` | The next free addresses, each one probed. |
+| POST | `/api/subnets/{subnet_id}/reservations` | `write` | Reserve an address or a range. Without `address` the next free one. |
+| DELETE | `/api/subnets/{subnet_id}/reservations/{address}` | `write` | Release a reservation. |
+| POST | `/api/subnets/{subnet_id}/scan` | `write` | Probe every address of the subnet once. |
+| GET | `/api/certificates` | `read` | Every certificate with its state, expiry and next renewal. |
+| GET | `/api/certificates/{cert_id}` | `read` | One certificate. |
+| PUT | `/api/certificates/{cert_id}` | `write` | Create or change a certificate definition. Issues nothing. |
+| DELETE | `/api/certificates/{cert_id}` | `write` | Remove a definition. The certificate stays in the secret store. |
+
+{/* end generated */}
+
+### Connections
+
+{/* generated: api:connections */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/integrations` | `read` | Every connection with its state and the counts of its last check. |
+| GET | `/api/integrations/types` | `read` | The types with their capabilities and the schema of their `config`. |
+| GET | `/api/integrations/{integration_id}` | `read` | One connection with its last check, its owned and its wanted items. |
+| PUT | `/api/integrations/{integration_id}` | `write` | Create or change a connection. |
+| DELETE | `/api/integrations/{integration_id}` | `write` | Delete a connection. The other side is not touched. |
+| POST | `/api/integrations/{integration_id}/test` | `write` | Log in and read something small. Tests a draft when the body holds one. |
+| POST | `/api/integrations/{integration_id}/dns/records` | `write` | Add a step `dns-record` to the job `dns-records`. |
+| POST | `/api/integrations/{integration_id}/dns/machines` | `write` | Add a step `dns-machines` to the job `dns-records`. |
+| POST | `/api/integrations/{integration_id}/dns/to-job` | `write` | Move the records of the connection into the job `dns-records`. |
+| POST | `/api/integrations/{integration_id}/dns/adopt` | `write` | Take over a DNS record. |
+| GET | `/api/integrations/{integration_id}/proxy` | `read` | The last check of the proxy hosts. |
+| GET | `/api/integrations/{integration_id}/proxy/options` | `write` | Certificates and access lists the proxy has. |
+| POST | `/api/integrations/{integration_id}/proxy/hosts` | `write` | Add a step `proxy-host` to the job `proxy-hosts`. |
+| POST | `/api/integrations/{integration_id}/proxy/to-job` | `write` | Move the proxy hosts of the connection into the job `proxy-hosts`. |
+| POST | `/api/integrations/{integration_id}/proxy/adopt` | `write` | Take over a proxy host. |
+| GET | `/api/integrations/{integration_id}/proxy/import` | `write` | Every host on the proxy, and what an import would do with it. |
+| POST | `/api/integrations/{integration_id}/proxy/import/preview` | `write` | What an import of these hosts would write. |
+| POST | `/api/integrations/{integration_id}/proxy/import` | `write` | Import hosts as steps of the job `proxy-hosts`. |
+
+{/* end generated */}
+
+### Storage and backups
+
+{/* generated: api:storage */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/space` | `read` | How full disks and storages were at the last space check. |
+| GET | `/api/integrations/{integration_id}/nas` | `read` | The last check of datasets and shares. |
+| GET | `/api/integrations/{integration_id}/nas/overview` | `read` | Pools, disks, alerts and load of the NAS, read now. |
+| POST | `/api/integrations/{integration_id}/nas/folder` | `write` | Add a step `nas-share` to the job `nas-shares`. |
+| POST | `/api/integrations/{integration_id}/nas/share` | `write` | Let machines mount an NFS share. |
+| POST | `/api/integrations/{integration_id}/nas/to-job` | `write` | Move the shares of the connection into the job `nas-shares`. |
+| POST | `/api/integrations/{integration_id}/nas/adopt` | `write` | Take over a dataset, volume or share. |
+| GET | `/api/nas-shares` | `read` | The NFS shares of every NAS connection. `machine` says which are open to it. |
+| GET | `/api/nas-updates` | `read` | Whether there is an update for the NAS itself. |
+| GET | `/api/backups` | `read` | Every machine with its backups and a verdict. |
+| GET | `/api/backups/servers/{integration_id}` | `read` | State of a backup server, read now. |
+| GET | `/api/backups/setup` | `read` | The guided setup, step by step, checked now. |
+| POST | `/api/backups/setup` | `write` | Write everything a backup server needs into the workspace. |
+| GET | `/api/restore-tests` | `read` | The restore tests, newest first. |
+| GET | `/api/restore-tests/{test_id}` | `read` | One report, also as Markdown. |
+| POST | `/api/restore-tests/{test_id}/notes` | `write` | Add an observation to the report. |
+| POST | `/api/restore-tests/{test_id}/look` | `write` | Ask a kept copy one of a fixed list of questions. |
+| POST | `/api/restore-tests/{test_id}/finish` | `write` | Delete the copy now and close the test. |
+| GET | `/api/own-backup` | `read` | The backups of Proxer itself, and how the last copy went. |
+| POST | `/api/own-backup/run` | `write` | Back up Proxer now, and copy the archive when a share is set. |
+| POST | `/api/own-backup/target` | `admin` | Set the NFS share for the copies. |
+
+{/* end generated */}
+
+### Secrets
+
+{/* generated: api:secrets */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/secrets` | environment | The metadata of every entry you may list. Never values. |
+| POST | `/api/secrets` | environment | Create an entry with a value, or let Proxer generate one. |
+| GET | `/api/secrets/{name}` | environment | The metadata of one entry. |
+| PUT | `/api/secrets/{name}` | environment | Create or change an entry. Without a value only the metadata changes. |
+| DELETE | `/api/secrets/{name}` | environment | Delete an entry for good. |
+| POST | `/api/secrets/{name}/reveal` | environment | The value and fields of one entry. Recorded in the audit log of the secret store. |
+| POST | `/api/secrets/generate` | environment | A random value for a form. Stores nothing. |
+| GET | `/api/secrets/usage` | environment | Where every entry is used. |
+| GET | `/api/secrets/audit` | environment | Who created, changed, read or deleted which entry. |
+| GET | `/api/secret-envs` | environment | The environments you may list, with your access level. |
+| GET | `/api/secret-envs/subjects` | `admin` | Users, roles and tokens an environment can grant access to. |
+| POST | `/api/secret-envs` | `admin` | Create an environment. |
+| PUT | `/api/secret-envs/{env_id}` | `admin` | Change an environment and its access list. |
+| DELETE | `/api/secret-envs/{env_id}` | `admin` | Delete an environment. |
+| GET | `/api/secret-approvals` | environment | Every use of a secret by a module or step, and whether it is approved. |
+| POST | `/api/secret-approvals/approve` | environment | Approve a use for the module version you looked at. |
+| POST | `/api/secret-approvals/revoke` | environment | Withdraw an approval. |
+
+{/* end generated */}
+
+### Workspace, history and git remote
+
+{/* generated: api:history */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/files` | `read` | The files of the workspace. |
+| GET | `/api/files/content` | `read` | The content of one file. |
+| GET | `/api/history` | `read` | The commits of the workspace. |
+| GET | `/api/history/{commit}` | `read` | One commit with its diff and the runs that started from it. |
+| GET | `/api/history/pending` | `read` | Saved changes that git could not commit yet. |
+| GET | `/api/audit` | `admin` | Who changed or started what. |
+| GET | `/api/git-remote` | `read` | State of the git remote, with Proxer's public key. |
+| POST | `/api/git-remote/test` | `admin` | Test the connection. Sends nothing. |
+| POST | `/api/git-remote/sync` | `admin` | Push now and wait for the result. |
+| POST | `/api/git-remote/key` | `admin` | Create a new key pair. |
+| DELETE | `/api/git-remote/host-keys` | `admin` | Forget the stored host keys. |
+
+{/* end generated */}
+
+### Held deletions
+
+{/* generated: api:deletions */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/deletions` | `read` | What tokens asked to delete. A token sees its own requests. |
+| GET | `/api/deletions/{deletion_id}` | `read` | One request with its state. |
+| POST | `/api/deletions/{deletion_id}/approve` | a person | Send the kept request now, once. |
+| POST | `/api/deletions/{deletion_id}/reject` | a person | Refuse it. Nothing is deleted. |
+
+{/* end generated */}
+
+### Login and login provider
+
+{/* generated: api:login */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/auth/status` | nothing | What the login page needs, for example the name of the login provider. |
+| POST | `/api/auth/login` | nothing | Log in with user name and password. Sets the session cookie. |
+| POST | `/api/auth/logout` | `read` | End this session on the server. |
+| GET | `/api/auth/me` | `read` | Who sent the request: user or token, role or scope, and the machines it is limited to. |
+| POST | `/api/auth/password` | `read` | Change your own password. Ends your other sessions. |
+| GET | `/api/auth/oidc/login` | nothing | Send the browser to the login provider. |
+| GET | `/api/auth/oidc/callback` | nothing | The way back from the login provider. |
+| GET | `/api/oidc` | `admin` | The login provider without its client secret, and the redirect URI to enter there. |
+| PUT | `/api/oidc` | `admin` | Save the login provider. Without `client_secret` the stored one stays. |
+| POST | `/api/oidc/test` | `admin` | Read the provider's configuration with these values. Saves nothing. |
+| DELETE | `/api/oidc` | `admin` | Remove the login provider. Its accounts stay in the list and cannot log in. |
+
+{/* end generated */}
+
+### Accounts, tokens and machine groups
+
+{/* generated: api:accounts */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/users` | `admin` | Every account with its role. |
+| POST | `/api/users` | `admin` | Add an account. |
+| PUT | `/api/users/{name}` | `admin` | Change role, display name or password, or disable the account. |
+| DELETE | `/api/users/{name}` | `admin` | Delete an account. |
+| GET | `/api/tokens` | `admin` | Every API token with its scope and the secret environments it can reach. |
+| POST | `/api/tokens` | `admin` | Create a token. The answer is the only place that shows its value. |
+| PUT | `/api/tokens/{name}` | `admin` | Set whether deletions of this token wait for approval. |
+| DELETE | `/api/tokens/{name}` | `admin` | Revoke a token. |
+| GET | `/api/machine-groups` | `admin` | The machine groups and which accounts are limited to them. |
+| PUT | `/api/machine-groups/{group_id}` | `admin` | Create or replace a group. |
+| DELETE | `/api/machine-groups/{group_id}` | `admin` | Delete a group. Its members stay limited, without these machines. |
+| POST | `/api/machine-groups/limit` | `admin` | Limit an account to its groups, or lift the limit with `limited: false`. |
+
+{/* end generated */}
+
+### Notifications
+
+{/* generated: api:notifications */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/notifications/events` | `admin` | The events a channel can subscribe to. |
+| GET | `/api/notifications/status` | `admin` | The last delivery per channel since the service started. |
+| POST | `/api/notifications/test` | `admin` | Send a test message to a channel, saved or not. |
+| GET | `/api/discord/webhooks` | `read` | Names of the secrets that can serve as a Discord webhook. |
+| POST | `/api/discord/webhooks` | `write` | Store a Discord webhook URL in the secret store. |
+| POST | `/api/discord/test` | `write` | Send a test message to a stored Discord webhook. |
+
+{/* end generated */}
+
+### Settings and service
+
+{/* generated: api:service */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/health` | nothing | Liveness probe. `instance` changes with every start of the service. |
+| GET | `/api/info` | `read` | Version, commit and basic facts about this Proxer. |
+| GET | `/api/doctor` | `read` | The checks of `proxer doctor`. |
+| GET | `/api/needs` | `read` | What each function needs before it works, and what is missing. The page **Requirements**. |
+| GET | `/api/proxmox/check` | `read` | Connection test against Proxmox. |
+| GET | `/api/nodes` | `read` | Usage of the nodes, with the storages and bridges of the default node. |
+| GET | `/api/logs` | `admin` | The log of the service: `limit`, `level`, `after` (a `seq`), `q` (text). |
+| GET | `/api/schema/{kind}` | `read` | JSON Schema of a workspace file: `vm`, `host`, `image`, `module`, `settings`, `baseline`, `job`, `integration`, `certificate`, `subnet`, `app`, `app-set`. |
+| GET | `/api/settings` | `read` | The settings in `proxer.yaml`. |
+| PUT | `/api/settings` | `admin` | Replace the settings. |
+| GET | `/api/settings/connection` | `read` | Which Proxmox address the token is bound to, and how its certificate is checked. |
+| GET | `/api/variables` | `read` | Settings, baseline inputs and effective module inputs per machine, each with its source. |
+| GET | `/api/usage/{kind}/{ident}` | `read` | What refers to an object (`used_by`) and what it refers to (`uses`). |
+
+{/* end generated */}
+
+### Configuration of the service
+
+{/* generated: api:own-config */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/own-config` | admin, no token | The entries of `proxer.env` with their value, source and default. |
+| PUT | `/api/own-config` | admin, no token | Change entries. `null` goes back to the default. |
+| POST | `/api/own-config/certificate/check` | admin, no token | Check a certificate and key for the web UI. Saves nothing. |
+| POST | `/api/own-config/certificate` | admin, no token | Replace the certificate of the web UI. |
+| POST | `/api/own-config/restart` | admin, no token | Restart the service. 409 while runs go or wait. |
+
+{/* end generated */}
+
+### MCP
+
+{/* generated: api:mcp */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| POST | `/api/mcp` | any | The MCP server. Each tool is one call of this API with the same token. |
+| GET | `/api/mcp` | any | Always 405, because the server sends no stream of its own. |
+
+{/* end generated */}
+
+See [Connect an MCP client](/ai/connect-mcp/).
