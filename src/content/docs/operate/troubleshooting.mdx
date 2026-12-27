@@ -1,9 +1,166 @@
 ---
 title: Troubleshooting
-description: To be written.
-draft: false
+description: Find the cause of a problem with Proxer by its symptom or error message, fix it, and collect what a good bug report needs.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Start with two commands. They answer most questions, and the tables below are sorted by where you see the problem.</p>
 
-This page is being written.
+## Look here first
+
+```bash title="In the Proxer container"
+proxer doctor
+journalctl -u proxer -p warning -n 50
+```
+
+`proxer doctor` changes nothing. It checks the connection to Proxmox, the token and its rights, the storages, the SSH key, the secret store and the backup. A line with `✔` is fine, `!` is a warning, and `✘` has to be fixed. It ends with `Ready to deploy.` or with the number of failed checks.
+
+If a run failed, open it under <Ui path="Activity > Runs" />. The log names the machine, the step and the message. Search for that message on this page.
+
+## The web UI
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The page does not load | The service is not running, or you use the wrong port. | `systemctl status proxer`, then `journalctl -u proxer -n 50`. A new installation is at `https://<ip>:8443`. |
+| The browser warns about the certificate | Proxer made it itself. | Expected. [Replace it](/operate/service/#replace-the-certificate-of-the-web-ui) if you want. |
+| The browser warns and offers no way to go on | It has seen a trusted certificate for this name before. | Open Proxer by its IP address, or install a trusted certificate. |
+| "Too many failed logins" | Five wrong passwords from your address. | Wait 15 minutes, or run `systemctl restart proxer`. |
+| You forgot the password | | `proxer passwd` in the container sets a new one for `admin`. |
+| Side bar: **Proxer does not answer** | The service is restarting or has stopped. | Wait for half a minute, then look at `systemctl status proxer`. |
+| "Internal error" after you edited a file by hand | A file in the workspace is not valid. | See [A broken file in the workspace](#a-broken-file-in-the-workspace). |
+
+## Proxmox
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Side bar: **No Proxmox token** | `/etc/proxer/secrets.env` has no token. | Add `PROXMOX_VE_API_TOKEN=…`. The file belongs to `proxer` and has mode 600. No restart needed. |
+| Side bar: **Proxmox unreachable** | Host off, wrong address, or a certificate that does not match. | <Ui path="Settings" />, **Test connection** gives the reason. |
+| "rejected the API token (401)" | The token was deleted or is wrong. | Create a new one for `proxer@pve` and put it into `secrets.env`. |
+| "the API token lacks permission" (403) | A right is missing. This happens after an upgrade from Proxmox VE 8 to 9, or with a new storage. | [Repair the rights](#repair-the-rights-on-proxmox). |
+| "is not the one the API token is bound to" | The address in the settings differs from the one the token may go to. | `proxer trust --endpoint https://<host>:8006/` |
+| "certificate verify failed" | The certificate of Proxmox is new or comes from another authority. | `proxer trust`. Compare the fingerprint it shows with the one on Proxmox before you accept it. |
+
+### Repair the rights on Proxmox
+
+Download the installer and let it set the role, the pool and the rights again. Your machines keep running; Proxer restarts.
+
+```bash title="On the Proxmox host"
+curl -fsSLO https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh
+bash proxer.sh --fix-permissions <CTID>
+```
+
+`<CTID>` is the ID of the Proxer container.
+
+## Plans and rollouts
+
+| Message | Cause | Fix |
+|---|---|---|
+| "no template for image … yet" | The image was never built. | Build it under <Ui path="Machines > Images" />. |
+| "exists but is not managed by Proxer" | The ID belongs to a machine without the tag `proxer`. | Choose another ID, or [import the machine](/machines/import/). |
+| "not managed: tag missing" | The machine is imported and not handed over yet. | Open it and choose **Let Proxer manage this VM…**, or leave it as it is. |
+| "disks can only grow" | The size in the workspace is smaller than the disk. | Set the old size again. For a smaller disk, create the machine anew. |
+| "another job is still running" | Your run cannot go at the same time as another one. The web UI queues runs, so there the queue is full. | Wait or cancel the other run. Over the API, send `"queue": true` to wait in the queue. |
+| A run shows as interrupted | Proxer stopped during the run. | Read the plan under <Ui path="Machines > Rollout" />, then roll out again. A step that is done is not repeated. |
+
+## Images
+
+| Message | Cause | Fix |
+|---|---|---|
+| "cannot write the cloud-init snippet" | The storage that container and host share is not mounted, or has the wrong owner. | On the host, `pct config <CTID>` must show an `lxc.mount.entry` line. If not, run `proxer.sh` again. If it does, [repair the rights](#repair-the-rights-on-proxmox). |
+| "did not power off within" | The build machine could not finish, mostly because it cannot reach the package mirrors. | It is kept: open its console on Proxmox. Check bridge, VLAN and DHCP. |
+
+## Connecting to a machine
+
+| Message | Cause | Fix |
+|---|---|---|
+| "no address yet" | The machine has no fixed address, and no guest agent reports one. | Use an image Proxer built, or set a [fixed address](/machines/disks-and-network/). Look at the console: DHCP may have failed. |
+| "cannot reach …" | SSH does not work: firewall, wrong login user, missing key. | [Test the login](#test-the-login-to-a-machine). |
+| "its SSH host key is not the one Proxer remembers" | The machine was built again outside Proxer, or another machine has its address. | Find out which. If it was built again, [forget the old key](#forget-an-old-host-key). |
+
+### Test the login to a machine
+
+```bash title="In the Proxer container"
+sudo -u proxer ssh -i /etc/proxer/ssh/id_ed25519 proxer@10.0.0.21 sudo -n true
+```
+
+No output means that login and `sudo` work. `Permission denied` means that the key of Proxer is not on the machine, or that the user is another one. A timeout means network or firewall.
+
+### Forget an old host key
+
+Proxer keeps one file per machine, named after the machine and its ID. Move it away; the next connection stores the new key.
+
+```bash title="In the Proxer container"
+cd /var/lib/proxer/workspace/.proxer/ssh/known_hosts
+ls
+mv <name>-<vmid> /root/
+```
+
+Do this only if you know why the key changed. The check is there to notice a foreign machine.
+
+## A broken file in the workspace
+
+Files you change through the web UI are checked before they are saved. A file you edit in the container is not. Look at what changed:
+
+```bash title="In the Proxer container"
+sudo -u proxer git -C /var/lib/proxer/workspace status --short
+sudo -u proxer git -C /var/lib/proxer/workspace diff
+```
+
+Correct the file, or go back to the last saved version of it. The second way discards your edit:
+
+```bash title="In the Proxer container"
+sudo -u proxer git -C /var/lib/proxer/workspace restore proxer.yaml
+```
+
+## API tokens or accounts are gone
+
+If a file with accounts or tokens cannot be read, for example after a full disk, Proxer moves it aside and starts with an empty one. The log has a line with `is corrupt`, and `/etc/proxer` has a file `<name>.corrupt-<date>`. Take the good file from a [backup of Proxer](/operate/restore/), or create the tokens again.
+
+## Installation and update
+
+| Message | Cause | Fix |
+|---|---|---|
+| The host is "too old for containers with a current Debian" | An old version of Proxmox VE. | Update the host. See [Requirements](/setup/requirements/). |
+| "An installation or update of Proxer is running already" | Two at once. | Wait for the first. |
+| An update failed or was cut off | | [Update: when something fails](/operate/update/#when-something-fails) |
+| Proxer behaves wrongly since an update | | [Go back](/operate/rollback/#go-back-by-hand), then report it. |
+
+## Report a problem
+
+Open an issue in the [repository of Proxer](https://github.com/Bernotese/proxer/issues). Search for your message first.
+
+<Steps>
+
+1. Collect the versions and the state.
+
+   ```bash title="In the Proxer container"
+   proxer version
+   proxer doctor
+   ```
+
+   ```bash title="On the Proxmox host"
+   pveversion
+   ```
+
+2. If you can repeat the problem, set **Log level** under <Ui path="Settings > This Proxer" /> to `debug`, repeat it, and set it back. Then save the log of that time.
+
+   ```bash title="In the Proxer container"
+   journalctl -u proxer --since "15 minutes ago" > /root/proxer-log.txt
+   ```
+
+3. If a run failed, copy the lines around the failure from its page.
+
+4. Read everything before you post it. Proxer removes tokens and passwords from its log. Names, addresses and domains of your network are still in it. An issue is public.
+
+5. Write what you did, what you expected and what happened instead. The exact text of a message helps more than a description of it.
+
+</Steps>
+
+Do not attach a backup, `secrets.env` or other files from `/etc/proxer`. If you found a security problem, do not write the details into a public issue.
+
+## Next
+
+- [Proxer service](/operate/service/): restart and logs.
+- [Restore Proxer](/operate/restore/)
+- [Safety nets](/concepts/safety-nets/)

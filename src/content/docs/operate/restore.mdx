@@ -1,9 +1,193 @@
 ---
-title: Restore
-description: To be written.
-draft: false
+title: Restore Proxer
+description: Bring Proxer back from a backup, on the same container or on a new Proxmox host, and what you have to redo by hand afterwards.
+sidebar:
+  label: Restore
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end, Proxer runs with the workspace, secrets, users and tokens of a backup, and its plan shows no change you did not expect.</p>
 
-This page is being written.
+A restore replaces the whole workspace with the one in the archive, including run logs and secrets. In `/etc/proxer` it replaces the files the archive has and keeps the others. It changes nothing on Proxmox VE or on your machines. This page is about Proxer itself; to bring back a machine, see [Restore a machine](/storage/restore-a-machine/).
+
+## Before you start
+
+- An archive of Proxer: a file `proxer-<date>.tar.gz.enc`, or the [NFS share](/operate/backup/#copy-every-backup-to-a-nas) with the copies.
+- The passphrase of that archive, if its name ends in `.enc`. On the container that made it, Proxer finds the passphrase itself.
+- Root access to the Proxmox host.
+- A Proxer that is not older than the one that made the archive. Proxer brings an older workspace up to date at its start; it does not convert a newer one back.
+
+If an update caused the problem, [roll back](/operate/rollback/) instead. That also brings back the old program, which a restore does not.
+
+## Restore on the same container
+
+Use this when Proxer still runs, or could, and you want its earlier state back.
+
+<Steps>
+
+1. Open a shell in the container. `<CTID>` is the ID of the Proxer container.
+
+   ```bash title="On the Proxmox host"
+   pct enter <CTID>
+   ```
+
+2. Save the current state, so that you can undo the restore, and look for the archive you want.
+
+   ```bash title="In the Proxer container"
+   proxer backup
+   ls -l /var/lib/proxer/backups
+   ```
+
+3. Stop Proxer. A restore refuses to work under a running service. Runs that are going are cut off, so wait for them first.
+
+   ```bash title="In the Proxer container"
+   systemctl stop proxer
+   ```
+
+4. Restore the archive. `--force` confirms that the present workspace is replaced.
+
+   ```bash title="In the Proxer container"
+   proxer restore /var/lib/proxer/backups/<archive> --force
+   ```
+
+   It checks the archive to its end before it touches anything and finishes with `Restored … Start Proxer again: systemctl start proxer`. If something fails halfway, the previous files are put back.
+
+5. Start Proxer.
+
+   ```bash title="In the Proxer container"
+   systemctl start proxer
+   ```
+
+</Steps>
+
+Then go on with [Check that it worked](#check-that-it-worked).
+
+## Restore on a new container or host
+
+Use this when the container or the whole Proxmox host is lost. The order matters: the machines have to be back before Proxer rolls anything out.
+
+```mermaid
+flowchart TD
+  lost{What is lost?} -->|The Proxmox host| pve[Install Proxmox, restore the machines from their backups]
+  lost -->|Only the container| inst
+  pve --> inst[Install Proxer]
+  inst --> rest[Restore archive with its passphrase]
+  rest --> bind[Bind the token if the address changed]
+  bind --> doc[proxer doctor]
+  doc --> plan{Read the plan}
+  plan -->|Nothing unexpected| done[Work on]
+  plan -->|create, replace or destroy| fix[Find out why first]
+```
+
+<Steps>
+
+1. If the Proxmox host is lost, install it again and restore the backups of your machines first, with their old VM IDs. Proxer finds a machine by its VM ID. A machine that is missing on Proxmox appears in the plan as `create`, and a rollout would build a new, empty one from its image.
+
+   Give the node its old name if you can. For a machine on a node with another name, Proxer plans a `replace`.
+
+2. Install Proxer with `proxer.sh`, as described in [Install Proxer](/setup/install/). Give the container its old IP address if you can: DNS entries, the certificate of the web UI and shares on the NAS that name the address then stay valid.
+
+   If the old, broken container still exists on this host, the installer offers to update it. Remove it before, or start the installer with `--new`. The installer replaces the Proxmox API token, so an old Proxer that still runs loses its access.
+
+3. Restore the archive in the new container. A new installation already has a small workspace and a login of its own, and `--force` replaces both.
+
+   <Tabs>
+   <TabItem label="From the NAS">
+
+   ```bash title="In the Proxer container"
+   systemctl stop proxer
+   proxer restore nas.home.arpa:/mnt/tank/proxer --force
+   ```
+
+   This takes the newest copy on the share. To take another one, add its name: `nas.home.arpa:/mnt/tank/proxer/<archive>`. If the container has a new address, allow it on the share first.
+
+   </TabItem>
+   <TabItem label="From a file">
+
+   Copy the archive into the container and hand it to the user `proxer`. The `proxer` command always runs as that user and cannot read files in `/root`.
+
+   ```bash title="On the Proxmox host"
+   pct push <CTID> <archive> /var/lib/proxer/restore.tar.gz.enc
+   pct exec <CTID> -- chown proxer:proxer /var/lib/proxer/restore.tar.gz.enc
+   ```
+
+   ```bash title="In the Proxer container"
+   systemctl stop proxer
+   proxer restore /var/lib/proxer/restore.tar.gz.enc --force
+   rm /var/lib/proxer/restore.tar.gz.enc
+   ```
+
+   </TabItem>
+   </Tabs>
+
+   The new container has a passphrase of its own, which does not open this archive. The command says so and asks for the right one. In a script, name a file that the user `proxer` can read: `--passphrase-file <file>`.
+
+4. If the address of Proxmox has changed, bind the token to the new one. The address in the restored settings is the old one, and Proxer sends its token only to the address the token is bound to.
+
+   ```bash title="In the Proxer container"
+   proxer trust --endpoint https://10.0.0.2:8006/
+   ```
+
+   The command shows the fingerprint of the certificate. Compare it with the one in Proxmox before you confirm.
+
+5. Start Proxer. The schedules of the restored jobs count from this moment.
+
+   ```bash title="In the Proxer container"
+   systemctl start proxer
+   ```
+
+6. If you restored machines on a new host, put them into Proxer's pool. Its role reaches only the machines in there.
+
+   ```bash title="On the Proxmox host"
+   curl -fsSLO https://raw.githubusercontent.com/Bernotese/proxer/main/install/proxer.sh
+   bash proxer.sh --fix-permissions <CTID>
+   ```
+
+   This moves every machine with the tag `proxer` into the pool and restarts Proxer.
+
+</Steps>
+
+### Redo by hand
+
+| What | Why | What to do |
+|---|---|---|
+| Admin password | Users, passwords and API tokens are those of the backup. The password the new installation showed no longer works. | Log in with the old one, or set a new one with `proxer passwd`. |
+| Proxmox API token | The new container keeps its own token and CA, because the installer made the old token invalid. | Nothing. `--backup-token` takes the one from the archive. |
+| Backup passphrase | The new container has its own. | Store that one, or set yours again: `proxer backup --set-passphrase --stdin --force`. |
+| Entries of `proxer.env` | The file is in no backup. | Enter them again under <Ui path="Settings > Proxer service" />. |
+| Certificate of the web UI | It is the old one, with the old names and addresses. | If they changed, [replace it](/operate/service/#replace-the-certificate-of-the-web-ui). |
+| Node, storage, bridge | They may have other names on a new host. | Correct them under <Ui path="Settings > Defaults for new machines" />. |
+| Templates | They were on the lost host. | Build the images again under <Ui path="Machines > Images" />. |
+
+## Check that it worked
+
+```bash title="In the Proxer container"
+proxer doctor
+```
+
+It checks the key of the secret store, the workspace files and the way to Proxmox. The last line is `Ready to deploy.` when no check failed.
+
+Then open <Ui path="Machines > Rollout" /> or run `proxer plan`, and read the plan before you roll out. The backup is a snapshot of an earlier moment, so it may not know what you did since:
+
+- **`destroy`** for a machine that you created after the backup: it carries the tag `proxer` but is not in the restored workspace. Do not tick **Allow destroying**. Add the machine to the workspace again.
+- **`create`** for a machine that you deleted since, or that is not restored on Proxmox yet.
+- **`replace`** if the node, the image or the storage differs from what runs. A replace deletes the disks of the machine.
+
+## When something fails
+
+| Message or symptom | Cause | Fix |
+|---|---|---|
+| `Proxer is running: stop it first` | The service holds the workspace. | `systemctl stop proxer`, then again. |
+| `is not empty; stop proxer and pass --force` | There is a workspace already. | Add `--force` if you want to replace it. |
+| `cannot be read by the user 'proxer'` | The archive or passphrase file belongs to root. | The message contains the `install` command that copies it to the right place. |
+| `wrong passphrase (or the start of the archive is damaged)` | The archive was made with another passphrase, for example before you changed it. | Try the older one. Nothing was changed. |
+| `is cut off` or `is damaged` | The file was not copied completely. | Copy it again, or take another archive. |
+| `is not an encrypted backup` with a share | Only the passphrase proves that a file on a share is yours. | Copy a plain archive into the container yourself, if you know where it is from. |
+| `is not the one the API token is bound to` | Proxmox has a new address. | `proxer trust --endpoint <URL>` |
+| **Git remote**: the remote branch has commits this workspace does not have | The mirror got commits after the backup was made. Proxer never overwrites them. | Set another branch or an empty repository under <Ui path="Settings > Git remote" />. The old branch shows what changed since the backup. |
+
+## Next
+
+- [Back up Proxer](/operate/backup/): check that the new container makes backups and copies them.
+- [Roll out changes](/machines/rollout/): how to read a plan.

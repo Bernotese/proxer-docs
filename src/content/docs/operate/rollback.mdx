@@ -1,9 +1,134 @@
 ---
-title: Rollback
-description: To be written.
-draft: false
+title: Roll back an update
+description: When Proxer goes back to the old version by itself, what a rollback point holds, and how to run proxer-rollback after an update.
+sidebar:
+  label: Rollback
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">At the end, Proxer runs as it did right before an update: the same program, settings, secrets and workspace.</p>
 
-This page is being written.
+A rollback is about Proxer itself. It does not undo a [rollout](/machines/rollout/), and it changes nothing on Proxmox VE or on your machines.
+
+## The automatic rollback
+
+Before an update changes the installed program, the installer stops Proxer and saves a **rollback point**. If anything fails after that, it puts the point back and starts the old version. You do nothing. This covers:
+
+- a step of the installation that fails, for example a Python package that cannot be downloaded,
+- a new version that does not answer on its port within about 30 seconds,
+- an update that is ended from outside: <kbd>Ctrl</kbd> <kbd>C</kbd>, a closed terminal, or a container that shuts down in an orderly way,
+- an update from the web UI that takes longer than 60 minutes.
+
+If the update fails earlier, while it fetches, checks or builds the release, there is nothing to put back yet: the old program was not replaced and runs on.
+
+```mermaid
+stateDiagram-v2
+  state "Old version runs" as old
+  state "Rollback point saved, Proxer stopped" as point
+  state "New version runs" as new
+  state "Half installed" as half
+  old --> point: update
+  point --> new: installed and answers
+  point --> old: a step fails, automatic
+  point --> half: power failure
+  half --> old: proxer-rollback
+  new --> old: proxer-rollback
+```
+
+The automatic rollback has one gap. If the power fails after the new version was put in place and before the installer has checked it, nobody is left to go back. The page **Proxer update** then says that the update was cut off, if it opens at all. If something does not work, run `proxer-rollback` once, as described below.
+
+An automatic rollback covers a version that does not start. It cannot notice one that starts and then behaves wrongly. For that, go back by hand.
+
+## What a rollback point holds
+
+| In the rollback point | Not in it |
+|---|---|
+| The installed program and its web UI | The archives in `/var/lib/proxer/backups` |
+| `/etc/proxer`: settings of the service, tokens, keys, logins | Debian packages of the container |
+| `/var/lib/proxer`: workspace, secret store, run logs | Anything outside the container |
+| The systemd units of Proxer and its commands | |
+
+The points are in `/var/lib/proxer-rollback`. Only root can read them, because they contain all secrets unencrypted. The two newest are kept; `PROXER_ROLLBACK_KEEP` in front of `proxer-update` sets another number for that update.
+
+## Go back by hand
+
+### Before you start
+
+- An update was made, so there is a rollback point.
+- You are root in the container.
+- You can do without what you changed since the update. The rollback replaces the workspace, secrets, settings, logins and run logs with the saved state. Proxer saves the present state as a normal backup first.
+- No run and no update is going. A rollback stops Proxer at once.
+
+### Go back
+
+<Steps>
+
+1. List the rollback points.
+
+   ```bash title="In the Proxer container"
+   proxer-rollback --list
+   ```
+
+   Each line has the name, the version and the time it was saved.
+
+2. Go back to the newest one, which is the state before the last update.
+
+   ```bash title="In the Proxer container"
+   proxer-rollback
+   ```
+
+   For another one, add its name: `proxer-rollback <name>`.
+
+3. Read the question. It names both versions and the moment of the saved state. Answer `y`.
+
+</Steps>
+
+The command makes a backup of the present state, checks the rollback point, stops Proxer, puts the files back and starts it. It ends with `Proxer … is running again` once the service has been up for five seconds in a row.
+
+| Option | Effect |
+|---|---|
+| `-y`, `--yes` | Does not ask |
+| `--no-backup` | Skips the backup of the present state |
+| `--list` | Shows the rollback points and changes nothing |
+
+If you want something back that you changed after the update, it is in that backup. A backup from a newer version does not belong into the older one, so do not restore it there. Update again first, then [restore it](/operate/restore/).
+
+## Go back to the snapshot of the container
+
+If you updated with `proxer.sh` on the Proxmox host, there may also be a snapshot. It covers the whole container, including the Debian packages, and helps when the container itself no longer works.
+
+```bash title="On the Proxmox host"
+pct listsnapshot <CTID>
+pct rollback <CTID> proxer-pre-update-<date>
+```
+
+:::caution
+This also takes back the archives in `/var/lib/proxer/backups` that were made since, and no backup of the present state is made. Copy what you need out of the container first.
+:::
+
+## Check that it worked
+
+```bash title="In the Proxer container"
+proxer version
+proxer doctor
+```
+
+Then open <Ui path="Machines > Rollout" /> and read the plan. If you rolled something out between the update and the rollback, Proxmox has it and the workspace does not. A machine you created in that time then appears as `destroy`: do not tick **Allow destroying**, but add it to the workspace again.
+
+An installation that follows the releases still does. The page **Proxer update** offers the same release again, and nothing is installed until somebody starts it.
+
+## When something fails
+
+| Message | Cause | Fix |
+|---|---|---|
+| `No rollback point in /var/lib/proxer-rollback` | No update has been made on this container. | Use a [backup](/operate/restore/) or a snapshot. |
+| `The archive of … is damaged: nothing was changed.` | The point is incomplete. | Take the other one from `--list`. |
+| `proxer backup failed; continuing without a copy` | The present state could not be saved, for example with a half-installed program. | The rollback goes on. Nothing to do. |
+| `Proxer did not start after the rollback` | The old version does not start either, so the cause is outside the update: a full disk, a port that is taken. | `journalctl -u proxer -n 50` |
+| `run as root` | You are another user. | Enter the container with `pct enter <CTID>`. |
+
+## Next
+
+- [Update Proxer](/operate/update/)
+- [Report a problem](/operate/troubleshooting/#report-a-problem) with the version you went back from.

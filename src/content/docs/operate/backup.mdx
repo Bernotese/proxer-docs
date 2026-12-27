@@ -1,9 +1,189 @@
 ---
-title: Backup
-description: To be written.
-draft: false
+title: Back up Proxer
+description: What a backup of Proxer contains and leaves out, how it is encrypted, how to copy it to a NAS, and what the git remote adds.
+sidebar:
+  label: Backup
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer backs itself up every night into its own container. This page explains what is in such an archive, and how to get a copy of it, and of its passphrase, to a place that survives the loss of the container.</p>
 
-This page is being written.
+A backup of Proxer holds the description of your homelab, not the homelab. The disks of your machines are not in it. Proxmox VE backs those up; see [Machine backups](/storage/machine-backups/).
+
+## What an archive contains
+
+Proxer has no database. Everything it cannot re-create is in two folders of its container, and an archive holds both from the same moment:
+
+| Folder | What is in it |
+|---|---|
+| `/var/lib/proxer/workspace` | The [workspace](/concepts/workspace/) with its git history, and `.proxer/`: the encrypted secret store (`vault.enc`), logs of the last runs, results of checks, the audit log, and the list of what Proxer owns on DNS servers, proxies and NAS systems |
+| `/etc/proxer` | The Proxmox API token, Proxer's SSH key, users and API tokens, the login provider, the certificate of the web UI, the key of the git remote, and `vault.key`, the key of the secret store |
+
+```mermaid
+flowchart LR
+  subgraph archive[In the archive]
+    ws[Workspace and git history]
+    state[Run logs and secret store]
+    conf[Tokens, SSH key, logins, vault.key]
+  end
+  subgraph keep[Keep these yourself]
+    pass[Backup passphrase]
+    env[Entries of proxer.env]
+  end
+  subgraph other[Backed up elsewhere]
+    disks[Disks of the machines]
+    tmpl[Templates and images]
+  end
+  pass -->|opens| archive
+```
+
+These parts are left out:
+
+| Left out | Why, and what to do |
+|---|---|
+| `/etc/proxer/backup.pass` | The passphrase must not travel with the archive it protects. Store it somewhere else. |
+| `/etc/proxer/proxer.env` | The installer writes it for each container. Note what you changed under **Proxer service**. |
+| `/var/lib/proxer/acme` | Working folder of Certbot. The certificates themselves are in the secret store. |
+| `/var/lib/proxer-rollback` | [Rollback points](/operate/rollback/) only help on the container they were made on. |
+| Templates and cloud images | They are on the storages of Proxmox. Proxer can build them again. |
+
+Because the secret store and its key are in the same archive, whoever can read an archive can read every secret. That is why archives are encrypted.
+
+## Encryption and the passphrase
+
+If the file `/etc/proxer/backup.pass` exists, every new archive is encrypted with the passphrase in it, and its name ends in `.tar.gz.enc`. Without the file, Proxer writes a plain `.tar.gz`.
+
+A new installation creates a random passphrase and prints it once at the end. If `proxer doctor` or <Ui path="Settings > Ready to roll out?" /> warns that backups are unencrypted, set one:
+
+```bash title="In the Proxer container"
+proxer backup --set-passphrase
+```
+
+The command prints the generated passphrase once. To use your own (one line, at least 12 characters), add `--stdin` and type it.
+
+:::danger
+Store the passphrase outside the container, for example in a password manager. It is not in any backup. If you lose both the container and the passphrase, no archive can be opened, and there is no way around that.
+:::
+
+While the container still runs, you can read the passphrase again:
+
+```bash title="In the Proxer container"
+cat /etc/proxer/backup.pass
+```
+
+To change it, run the command with `--force`. Archives made before still need the old passphrase, so keep both until the old archives are gone. Plain archives from before stay readable for everyone who gets them; delete them once an encrypted one exists.
+
+The key is derived from the passphrase with scrypt. The archive is encrypted in pieces of 1 MiB with AES-256-GCM, and each piece is bound to its position. A restore therefore notices a wrong passphrase and a changed, shortened or reordered file, and stops before it touches anything.
+
+## Make a backup now
+
+The nightly timer needs no setup. Make a backup by hand before you try something you may want to undo.
+
+<Tabs>
+<TabItem label="Web UI">
+
+Open <Ui path="Storage and backups > Backups" /> and choose **Back up now** on the card **Proxer itself**. The card then shows the number of archives, and the age and size of the newest one.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer backup
+```
+
+It prints the path of the new archive. `--keep 0` removes no old archives, `--dest <folder>` writes to another folder and makes no copy on the NAS. The command runs as the user `proxer`, who has to be able to write there. Proxer sets the folder to mode 700 and removes older archives in it beyond `--keep`, so give it a folder of its own.
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/own-backup/run \
+  -H "Authorization: Bearer $PROXER_TOKEN"
+```
+
+The answer comes when the backup is done. Status 502 means that the archive was written but its copy on the NAS failed. The token needs the scope `write`.
+
+</TabItem>
+</Tabs>
+
+<Shot name="backups-proxer-itself" alt="The card Proxer itself on the Backups page, with backups in the container and copies on the NAS both ok" caption="The first line is the archive in the container, the second its copy on the NAS." />
+
+## Schedule and retention
+
+`proxer-backup.timer` starts a backup once a day, at a random moment in the half hour after midnight, container time. If the container was off then, the backup runs after the next start. It is a systemd timer of its own, so it also runs while the web service is stopped.
+
+| Where | How many stay | Change it |
+|---|---|---|
+| `/var/lib/proxer/backups` in the container | 14 archives, plain and encrypted counted together | Fixed for the timer; `--keep` for a backup by hand |
+| The NFS share | 30 copies | **Copies to keep**, 0 keeps all |
+
+Every backup counts, not every day: five backups by hand push out five nights.
+
+For a backup at another time, add the step **Proxer's own backup** to a [job](/automation/jobs/) and give the job a schedule. It writes to the same folder.
+
+To look at the last nightly backup:
+
+```bash title="In the Proxer container"
+systemctl list-timers proxer-backup.timer
+journalctl -u proxer-backup -n 20
+```
+
+If a backup fails, channels with the event **Backup failed** get a message. See [Notifications](/setup/notifications/).
+
+## Copy every backup to a NAS
+
+The archives are on the disk of the container. If that disk is lost, they are lost with it. Proxer can put every backup on an NFS share as well: the nightly ones, those of a job and those by hand.
+
+You need encrypted backups (NFS sends everything in plain text, so Proxer copies nothing that is not encrypted) and a server that offers NFS version 3. Nothing is mounted: an unprivileged container may not do that, so Proxer speaks the protocol itself.
+
+<Steps>
+
+1. Open <Ui path="Storage and backups > Backups" />. As an admin, choose **Copy to the NAS…** on the card **Proxer itself**.
+
+2. Choose where the copies go:
+   - **On TrueNAS**: pick the [connection](/storage/nas/) and name a **Dataset**, for example `tank/proxer`. Proxer creates the dataset and a share that only its own address may mount.
+   - **An NFS share that is there already**: enter it as `nas.home.arpa:/mnt/tank/proxer`. The server must let the address of the Proxer container in and give it the rights of root (`no_root_squash`; on TrueNAS, map root to the user root).
+
+3. Set **Copies to keep** and choose **Save and copy now**. Proxer makes a backup and copies it right away, so you see at once whether the share works.
+
+</Steps>
+
+The setting is part of the workspace:
+
+```yaml title="proxer.yaml"
+own_backup:
+  nfs: nas.home.arpa:/mnt/tank/proxer
+  keep: 30
+```
+
+Proxer writes each copy under a temporary name, reads it back, compares it with the original and only then gives it its final name. After that it removes the oldest copies beyond the limit. It removes only files that are named like its own archives.
+
+- **One folder per Proxer.** Proxer marks the folder with a file `.proxer-owner` and refuses a folder that another Proxer uses, because each would remove the copies of the other. The mark is part of the backup, so a restored Proxer goes on with its own folder.
+- **A new address of the container** is not let in by a share that names the old one. On a share Proxer created, choose **Change…** and save again. On your own share, correct the address on the NAS.
+- **A failed copy** never costs you the archive in the container. The card shows the reason.
+
+Without a NAS, copy the newest archive to your computer from time to time. It is safe to store as long as it is encrypted:
+
+```bash title="On the Proxmox host"
+pct exec <CTID> -- ls /var/lib/proxer/backups
+pct pull <CTID> /var/lib/proxer/backups/<archive> /root/<archive>
+```
+
+`<CTID>` is the ID of the Proxer container and `<archive>` one of the listed names.
+
+## The git remote is not a backup
+
+A [git remote](/setup/git-remote/) receives every commit of the workspace a few seconds after it is made. It is a good second copy of your machines, images, modules and jobs, with their history, and you can read it without Proxer.
+
+It holds only what is in git. The secret store, the run logs, the logins and tokens, the SSH key and the note of which DNS records and proxy hosts belong to Proxer are missing. No command rebuilds Proxer from the git remote. Use it next to the backup, not instead of it.
+
+## Back up the whole container
+
+You can also back up the container with Proxmox, like any other. Such a backup contains everything on this page, including the passphrase file, and Proxer does not encrypt it. Whoever can read it can read every secret. In return, it brings back the container as it was, with its address and `proxer.env`.
+
+## Next
+
+- [Restore Proxer](/operate/restore/): try it once before you need it.
+- [Machine backups](/storage/machine-backups/): the disks of your machines.
