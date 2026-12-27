@@ -1,9 +1,308 @@
 ---
 title: Jobs
-description: To be written.
-draft: false
+description: Build pipelines from stages and steps, choose the machines they work on, and add parameters and commands of your own.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+A job is a list of steps that you define once and start many times: by hand, on a schedule, or from another program.
+Each time it is started, that is a run.
+</p>
 
-This page is being written.
+Use a job for what repeats, such as the nightly backup, and for what belongs together, such as an update followed by a
+check. A job also holds wishes that are not about one machine: DNS records, proxy hosts and NAS folders are steps
+of jobs.
+
+A job is one file in the workspace, `jobs/<id>.yaml`. It is saved as a git commit like everything else.
+
+## How a job is built
+
+```mermaid
+flowchart LR
+  subgraph check[Stage: Check]
+    space[Space check, all machines]
+  end
+  subgraph upgrade[Stage: Upgrade]
+    up[Upgrade, tag web] --> svc[Service check, tag web]
+  end
+  check -->|only if nothing failed| upgrade
+```
+
+- **Stages** run in order, and so do the **steps** of a stage. Nothing in a job runs in parallel. Stages group steps and
+  make the picture readable.
+- A **step** is one action, for example an upgrade, on a set of machines or on a connection.
+- **A failed step stops the job.** The remaining steps are shown as skipped. For a step that is allowed to fail, select
+  the option to continue (`continue_on_error: true`). Its failure does not fail the run either.
+
+## Create a job
+
+<Steps>
+
+1. Open <Ui path="Activity > Jobs" /> and choose **New job**.
+
+2. Under **Start from**, choose the empty job or a template. A template only fills in the editor. The card **Still open**
+   lists what it needs in your workspace, for example a pilot machine or a notification channel.
+
+3. Enter a **Name**. The **ID** follows it until you type your own. It becomes the file name.
+
+4. For each step choose the **Action**, the machines and the options. The editor shows which machines match right now.
+
+5. Add more with **+ Add step** and **+ Add stage**, then save.
+
+6. Choose **Run** on the page of the job. If the job has parameters, a dialog asks for them.
+
+</Steps>
+
+<Shot name="jobs-editor" alt="The job editor with the pipeline preview at the top, a stage with two steps, the list of actions and the machines a step matches" caption="The preview at the top follows what you enter." />
+
+Five templates are included:
+
+| Template | What it does | Schedule |
+|---|---|---|
+| Nightly update check | Looks for updates on all machines | daily, 05:00 |
+| Weekly upgrade with a pilot machine | Checks the disks, updates one machine, then the others one by one | Sunday, 06:00 |
+| Backup of all machines with a restore test | Backs up all machines, then tests the backup that waited longest | daily, 01:00 |
+| Renew certificates and roll them out | Renews what is due, then configures the machines and the proxy that use it | daily, 03:15 |
+| Disk space | Fails when a disk or storage is at least 85% full | hourly |
+
+The weekly upgrade as a file, here without the machine `db01`:
+
+```yaml title="jobs/weekly-upgrade.yaml"
+id: weekly-upgrade
+name: Weekly upgrade
+stages:
+  - name: Check
+    steps:
+      - name: Disk space
+        action: space-check
+        options: {max_used: 85, storages: false}
+  - name: Upgrade
+    steps:
+      - name: Pilot, then the others
+        action: upgrade
+        hosts: {all: true, exclude: [db01]}
+        options: {pilot: web01, health_timeout: 120, reboot: false}
+triggers:
+  schedules: ["0 6 * * 0"]
+```
+
+## Choose an action
+
+The list in the editor is grouped:
+
+| Group | Actions |
+|---|---|
+| Machines | **Roll out**, **Infrastructure only**, **Plan**, **Power**, **Image build**, **Drift check** |
+| Software | **Software only**, **Check**, **Service check** |
+| Updates | **Update check**, **Upgrade** |
+| Network | **DNS record**, **DNS records of machines**, **DNS check**, **DNS apply**, **Proxy host**, **Proxy check**, **Proxy apply**, **Certificate** |
+| Storage and backups | **Space check**, **Machine backup**, **Restore test**, **Backup server check** and **apply**, **NAS share**, **NAS check**, **NAS apply**, **Proxer's own backup** |
+| Own steps | **Own commands**, **Call a URL**, **Wait for a service** |
+
+[Job actions](/reference/job-actions/) lists every action with its name in YAML and its options. Options are strict:
+`reboot: "false"` with quotes is refused, because it is a text and not a yes or no.
+
+### What a job can never do
+
+A job runs without anybody watching. So it cannot destroy a machine, replace one, restore one from a backup or rename
+one. The options `allow_destroy`, `destroy_vmids` and `allow_replace` are refused when you save. If a rollout in a job
+meets a change that needs a replace, the step fails with *not replaced*. Confirm that change on the
+[Rollout page](/machines/rollout/).
+
+Two other steps can delete something. **DNS apply** and **Proxy apply** remove Proxer's own entries that are no longer
+wanted, and **NAS apply** removes such shares. Clear the option in the step (`delete: false`) if you do not want that.
+
+## Choose the machines
+
+`hosts` says which machines a step works on. Without it, the step works on all.
+
+| Field | What it matches |
+|---|---|
+| `all` | Every machine in the workspace, physical hosts included |
+| `names` | These machines |
+| `tags` | Machines with at least one of these tags |
+| `exclude` | Taken out again at the end |
+
+`names` and `tags` add up. A tag is worth it when a group grows: a new machine with the tag is part of the job without a
+change to it. The names are resolved when the run starts.
+
+A machine that is switched off in the workspace is skipped, unless you name it. For power, backup and restore test that does not
+matter: these work with Proxmox and not with the system inside.
+
+## Choose the modules
+
+Steps that run modules (**Roll out**, **Software only**, **Check**) have two modes:
+
+- **Each machine's own** runs what the machine has in its file, baseline first. This brings the machine to its wanted
+  state.
+- **These modules** runs exactly the modules you list, with the inputs you set there, on every machine of the step.
+  Use it for something that is not part of the permanent state of a machine.
+
+```yaml title="jobs/firewall-everywhere.yaml (excerpt)"
+- name: Firewall on the web servers
+  action: configure
+  hosts: {tags: [web]}
+  modules:
+    - id: firewall
+      inputs:
+        allow: [80/tcp, 443/tcp]
+```
+
+Secret inputs of such a list go into the secret store, as `inputs/_job.<id>/<module>/<input>`, never into the file.
+
+## Parameters
+
+A parameter is a value that can differ from run to run, for example a version.
+
+```yaml title="jobs/deploy-app.yaml"
+id: deploy-app
+name: Deploy the app
+params:
+  version:
+    description: Tag of the release
+    default: "1.4.0"
+stages:
+  - name: Deploy
+    steps:
+      - name: Fetch and restart
+        action: command
+        hosts: {names: [web01]}
+        options:
+          run: |
+            cd /opt/app
+            git fetch --tags
+            git checkout "$version"
+            systemctl restart app
+```
+
+You add them in the card **Parameters** of the editor. How a step gets the value depends on its kind:
+
+- In module inputs and in options you write `${version}`.
+- In **Own commands** the parameter is an environment variable: `"$version"`, in double quotes. The value never becomes
+  part of the script, so it cannot smuggle in a command.
+- In **Call a URL** it works in the path, not in the host. A parameter cannot decide where a request goes.
+
+A run can set only parameters that the job declares. Any other name is refused. A schedule uses the default values.
+
+These steps describe a permanent state and take no parameters: **DNS record**, **DNS records of machines**, **Proxy
+host**, **NAS share** and **Backup server apply**.
+
+## Steps of your own
+
+Three actions cover what no other one does. They exist in jobs only.
+
+```yaml title="jobs/copy-photos.yaml"
+id: copy-photos
+name: Copy the photos
+params:
+  folder: {default: photos}
+stages:
+  - name: Copy
+    steps:
+      - name: Copy
+        action: command
+        hosts: {names: [web01]}
+        options:
+          run: |
+            systemctl stop photos
+            trap 'systemctl start photos' EXIT
+            rsync -a "/srv/$folder/" "/mnt/nas/$folder/"
+          timeout: 1800
+      - name: Is it back
+        action: wait
+        options: {host: web01, port: 8080, timeout: 120}
+      - name: Tell the monitoring
+        action: http
+        options:
+          url: https://status.example.org/api/done/${folder}
+          method: POST
+          headers: {Authorization: "Bearer ${secret:status/token}"}
+```
+
+### Own commands
+
+The commands run with bash, as root, on each machine of the step, and stop at the first one that fails. They get no
+input, so a program that asks a question fails instead of waiting. After `timeout` seconds (300 by default) they are
+stopped. The log holds the last 400 lines of the output. Processes left in the background are ended with the step.
+
+A command runs every time and does not look whether there is something to do. For a state that a machine should
+**have**, write a [module](/software/modules/). A command is for something that should **happen**.
+
+### Call a URL
+
+Proxer sends one request from its own container. The step succeeds with a 2xx status. `expect` changes which status codes
+count, and `contains` also requires a text in the answer. Redirects are not followed. The log shows the status code and never the
+answer. Requests to Proxer's own container and to link-local addresses are refused.
+
+### Wait for a service
+
+Proxer asks a TCP port, or a URL, every 5 seconds until it answers, for at most 300 seconds. Both numbers are options
+(`interval`, `timeout`). For a URL, 2xx and 3xx count as an answer. If the time runs out, the step fails.
+
+### Secrets in your own steps
+
+Write `${secret:<name>}` in `env` for commands, and in the URL, a header or the body for a request. It is not allowed in
+`run`, because the script would then contain the value. In the log the value is masked.
+
+```yaml title="A step with a secret (excerpt)"
+options:
+  env:
+    TOKEN: ${secret:status/token}
+  run: |
+    curl -fsS -H "Authorization: Bearer $TOKEN" https://status.example.org/api/ping
+```
+
+Each use needs an [approval](/software/secrets/). You give it by saving the job if you may read the secret. It is bound to
+what the step does and on which machines. If somebody without that right changes the step, it stops working until
+somebody with the right approves it again.
+
+## Start a job from outside
+
+<Tabs>
+<TabItem label="Web UI">
+
+Choose **Run** in the list of jobs or on the page of the job.
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/job-defs/deploy-app/run \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"params": {"version": "1.4.2"}, "queue": true}'
+```
+
+With `queue` the run waits if another one is in the way. Without it the answer is `409` in that case. The token needs
+the scope `write`.
+
+</TabItem>
+</Tabs>
+
+For a schedule, or a token that can start this one job only, see
+[Triggers and schedules](/automation/triggers-and-schedules/).
+
+## Be told how a run ended
+
+A [notification channel](/setup/notifications/) with the event **Any run failed** hears of every job. To hear of one
+job in particular, select a channel in the card **Notifications** of its editor and choose `failure`, `success` or
+`always`:
+
+```yaml title="jobs/deploy-app.yaml (excerpt)"
+notify:
+  channels:
+    - channel: Phone
+      on: [failure, success]
+```
+
+A channel that hears of the run anyway gets one message, not two.
+
+## Change or delete a job
+
+An edit counts for the next run. A run that is going or waiting keeps the steps it started with.
+
+After you delete a job, its past runs stay in the list. What its steps created outside, such as a DNS record or a share,
+is handled as described on the page of that function: a DNS record or a proxy host is removed by the next apply, a
+[NAS folder](/storage/nas/#remove-a-share) stays. The retention numbers of a backup server move into the connection, so
+no backup is deleted because a job is gone.

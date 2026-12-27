@@ -1,9 +1,199 @@
 ---
-title: Proxy
-description: To be written.
-draft: false
+title: Proxy hosts
+description: Manage the proxy hosts of Nginx Proxy Manager from Proxer, import the ones it has, and hand it renewed certificates.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+Proxer manages the proxy hosts of a Nginx Proxy Manager (NPM) that already runs: which domain leads to which machine, and
+with which certificate. It can take over the hosts NPM has now, without changing them.
+</p>
 
-This page is being written.
+The proxy hosts you want stand in the workspace as steps of a [job](/automation/jobs/). NPM is read live. A **check**
+compares the two, an **apply** makes NPM match.
+
+Proxer works with NPM 2.9 or newer. It manages proxy hosts and the certificates it uploads, and it refers to access
+lists by their name. It does not touch redirection hosts, 404 hosts, streams, access lists, users or the certificates
+NPM issues itself. NPM does not have to run on a machine that Proxer manages: a container on your NAS works the same.
+
+## Connect Nginx Proxy Manager
+
+<Steps>
+
+1. In NPM, create a user for Proxer with an e-mail address and a password, and **without two-factor
+   authentication**. Make it an administrator, or give it the item visibility **All Items**, **Manage** on Proxy Hosts
+   and Certificates and at least **View** on Access Lists. Only an administrator may set the advanced configuration of a
+   host.
+
+2. Store the password under <Ui path="Building blocks > Secrets" />, for example as `npm/password`.
+
+3. Open <Ui path="Settings > Connections" />, choose **New connection** and the type **Nginx Proxy Manager**. The
+   **Endpoint** is NPM's admin interface, for example `http://10.0.0.20:81`. The user name is the e-mail address.
+
+4. Choose **Test connection**, then **Create connection**. Proxer opens the page <Ui path="Network > Proxy" />.
+
+</Steps>
+
+Over plain `http` the password crosses the network unencrypted. Put the admin interface behind `https` where you can.
+
+## Import the hosts NPM has
+
+An import brings the present state into the workspace. Nothing changes on NPM, and an apply right after it finds
+everything as wanted.
+
+<Steps>
+
+1. On the page <Ui path="Network > Proxy" />, choose **Import from the proxy**. Proxer reads every proxy host. The new
+   ones are selected.
+
+2. Choose **Review**. For each host you see what will be written, and what Proxer cannot manage. Such settings, for
+   example custom locations, stay on NPM as they are.
+
+3. Choose **Import**. Each host becomes a step of the job `proxy-hosts`, in one commit, and counts as Proxer's.
+
+</Steps>
+
+A host **cannot be imported** when one of its domains is already in another wanted host or belongs to an app, or when
+its certificate or access list is not visible to Proxer's NPM user. One such host stops the whole import, so go back
+and leave it out.
+
+An imported host keeps the address it leads to as text. To let it follow a machine, edit it afterwards and choose the
+machine as its target. A certificate that NPM issued is referenced as `npm:<id>`: its key stays on NPM, and NPM keeps
+renewing it.
+
+## Add a proxy host
+
+Choose **New proxy host** on the page. The host becomes a step of the job `proxy-hosts`, which Proxer creates with the
+first one:
+
+```yaml title="jobs/proxy-hosts.yaml"
+id: proxy-hosts
+name: Proxy hosts
+stages:
+  - name: Proxy hosts
+    steps:
+      - name: docs.example.org
+        action: proxy-host
+        target: npm                     # the connection
+        options:
+          domains: [docs.example.org]
+          vm: docs01                    # or forward_host: 10.0.0.30
+          forward_port: 8080
+          certificate: certs/web
+          ssl_forced: true
+          websockets: true
+```
+
+| Field | What it does |
+|---|---|
+| **Domain names** | All names of this host. The set of names identifies it: Proxer finds the host again by them, not by NPM's number. |
+| **Scheme** | How NPM talks to the target: `http` or `https`. |
+| **Target** | A machine of Proxer, or a host name or address. For a machine Proxer looks up the address at every check and apply: the static one, else the one it last saw. |
+| **Certificate** | One from the secret store, one that is on the proxy, or none. |
+| **Force SSL**, **HTTP/2** | Need a certificate. |
+| **HSTS**, **HSTS for subdomains** | Need Force SSL, and HSTS. |
+| **Block common exploits**, **WebSocket support**, **Cache assets** | NPM's switches of the same name. |
+| **Access list** | One of NPM's access lists. You edit them in NPM. |
+| **Advanced configuration** | Extra nginx configuration, as in NPM's own form. |
+
+A domain can be wanted in one place only: one job, the connection or an app. You can put the step into any other job,
+for example after the step that rolls out the machine. [Parameters](/automation/jobs/#parameters) do not work in it.
+
+:::note
+A proxy host needs a DNS record that points to the proxy. Proxer adds it only when you ask for it: add a
+[single record](/network/dns/#add-a-single-record) for the domain that points to the machine NPM runs on.
+:::
+
+## Check and apply
+
+Saving a host changes nothing on NPM. That happens when the job runs, or with **Apply**.
+
+<Tabs>
+<TabItem label="Web UI">
+
+On <Ui path="Network > Proxy" />, choose **Check** or **Apply** on the connection. Proxer opens the run.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer proxy check npm
+proxer proxy apply npm             # add --keep to remove nothing
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "proxy-check", "target": "npm"}'
+```
+
+Use `proxy-apply` to apply.
+
+</TabItem>
+</Tabs>
+
+<Shot name="proxy-hosts-states" alt="The Proxy page with proxy hosts in the states ok, different and conflict, their targets and certificates, and the card with certificates from the secret store" caption="A row that differs names the settings: what NPM has and what is wanted." />
+
+| State | Meaning | An apply |
+|---|---|---|
+| <Lamp tone="ok">ok</Lamp> | On the proxy as wanted | does nothing |
+| <Lamp tone="warn">missing</Lamp> | No host on the proxy has any of these domains | creates it |
+| <Lamp tone="drift">different</Lamp> | Proxer's host has other settings | updates it |
+| <Lamp tone="bad">conflict</Lamp> | A host that is not Proxer's has one of these domains and other settings | leaves it alone |
+| <Lamp tone="bad">error</Lamp> | The wish cannot be worked out: no such machine, no known address, no such certificate or access list | leaves it alone, and the run fails |
+| <Lamp tone="warn">to remove</Lamp> | Proxer's host that nothing wants any more | removes it |
+| <Lamp tone="none">not checked</Lamp> | Added or changed since the last check | depends on the proxy |
+| <Lamp tone="off">foreign</Lamp> | Any other host, hidden until you ask for it | never touches it |
+
+An error of one host does not stop the others. The step **Proxy host** in a job sets its own host only. It fails on a
+conflict, and it takes no domain away from another host. To split one host into two, or to join two, run **Apply**.
+
+Proxy hosts are not part of the [drift check](/machines/drift/). To watch them, put a step **Proxy check** into a job
+with a [schedule](/automation/triggers-and-schedules/).
+
+## Conflicts and ownership
+
+Proxer changes and removes only hosts it created, imported or took over. It keeps that list in
+`.proxer/integrations.json` and also marks the host in NPM, so ownership survives the loss of the file.
+
+For a conflict, choose **Take over…** in the menu of the row. The next apply then sets the wanted settings. A host that
+was there before with exactly the wanted settings is <Lamp tone="ok">ok</Lamp> and marked **not Proxer's**: Proxer will
+not change or remove it. Import it to make it Proxer's.
+
+If you delete a connection, its proxy hosts and certificates stay on NPM.
+
+## Certificates
+
+The certificate of a host is one of these:
+
+- **From the secret store**, by its name, for example `certs/web`. An apply uploads it to NPM as `proxer:certs/web` and
+  assigns it. When the store holds a newer one, the check shows it as **to renew**. The next apply uploads the new
+  certificate, moves the hosts to it and removes the old upload once no host uses it.
+- **On the proxy**, as `npm:<id>` or `npm:<name>`. Proxer only assigns it.
+- **None**: the host answers over `http` only.
+
+The private key goes to NPM and nowhere else. It appears in no log and no report. Whoever saves a host with a
+certificate from the store needs read access to that secret, and its environment has to allow jobs.
+
+So that a renewed certificate reaches NPM without you, create a job with one step **Proxy apply** and select it in the
+certificate under **After a renewal, run the job**. See [Certificates](/network/certificates/#roll-out-a-renewed-certificate).
+
+## When something fails
+
+| Symptom | Cause and fix |
+|---|---|
+| The login fails although the password is right | The NPM user has two-factor authentication. Use an account without it. |
+| <Lamp tone="bad">error</Lamp> with a machine as target | Proxer knows no address of the machine. Give it a static address, or start it once so that Proxer sees it. |
+| The log says a file *does not load: no proxy host is removed* | A job or app in the workspace is broken. Proxer removes nothing while it cannot know everything that is wanted. |
+| Hosts show as conflict after you installed NPM anew | Proxer recognizes hosts by its mark. Import or take over the ones without it. |
+
+## Hosts written in the connection
+
+Workspaces from version 0.18 or older can have their hosts in `integrations/<id>.yaml`. They keep working. **Move into a
+job…** turns them into steps of the job `proxy-hosts`. Nothing changes on NPM.

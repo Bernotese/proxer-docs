@@ -1,9 +1,190 @@
 ---
-title: Dns
-description: To be written.
-draft: false
+title: DNS records
+description: Let Proxer keep the DNS records of your machines on Pi-hole, AdGuard Home, Technitium, UniFi or Cloudflare up to date.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+Proxer creates and updates the DNS records of your machines on the DNS server you already run, so that
+<code>web01.home.arpa</code> resolves without a list you edit by hand. It changes only records it owns.
+</p>
 
-This page is being written.
+The records you want stand in the workspace as steps of a [job](/automation/jobs/). The DNS server is read live. A
+**check** compares the two, an **apply** makes the server match.
+
+```mermaid
+flowchart LR
+  J["Job dns-records<br/>(workspace)"] -->|wanted| C{Compare}
+  A["Apps with an address"] -->|wanted| C
+  S["Zone on the DNS server"] -->|read| C
+  C -->|check| R["State per record"]
+  C -->|apply| W["Create, update,<br/>remove own records"]
+  W --> S
+```
+
+## Connect a DNS server
+
+<Steps>
+
+1. Create the credentials on the DNS server. The table below says which kind and which rights.
+
+2. Store them under <Ui path="Building blocks > Secrets" />, in an environment that jobs may use.
+
+3. Open <Ui path="Settings > Connections" /> and choose **New connection**. Pick the **Type**, enter an **ID**, the
+   **Endpoint** (the address of the product's web interface or API) and the **Secret**.
+
+4. Enter the **Zone**, for example `home.arpa`. Records outside this zone are never read or changed.
+
+5. Choose **Test connection**. It logs in and reads the version.
+
+6. Leave **A record for every machine, as a step of the job dns-records** on if you want that, and choose **Create
+   connection**. Proxer opens the page **DNS records**.
+
+</Steps>
+
+[Connections](/setup/connections/) describes the certificate check and the other fields that all connections share.
+
+| Product | What Proxer needs | Good to know |
+|---|---|---|
+| **Pi-hole** 6.0 or newer | The web interface password or an app password. No user name. | An app password may change records only when `webserver.api.app_sudo` is on. A changed CNAME restarts Pi-hole's DNS service. TTL for CNAME records only. |
+| **AdGuard Home** 0.107.30 or newer | User name and password | Records are DNS rewrites. No TTL. After several failed logins it refuses correct credentials too, for some minutes. |
+| **Technitium DNS Server** 9.0 or newer | An API token, best of a user of its own with View, Modify and Delete on the zone | The zone has to exist as a primary zone. |
+| **UniFi Network** 9.0.114 or newer | An API key created on the console itself. The admin who made it needs at least Site Admin. | Needs a UniFi OS console or gateway. A key from `unifi.ui.com` does not work. |
+| **Cloudflare** | An API token with `Zone > DNS > Edit` and `Zone > Zone > Read` | Public DNS: everybody can look up the private addresses you publish there. |
+
+With Technitium and Cloudflare, Proxer can also prove a domain to Let’s Encrypt. [Certificates](/network/certificates/)
+need such a connection.
+
+## Add records for machines
+
+The record for every machine comes from one step, `dns-machines`. If you switched it off in the connection, choose
+**Add records for machines…** on the page <Ui path="Network > DNS records" />. You pick the machines (all, or by name
+and tag, minus exceptions) and the **Name pattern**.
+
+- The name is `{name}.{zone}` by default: `web01` becomes `web01.home.arpa`.
+- **Further DNS names** in the machine editor add names for the same machine. `git` becomes `git.home.arpa` on every
+  connection that covers the machine. A full name such as `git.home.arpa` counts only on the connection with that zone.
+- The address is the static address of the first network card. For a machine with DHCP it is the address Proxer last
+  saw. For a physical host it is the host's own address, when that is an IP address.
+- A machine without a known address gets no record. The page lists it under **Left out**.
+
+A connection can have one rule for machines.
+
+## Add a single record
+
+Choose **New record** on the page. A record points to a machine, whose address it follows, or to an address or another
+name. The type follows from the target: `A` for IPv4, `AAAA` for IPv6, `CNAME` for a name. A name without the zone
+is relative to it, and `@` is the zone itself.
+
+Both kinds of record become steps of the job `dns-records`, which Proxer creates with the first one:
+
+```yaml title="jobs/dns-records.yaml"
+id: dns-records
+name: DNS records
+stages:
+  - name: DNS records
+    steps:
+      - name: Records for machines
+        action: dns-machines
+        target: home-dns          # the connection
+        hosts: {all: true, exclude: [test01]}
+      - name: nas
+        action: dns-record
+        target: home-dns
+        options: {name: nas, value: 10.0.0.20}
+      - name: www
+        action: dns-record
+        target: home-dns
+        options: {name: www, vm: web01}
+```
+
+You can put the same steps into any other job, for example right after the step that rolls out the machine. A name can
+be wanted in one place only: one job, the connection or an app. A single record wins over the record of a machine with
+the same name. [Parameters](/automation/jobs/#parameters) do not work in these steps.
+
+## Check and apply
+
+Saving a record changes nothing on the DNS server. That happens when the job runs, or with **Apply**.
+
+<Tabs>
+<TabItem label="Web UI">
+
+On <Ui path="Network > DNS records" />, choose **Check** or **Apply** on the connection. Proxer opens the run.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer dns check home-dns
+proxer dns apply home-dns          # add --keep to remove nothing
+```
+
+Without a name, both work on every enabled DNS connection.
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "dns-check", "target": "home-dns"}'
+```
+
+Use `dns-apply` to apply. Leave `target` out for every enabled DNS connection.
+
+</TabItem>
+</Tabs>
+
+The three ways to change the server differ in how much they touch:
+
+| What runs | What it changes | Fails when |
+|---|---|---|
+| The step `dns-record` or `dns-machines` | Its own records only | A record is in conflict, or the machine of a single record has no known address |
+| **Apply** (`dns-apply`) | Everything wanted in the zone, and removes Proxer's records that nothing wants any more | The server cannot be reached or refuses a change. A conflict does not fail it. |
+| **Check** (`dns-check`) | Nothing | The server cannot be reached. Differences do not fail it. |
+
+<Shot name="dns-records-states" alt="The DNS records page of one connection with records in the states ok, missing, different and conflict, the Check and Apply buttons above" caption="Each row says what is wanted, what is on the server when that differs, and where the wish comes from." />
+
+| State | Meaning | An apply |
+|---|---|---|
+| <Lamp tone="ok">ok</Lamp> | The record is there with the wanted value | does nothing |
+| <Lamp tone="warn">missing</Lamp> | There is no such record | creates it |
+| <Lamp tone="drift">different</Lamp> | Proxer's record has another value or TTL | updates it |
+| <Lamp tone="bad">conflict</Lamp> | A record with this name has another value and is not Proxer's | leaves it alone |
+| <Lamp tone="warn">to remove</Lamp> | Proxer's record that nothing wants any more | removes it |
+| <Lamp tone="none">not checked</Lamp> | Added or changed since the last check | depends on the server |
+| <Lamp tone="off">foreign</Lamp> | Any other record in the zone, hidden until you ask for it | never touches it |
+
+DNS records are not part of the [drift check](/machines/drift/). To find changes made by hand, put a step **DNS check**
+or **DNS apply** into a job with a [schedule](/automation/triggers-and-schedules/).
+
+## Conflicts and ownership
+
+Proxer owns a record when it created it or when you took it over. It keeps this list in the workspace folder under
+`.proxer/integrations.json`, which is not in git but is part of [Proxer's backup](/operate/backup/). On Technitium and
+Cloudflare it also writes `managed by Proxer` into the comment of the record, so ownership survives the loss of that
+file. The other products have no comment field.
+
+- **A conflict** stays as it is until you decide. Either remove the wish, or choose **Take over…** in the menu of the
+  row. Proxer reads the record again, and refuses when it changed since the check. Taking over changes nothing on the
+  server. The next apply sets the wanted value.
+- **A record that already has the wanted value** is <Lamp tone="ok">ok</Lamp> and marked **not Proxer's**. Proxer will
+  not change or remove it, even when the machine goes away.
+- **A removed connection** leaves all its records on the server.
+
+## When a record is not there
+
+| Symptom | Cause and fix |
+|---|---|
+| The machine is under **Left out** | Proxer knows no address for it. Give it a static address, or start it and check again: with DHCP Proxer has to see it once. |
+| The record stays <Lamp tone="none">not checked</Lamp> | Nothing ran since you saved it. Choose **Apply** or run its job. |
+| Records are not removed, and the log says a file *does not load: no record is removed* | A job or app in the workspace is broken. Proxer removes nothing while it cannot know everything that is wanted. Repair the file. |
+| *the credentials were refused (HTTP 401)* | The secret is wrong or expired. With AdGuard Home, wait some minutes after you corrected it. |
+
+## Records written in the connection
+
+Workspaces from version 0.18 or older can have their records in `integrations/<id>.yaml`. They keep working. **Move
+into a job…** on the page turns them into steps of the job `dns-records`. Nothing changes on the server.

@@ -1,9 +1,142 @@
 ---
 title: Checks
-description: To be written.
-draft: false
+description: Every check Proxer repeats by itself, how to switch it on or change its interval, and who is told about a finding.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+Proxer looks at some things again and again: drift, updates, services, disks, certificates, backups. One page shows for
+each check whether it is on, what it found last, and who hears about it.
+</p>
 
-This page is being written.
+Open <Ui path="Activity > Checks" />. A check only looks. None of them changes a machine, with two exceptions that are
+jobs at the same time: **Certificates** renews what is due, and **Backups** makes backups.
+
+<Shot name="checks-page" alt="The Checks page with the checks for drift, updates, service checks, disk space, certificates, backups, restore tests and Proxer itself, their intervals, last results and notification channels" caption="The word nobody in the last column means that a finding stays on this page." />
+
+## The checks
+
+| Check | Question | On a new installation |
+|---|---|---|
+| **Drift** | Do Proxmox and the machines still match the workspace? See [Drift](/machines/drift/). | every 15 minutes |
+| **Updates and vulnerabilities** | Which packages and container images have updates, and which known vulnerabilities are there? See [Updates](/machines/updates/). | every day |
+| **Service checks** | Do the services of the modules answer? See [Service checks](/software/service-checks/). | every 5 minutes |
+| **Disk space** | Is a disk or storage almost full? | off |
+| **Certificates** | Is a certificate due? See [Certificates](/network/certificates/). | every night, once there is a certificate that renews itself |
+| **Backups** | Were the machines backed up? See [Back up your machines](/storage/machine-backups/). | off until you set backups up |
+| **Restore tests** | Does a backup really work? See [Restore tests](/storage/restore-tests/). | off |
+| **Proxer itself** | Is there a newer release? It is not installed by itself. | every day |
+
+If you installed Proxer before the update check was on by default, yours may be off. Look at the page once after an
+update.
+
+## Switch a check on or change it
+
+There are two kinds of switches, and the column **How often** shows which one a check has:
+
+- **An interval.** Choose one from the list, or **another interval…** for any number. `off` switches the check off. This is
+  a setting of Proxer, so only an admin can change it.
+- **A job.** Disk space, backups and restore tests are ordinary jobs with a schedule. The checkbox enables or disables the
+  job. For disk space and restore tests, **Switch on** creates the job. Everybody who may edit jobs can do that.
+
+A change is saved at once, as a commit.
+
+If a job does more than the check, the row says so. Switching the check off then stops the other steps of that
+job as well. The other way round, a job of your own with a fitting step appears in the row, for example a nightly job
+with a **Drift check**.
+
+The intervals are in the settings file:
+
+```yaml title="proxer.yaml (excerpt)"
+drift_interval_min: 15            # minutes, 0 = off
+service_check_interval_min: 5     # minutes, 0 = off
+updates_interval_hours: 24        # hours, 0 = off
+release_check_hours: 24           # hours, 0 = off
+```
+
+A shorter interval costs little for service checks. The update check is the most expensive one, because each machine
+refreshes its package lists. Once a day is enough.
+
+## Who is told
+
+A check without a listener is only useful to somebody who opens the page. The column **Who is told** shows the
+notification channels that hear of a finding. An amber *nobody* means that the check is on and nobody does.
+
+<Steps>
+
+1. Open <Ui path="Settings > Notifications" /> and add a [channel](/setup/notifications/), or edit one.
+
+2. Select the events you want to hear of:
+
+   | Check | Event |
+   |---|---|
+   | Drift | **New drift** |
+   | Updates and vulnerabilities | **New updates** (not selected by default), **New vulnerabilities** |
+   | Service checks | **Service does not answer** |
+   | Disk space | **Disk almost full** |
+   | Certificates | **Certificate renewal failed** |
+   | Backups | **Backup failed** |
+   | Restore tests | **Restore test failed** |
+   | Proxer itself | **New release of Proxer** |
+
+3. Save, and return to **Checks**. The name of the channel is in the row now.
+
+</Steps>
+
+You are told about news, not about states. Drift, an update or a full disk that was reported once is not reported
+again by the next check, as long as it stays. Look at the pages themselves from time to time for what is still
+open.
+
+For disk space, certificates, backups and restore tests, a channel with **Any run failed** counts too, because a finding
+fails the run.
+
+## The space check
+
+A full disk is among the most common reasons for a service to stop. The space check reads how full the disks of the machines and
+the storages of Proxmox are, and fails when one is over the limit. **Switch on** creates this job:
+
+```yaml title="jobs/disk-space.yaml"
+id: disk-space
+name: Disk space
+stages:
+  - name: check
+    steps:
+      - name: Disk space
+        action: space-check
+        hosts: {all: true}
+        options: {max_used: 85}
+triggers:
+  schedules: ["0 * * * *"]
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `max_used` | `85` | A disk or storage that is this full, in percent, fails the check |
+| `storages` | `true` | Also look at the storages of Proxmox |
+
+For a machine that is meant to be fuller, exclude it from this step and add a second step for it with its own limit.
+
+What to know about the numbers:
+
+- Proxer runs `df` over SSH. Nothing is installed on the machine.
+- Local file systems count, network shares do not. File systems that share the space of one pool count once.
+- A disk is reported once. It is reported again only after it was at least 2 points below the limit in between, so a disk
+  that moves around the limit does not send a message every hour.
+- A machine that is switched off in the workspace is left out. One that should run and cannot be reached fails the step.
+
+The results are under <Ui path="Storage and backups > Storage" /> in the card **Disks of the machines**. **Check now** there
+asks at once, with the limit of 85%.
+
+As the first step of a job, a space check protects the ones after it. The template
+[Weekly upgrade with a pilot machine](/automation/jobs/#create-a-job) uses it that way: no upgrade starts on a disk that is almost full.
+
+## Read the checks from a script
+
+```bash title="On your computer"
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa/api/checks
+```
+
+The answer has one entry per check with its last result. An account that is limited to some machines cannot read this list,
+and does not see the page.

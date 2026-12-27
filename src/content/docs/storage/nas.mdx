@@ -1,9 +1,251 @@
 ---
-title: Nas
-description: To be written.
-draft: false
+title: Storage on a NAS
+description: Create datasets, volumes, NFS shares and SMB shares on TrueNAS from Proxer, and give your machines access to them.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+Proxer creates datasets, volumes and shares on a TrueNAS that already runs, and keeps their settings in the workspace.
+It also adds a machine to the clients of an NFS share and mounts the share there.
+</p>
 
-This page is being written.
+The folders you want stand in the workspace as steps of a [job](/automation/jobs/). TrueNAS is read live. A **check**
+compares the two, an **apply** creates what is missing and corrects the settings of what is Proxer's.
+
+Proxer never deletes a dataset, a volume or your files on a NAS. The only things it removes there are shares it created
+or took over, and the oldest copies of [its own backups](/operate/backup/) if you store them on the NAS.
+
+## Connect TrueNAS
+
+You need TrueNAS 25.10 or newer, reachable over `https`. Proxer uses its WebSocket API.
+
+<Steps>
+
+1. In TrueNAS, create a user for Proxer with the role **Sharing Admin**, and an API key for this user. The role
+   **Readonly Admin** is enough if Proxer should only look.
+
+2. Store the key under <Ui path="Building blocks > Secrets" />, for example as `truenas/api-key`.
+
+3. Open <Ui path="Settings > Connections" />, choose **New connection** and the type **TrueNAS**. Enter the address,
+   for example `https://10.0.0.10`, the name of the TrueNAS user, and the secret.
+
+4. Decide how Proxer trusts the certificate. The one TrueNAS makes itself is issued for `localhost`, so the name does
+   not match. Install a certificate with the right name and paste its CA into the connection, or switch the
+   verification off.
+
+5. Choose **Test connection**, then **Create connection**.
+
+</Steps>
+
+:::caution
+Never send the API key over plain `http`, not even for a test with `curl`. TrueNAS revokes a key it receives that way.
+:::
+
+## The Storage page
+
+<Ui path="Storage and backups > Storage" /> shows all places where data lies:
+
+- **Proxmox storages** of each node, with their free space.
+- **Disks of the machines**, from the last [space check](/automation/checks/#the-space-check).
+- Each connected NAS, with its pools. Open it for the utilization, the temperature and throughput of the disks, the
+  alerts of TrueNAS, and what Proxer manages there.
+
+These values are read when you open the page. Proxer stores no history of them.
+
+<Shot name="storage-nas" alt="The page of a NAS connection with pool usage, disks, and the lists of datasets, volumes, NFS shares and SMB shares with their states" caption="Every dataset and share shows whether it is as wanted, and which job wants it." />
+
+## Create a folder with a share
+
+<Steps>
+
+1. Open the NAS on the page **Storage** and choose **New NFS share** or **New SMB share**.
+
+2. Enter the path, for example `/mnt/tank/media`. Keep the option to create the dataset selected if it does not exist
+   yet. Datasets above it are created as well.
+
+3. For NFS, choose who may mount it: machines of Proxer, single addresses, networks, or everyone. For SMB, enter the
+   name of the share.
+
+4. Save. The folder becomes a step of the job `nas-shares`, which Proxer creates with the first one.
+
+5. Choose **Apply**, or run the job. The dataset and the share are created on the NAS.
+
+</Steps>
+
+```yaml title="jobs/nas-shares.yaml"
+id: nas-shares
+name: NAS shares
+stages:
+  - name: NAS shares
+    steps:
+      - name: media
+        action: nas-share
+        target: nas                     # the connection
+        options:
+          path: /mnt/tank/media
+          quota_gib: 500
+          nfs:
+            machines: [web01]           # Proxer looks up the address
+            networks: [10.0.0.0/24]
+          smb:
+            name: Media
+            readonly: true
+```
+
+One step holds one folder with everything that belongs to it. You can move it into another job, for example in front of
+the step that rolls out the machine that needs the folder. [Parameters](/automation/jobs/#parameters) do not work in it.
+
+| Option | Default | What it does |
+|---|---|---|
+| `path` | required | The folder on the NAS: `/mnt/`, the pool, the name. |
+| `dataset` | `true` | Create the dataset if there is none. With `false` the path is a folder inside a dataset, and it has to exist. |
+| `comment` | empty | The description on the NAS. |
+| `quota_gib` | none | The most the dataset may take. |
+| `compression` | `inherit` | `inherit`, `off`, `lz4` or `zstd`. |
+| `preset` | from the shares | What the dataset is prepared for: `generic`, `nfs`, `smb` or `multiprotocol`. It counts only when the dataset is created. |
+| `nfs` | none | An NFS share for the folder. |
+| `smb` | none | An SMB share for the folder. |
+
+A dataset that exists already stays as it is. This step does not change its quota or its compression.
+
+### Who may mount an NFS share
+
+| Field of `nfs` | What it does |
+|---|---|
+| `machines` | Machines of Proxer. The address is looked up at every check and apply, so a new address reaches the NAS with the next apply. |
+| `clients`, `networks` | Other addresses or host names, and networks in CIDR notation. |
+| `everyone` | `true` opens the share to every address. It excludes the three above. |
+| `readonly` | Clients can only read. |
+| `access` | `squash`: root of the client has no special rights on the NAS. `root`: it stays root. `all`: everyone acts as the user in `map_user`. |
+
+In the form, `access` reads **Normal (root has no special rights)**, **Root stays root** and **Everyone acts as one
+user**. Services that hand their data folder to their own account need `root`. Databases and the backup server are
+examples.
+
+For SMB, `smb` takes `name`, `readonly`, `browsable` and `purpose` (`default`, `multiprotocol` or `timemachine`). Who may
+log in to an SMB share is decided by the users and the permissions on TrueNAS. Proxer does not manage them.
+
+Proxer starts the NFS or SMB service on TrueNAS when a share needs it. To prevent that, set `manage_services: false` in
+the connection.
+
+## Create a volume
+
+A volume is a block device in a pool, for example for an iSCSI target you set up in TrueNAS. Choose **New dataset or
+volume**, then the kind volume, a name and a size. Volumes are saved in the connection, not in a job:
+
+```yaml title="integrations/nas.yaml (excerpt)"
+config:
+  datasets:
+    - name: tank/disks/db01
+      kind: volume
+      size_gib: 100
+      sparse: true          # take the space when it is written
+```
+
+**Apply** creates it. A volume only grows: a smaller `size_gib` than the volume has is not applied.
+
+## Mount an NFS share on a machine
+
+The hub module `nfs` mounts shares. Its form in the machine knows the shares of your NAS.
+
+<Steps>
+
+1. Make sure the machine is a saved VM with a known address. An unprivileged container cannot mount NFS.
+
+2. Open the machine, add the module `nfs`, and look at **Shares on your NAS** in its form.
+
+3. Choose **Add** for a share the machine may already mount. For any other share choose **Open to web01 and add** (with
+   the name of your machine). Proxer adds the machine to the clients of the share and starts an apply on the NAS at once.
+
+   For a new folder choose **New share…**, then **Create on the NAS and add**. The new share is open to this machine
+   only, and root stays root.
+
+4. Save the machine and [roll it out](/machines/rollout/). The module installs the NFS client and mounts the share.
+
+</Steps>
+
+What stands in the machine afterwards is one line per mount:
+
+```yaml title="vms/web01.yaml (excerpt)"
+modules:
+  - id: nfs
+    inputs:
+      mounts: |
+        10.0.0.10:/mnt/tank/media /mnt/media
+```
+
+Check it on the machine with `findmnt /mnt/media`.
+
+## Check and apply
+
+<Tabs>
+<TabItem label="Web UI">
+
+On the page of the NAS, choose **Check** or **Apply**. Proxer opens the run.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer nas check nas
+proxer nas apply nas               # add --keep to remove no share
+```
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "nas-check", "target": "nas"}'
+```
+
+Use `nas-apply` to apply.
+
+</TabItem>
+</Tabs>
+
+| State | Meaning | An apply |
+|---|---|---|
+| <Lamp tone="ok">ok</Lamp> | On the NAS as wanted | does nothing |
+| <Lamp tone="warn">missing</Lamp> | Not on the NAS | creates it |
+| <Lamp tone="drift">different</Lamp> | Proxer's, with other settings | corrects it |
+| <Lamp tone="bad">conflict</Lamp> | A share for this folder exists, is not Proxer's and has other settings | leaves it alone |
+| <Lamp tone="bad">error</Lamp> | The wish cannot be worked out, for example a machine without a known address | leaves it alone |
+| <Lamp tone="warn">to remove</Lamp> | Proxer's share that was deleted from the connection | removes the share, the files stay |
+| <Lamp tone="off">foreign</Lamp> | Everything else on the NAS | never touches it |
+
+When anything in an apply fails, that apply removes no share.
+
+The NAS is not part of the [drift check](/machines/drift/). To watch it, put a step **NAS check** into a job with a
+[schedule](/automation/triggers-and-schedules/).
+
+## Take over what is there
+
+**Take over…** in the menu of a foreign dataset or share writes it into the job `nas-shares` exactly as it is, so the
+next apply finds nothing to do. From then on Proxer corrects its settings. An entry with settings that Proxer has no
+field for cannot be taken over. It stays foreign.
+
+Ownership is recorded in `.proxer/integrations.json`, together with the ID of the NAS. After you connect a different
+NAS under the same name, nothing on it counts as Proxer's.
+
+## Remove a share
+
+Deleting the step of a folder, or the whole job, changes nothing on the NAS. The dataset and its shares stay and are
+shown as not managed. Remove them in TrueNAS if you no longer need them.
+
+A share that is written in the connection behaves differently: after you delete it there, the next apply removes the
+share from the NAS. Its files stay.
+
+## Updates of TrueNAS
+
+The page <Ui path="Machines > Updates" /> shows when TrueNAS offers an update for itself. Proxer asks again after
+6 hours, or when you choose **Check the NAS**. It does not install the update. Do that in TrueNAS.
+
+## Folders written in the connection
+
+Workspaces from version 0.17 or older have their shares in `integrations/<id>.yaml`. They keep working. **Move into a
+job…** turns them into steps of the job `nas-shares`. Nothing changes on the NAS.

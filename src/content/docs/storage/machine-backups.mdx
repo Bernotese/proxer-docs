@@ -1,9 +1,278 @@
 ---
-title: Machine backups
-description: To be written.
-draft: false
+title: Back up your machines
+description: Set up nightly backups of VMs and containers with Proxmox Backup Server or a plain storage, and set how many are kept.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+At the end of this page every machine is backed up each night, old backups are thinned out, and you are told when a
+backup fails. Proxer can build the backup server for this itself.
+</p>
 
-This page is being written.
+This page is about whole VMs and containers. Proxer's own data (the workspace, the secrets, the users) has a separate
+backup: [Back up Proxer](/operate/backup/). You need both.
+
+## How it works
+
+Proxmox makes the backups with its own tool, `vzdump`. Proxer starts it, follows it, sets the rules for keeping backups
+and watches how old the newest one is.
+
+```mermaid
+flowchart TD
+  proxer[Proxer] -->|starts the backup| pve[Proxmox VE]
+  pve -->|writes the backup| pbs[Proxmox Backup Server]
+  proxer -->|sets retention and verification| pbs
+  pbs -->|stores blocks over NFS| nas[(Dataset on the NAS)]
+```
+
+There are two ways to store them:
+
+| | Proxmox Backup Server | A storage of Proxmox |
+|---|---|---|
+| Space | Equal blocks are stored once, over all machines and days | Every backup is a whole archive, compressed with zstd |
+| Old backups | Thinned out by the server, by your numbers | Nothing thins them out until you set it up in Proxmox |
+| Verification | Every new backup, and again after 30 days | None |
+| Backup before app and image updates | Yes | No, those updates require a connected backup server |
+| What it takes | A small VM and a share or disk for the data | A storage that may hold backups |
+
+Take the backup server unless you only have a few small machines.
+
+## Set up a backup server
+
+You need a free fixed address for a new VM, and a place for the data. That is one of these:
+
+- A connected [TrueNAS](/storage/nas/). Proxer creates a dataset and an NFS share that only the backup server may mount.
+- An NFS share that exists, on any NAS. It has to be empty and must not restrict root (`no_root_squash`). Proxer changes
+  nothing on that NAS.
+
+Leave the ZFS deduplication of the NAS off for this dataset. The backup server has already removed the duplicates, and
+the table in memory would only cost.
+
+<Steps>
+
+1. Open <Ui path="Storage and backups > Backups" /> and choose **Set up a backup server…**.
+
+2. Fill in the three parts of the form: where the data goes, the address of the new machine, and when backups run and
+   how many are kept. The machine gets 2 cores, 4 GB of memory and a 32 GB disk unless you change that. Next to the form
+   you read what Proxer will write.
+
+3. Choose **Create and start now**. Proxer saves everything in the workspace and starts the job `backup-setup`. With
+   **Create the jobs only** you can read the job first and run it yourself.
+
+4. Wait for the first steps on the card **Setup of …**. It checks them again every 15 seconds. The server creates 65,536
+   folders for a new datastore. On hard disks that can take up to an hour. If the run ends before that, run the job
+   again: it continues where it was.
+
+5. Connect the server to Proxmox. Only root on the Proxmox host may add a storage, so this step is yours. Choose
+   **1. Copy the command**, run it in the shell of the host, then choose **2. Copy the password** and paste it when the
+   command asks.
+
+6. Choose **Back up all machines now** for the first backup. It takes the longest, later ones store only what changed.
+
+</Steps>
+
+<Shot name="backups-setup-guide" alt="The card Setup of pbs on the Backups page with the steps dataset and share, machine, backup server, storage in Proxmox, schedule and first backup, some done and one to do" caption="The guide shows the command for the Proxmox host when its turn has come." />
+
+The command on the host creates a role `ProxerBackup` with the rights `VM.Backup`, `Datastore.AllocateSpace` and
+`Datastore.Audit`. It gives this role to Proxer's token for Proxer's pool and this one storage, and adds the backup
+server with its fingerprint. The password is not part of the command.
+
+### What Proxer writes
+
+| Where | What |
+|---|---|
+| `vms/pbs.yaml` | The VM, with the hub module `proxmox-backup-server` |
+| `integrations/pbs.yaml` | The connection to the server, at port 8007 |
+| `jobs/backup-setup.yaml` | Builds all of it: template, share, VM, rules of the server. Run it again after you change something in it. |
+| `jobs/backup-machines.yaml` | The nightly backup of all machines, at 02:00 unless you chose another time |
+| Secret store | Two generated passwords, `pbs/proxer` and `pbs/proxmox` |
+
+`pbs` is the name you gave the machine in the form.
+
+### Use a backup server you already have
+
+<Steps>
+
+1. On the backup server, create an account for Proxer, for example `proxer@pbs`. Give it the role **DatastoreAdmin** on
+   the datastore and **Audit** on `/system`. An API token works too.
+
+2. Store the password or token under <Ui path="Building blocks > Secrets" />.
+
+3. Under <Ui path="Settings > Connections" />, choose **New connection** and the type **Proxmox Backup Server**. Enter
+   the address with port 8007 and the account with its realm. For a token the user name is `proxer@pbs!name`. Paste
+   the certificate of the server as the CA, unless its name matches a trusted certificate.
+
+4. Open the page **Backups**. The card with the remaining steps appears there.
+
+</Steps>
+
+## Back up without a backup server
+
+<Steps>
+
+1. In Proxmox, open **Datacenter > Storage**, edit a storage of the type Directory, NFS or SMB/CIFS, and add **Backup** to
+   its content. Take one that is not on the disk the machines are on.
+
+2. On the page **Backups**, look at the card **Without a backup server**. Proxmox hides a storage from Proxer that it may
+   not use. Enter the ID of the storage (under **Another storage?** if the card names one already), choose **Show the
+   command**, run the command once as root on the host, and choose **Refresh**.
+
+   If no pool is set in Proxer's settings, the right covers every machine on Proxmox. The card says so.
+
+3. Choose **Back up all now**.
+
+4. Create a job for the schedule:
+
+   ```yaml title="jobs/backup-machines.yaml"
+   id: backup-machines
+   name: Back up the machines
+   stages:
+     - name: Backup
+       steps:
+         - name: All machines
+           action: vm-backup
+           hosts: {all: true}
+           options: {storage: backup-disk}     # the ID of the storage in Proxmox
+   triggers:
+     schedules: ["0 2 * * *"]
+   ```
+
+5. Thin out old backups in Proxmox. Proxer never deletes a backup, and a full storage makes the next one fail. For
+   example, as a cron job of root:
+
+   ```bash title="On the Proxmox host"
+   pvesm prune-backups backup-disk --keep-last 7
+   ```
+
+   This counts for every backup on the storage, including machines that Proxer does not manage.
+
+</Steps>
+
+## What is in a backup
+
+A run backs up every VM and container that Proxer manages, one after the other, while they keep running. When one
+fails, the others are still backed up. The run then counts as failed.
+
+| Part | In the backup? |
+|---|---|
+| Disks of a VM | Yes, except those excluded from backups in Proxmox |
+| Root disk of a container | Yes |
+| Further volumes of a container | Only with **Backup** switched on for the volume |
+| Folders mounted from a NAS | No. Use snapshots and replication of the NAS. |
+| The machine of the backup server itself | No. It cannot store its own frozen disk. |
+| [Physical hosts](/machines/physical-hosts/) | No. Use the hub module `restic-backup` on them. |
+
+A backup of a running machine holds its disks as they were at one moment. A database restored from it recovers as it
+would after a power cut. If you want a dump as well, use the hub module `database-dumps`: the dumps lie on the disk and
+are part of the backup.
+
+If the VM of the backup server is lost, run `backup-setup` again. Proxer builds it anew, and it takes over the datastore
+with all backups. Its certificate is new, so run the command from the card on the Proxmox host once more.
+
+## See whether it works
+
+<Shot name="backups-machines" alt="The Backups page with a table of machines, the state and age of the newest backup, the schedule and the last restore test, and the card of the backup server" caption="Machines that need attention stand at the top." />
+
+| State | Meaning |
+|---|---|
+| <Lamp tone="ok">backed up</Lamp> | The newest backup is young enough |
+| <Lamp tone="warn">overdue</Lamp> | The newest backup is older than 48 hours (`warn_hours` of the connection) |
+| <Lamp tone="bad">damaged</Lamp> | The newest backup failed the verification |
+| <Lamp tone="bad">no backup</Lamp> | None on any storage Proxer can see |
+| <Lamp tone="none">unknown</Lamp> | A storage could not be read, or there is none |
+| <Lamp tone="off">not needed</Lamp> | The backup server itself, or a machine that is not on Proxmox yet |
+
+A failed backup is sent to your [notification channels](/setup/notifications/) as the event **Backup failed**. That you
+have backups does not prove that they work. A [restore test](/storage/restore-tests/) does.
+
+## Back up now
+
+<Tabs>
+<TabItem label="Web UI">
+
+Choose **Back up all now** at the top of the page **Backups**, or **Back up now** in the menu of a machine.
+
+</TabItem>
+<TabItem label="CLI">
+
+```bash title="In the Proxer container"
+proxer vm-backup web01             # without a name: all machines
+```
+
+Add `--storage backup-disk` when no backup server is connected.
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "vm-backup", "target": "web01"}'
+```
+
+</TabItem>
+</Tabs>
+
+## How many backups are kept
+
+The backup server deletes old backups by the numbers in the step `pbs-apply` of the job `backup-setup`. Change them
+there and run the job:
+
+```yaml title="jobs/backup-setup.yaml (excerpt)"
+- name: Retention and checks
+  action: pbs-apply
+  target: pbs
+  options:
+    keep: {daily: 7, weekly: 4, monthly: 3}
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `keep` | 7 daily, 4 weekly, 3 monthly | Backups kept for each machine. `last` and `yearly` are possible too. |
+| `prune_schedule` | `04:30` | When old backups are removed |
+| `gc_schedule` | `sat 05:30` | When their space is freed (garbage collection) |
+| `verify_schedule` | `sun 06:30` | When backups are verified |
+| `verify_days` | `30` | A backup is verified again after this many days |
+| `verify_new` | `true` | Verify each backup right after it was made |
+
+The times are calendar events of Proxmox, not cron. What the job does not set comes from the connection. Removed
+backups free their space only with the next garbage collection, so the datastore does not shrink at once.
+
+**Check** on the card of the server compares the rules, **Apply** sets them. Proxer changes only its own two jobs on the
+server, named `proxer-<datastore>`. If another retention job exists for the same datastore, the check reports it, because
+both delete backups.
+
+### Who can delete a backup
+
+Proxer has no function that deletes a backup. The account Proxmox logs in with, `pve@pbs`, can write and read backups
+but not remove them. So somebody who takes over the Proxmox host cannot delete them. Somebody who controls Proxer can
+change the retention, and with it what the server deletes. Keep a second copy outside the house for data you cannot
+lose.
+
+## The backup before a replace
+
+Some changes of a VM are only possible by building it anew. Such a [replace](/machines/rollout/) deletes the VM with all
+its disks. Before you confirm it, Proxer looks up the newest backup of the VM and shows it in the plan. It only looks: it
+does not make a backup.
+
+| Found | Meaning |
+|---|---|
+| `current` | A backup that is at most 24 hours old |
+| `stale` | The newest backup is older |
+| `missing` | The storages were read and hold none |
+| `unknown` | A storage could not be read |
+
+A backup that failed its verification does not count. What follows from the answer is set under
+<Ui path="Settings > Settings" /> in **Backup before a VM is replaced**, the age in **Current means at most (hours)**:
+
+| `replace_backup` | What happens |
+|---|---|
+| `warn` (default) | The replace you confirmed is carried out. The log warns if the backup is not current. |
+| `block` | Without a current backup the VM is not replaced and stays as it is. `unknown` blocks too. |
+| `off` | Proxer does not look. |
+
+`block` is the safer choice once your nightly backups run. The answer is `unknown` as long as Proxer has no right on the
+backup storage. The command from the setup grants it.

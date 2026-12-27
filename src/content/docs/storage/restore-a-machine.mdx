@@ -1,9 +1,139 @@
 ---
 title: Restore a machine
-description: To be written.
-draft: false
+description: Put a VM or container back to the state of one of its backups, in place, and get back if the restore was a mistake.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+A restore puts a machine back to one of its backups. It keeps its VM ID, and Proxer saves the current state first, so
+that you can undo the restore the same way.
+</p>
 
-This page is being written.
+A restore overwrites the machine. What was written to it after the backup is gone from it, and so are its snapshots in
+Proxmox. Files on a NAS are not part of a backup and stay as they are.
+
+To restore Proxer itself, see [Restore Proxer](/operate/restore/).
+
+## Before you start
+
+- You need a [backup of the machine](/storage/machine-backups/). An account limited to some machines also needs the
+  right to delete this one. A token whose [deletions need approval](/automation/runs-and-history/#approve-a-deletion)
+  only asks for the restore.
+- The machine is off during the restore. How long that takes depends on the size of its disks.
+- The backup storage needs room for one more backup, and the storage of the machine for its disks.
+- Not sure whether the backup is good? Run a [restore test](/storage/restore-tests/) first. It leaves the machine alone.
+
+## Restore
+
+<Tabs>
+<TabItem label="Web UI">
+
+<Steps>
+
+1. Open <Ui path="Storage and backups > Backups" /> and choose **Restore…** in the menu of the machine.
+
+2. Choose the **Backup**. The list shows time, size and storage. Backups that failed the verification are not offered.
+
+3. Leave **Back up the current state first** selected. Clear it only for a machine that is broken anyway: its current
+   state is lost then.
+
+4. Type the name of the machine and choose **Restore**. Proxer opens the run.
+
+</Steps>
+
+<Shot name="backups-restore-dialog" alt="The dialog Restore docs01 with a selected backup, the option Back up the current state first, and the field to type the name of the machine" />
+
+</TabItem>
+<TabItem label="API">
+
+There is no CLI command for a restore. Read the IDs of the backups, then start the run:
+
+```bash title="On your computer"
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa/api/backups
+
+curl -X POST https://proxer.home.arpa/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"action": "vm-restore", "target": "docs01",
+       "options": {"backup": "pbs:backup/vm/120/2026-12-20T01:00:04Z", "allow_overwrite": true}}'
+```
+
+`backup` is the `volid` from the first answer. Without `allow_overwrite` the request is refused.
+
+</TabItem>
+</Tabs>
+
+A job cannot restore a machine. A restore is always started by hand, or by a client of the API with the right to do it.
+
+## What the run does
+
+```mermaid
+flowchart TD
+  check[Check everything that can be known] -->|fine| off[Shut the machine down]
+  check -->|something is wrong| refused[Refused, the machine keeps running]
+  off --> save[Back up the current state]
+  save -->|failed| again[Start the machine again, nothing overwritten]
+  save -->|done| restore[Restore the backup in place]
+  restore --> start[Start, log in, ask the service checks]
+  start --> compare[Compare with the workspace]
+```
+
+1. **Check.** Free space, the configuration in the backup, disks that no backup holds. Whatever would go wrong is refused
+   while the machine still runs.
+2. **Save the current state.** The machine is shut down first, so nothing it writes gets lost between this backup and the
+   restore. The backup appears in the list with the note *before a restore*.
+3. **Restore.** The hardware, the name and the network cards are those of the backup. From here on a cancel has no
+   effect, because half a restore is no machine.
+4. **Start.** Proxer waits up to 10 minutes until it can log in and asks the [service checks](/software/service-checks/). A machine that was off
+   and that the workspace wants off stays off.
+5. **Compare.** The files in the workspace are not changed by a restore.
+
+## After the restore
+
+Look at two things:
+
+- **The bar with open changes.** Where the workspace is newer than the backup, for example with more memory or another
+  module, the difference shows up there. The next rollout applies it. If you want the old state to stay, change the
+  machine in the workspace.
+- **Its apps.** An app that was updated after the backup runs in its old version again. Proxer notices that and leaves it
+  there until you update the app. To stay on the old version, save the app with it.
+
+## Undo a restore
+
+Restore again and choose the backup with the note *before a restore*. The retention of the backup server counts for it
+too, so do not wait for weeks.
+
+## When something fails
+
+| Symptom | What to do |
+|---|---|
+| The run failed during the restore. The machine is off or incomplete, a container may be gone. | Restore the backup of the state before, which the log names. Clear **Back up the current state first** this time. |
+| *the restore would delete …, and no backup holds that* | A container has a volume that is excluded from backups, and Proxmox would delete it. Switch on **Backup** for the volume, roll out, make a backup. |
+| *only root on the Proxmox host can restore this machine* | The machine uses a device or a folder of the host. Restore it in Proxmox: select the storage, **Backups**, **Restore**. |
+| *the machine is protected in Proxmox* or *holds the machine locked* | Remove the protection, or wait for the other task in Proxmox. |
+| *the machine is restored and started, but Proxer cannot log in to it* | The restore itself worked. Open the console in Proxmox and look at the network and the SSH service. |
+| Proxer was restarted during the restore | Nothing to do. Proxmox continues, and Proxer starts a new run that finishes the work. |
+
+A VM keeps disks that are not in the backup. They are attached again as before. Only for containers they are a reason to
+refuse.
+
+### Restore a machine that was deleted in Proxmox
+
+Proxmox shows the backups of a deleted machine only to root, so Proxer cannot restore it.
+
+<Steps>
+
+1. In Proxmox, select the backup storage, then **Backups**, the newest backup of the machine and **Restore**. Use the same
+   VM ID as before.
+
+2. Add the machine to Proxer's pool again under **Datacenter > Permissions > Pools**.
+
+3. Run a plan in Proxer. The machine is found by its VM ID and its tag, which are part of the backup.
+
+</Steps>
+
+### Restore the backup server
+
+The backup server is not in its own backups. Run the job `backup-setup` again: Proxer builds the VM anew and it takes
+over the datastore. See [Back up your machines](/storage/machine-backups/#what-is-in-a-backup).

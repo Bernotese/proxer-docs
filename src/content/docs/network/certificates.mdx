@@ -1,9 +1,188 @@
 ---
 title: Certificates
-description: To be written.
-draft: false
+description: Get certificates from Let’s Encrypt over DNS, let Proxer renew them every night, and bring them to machines and the proxy.
 ---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+Proxer gets certificates from Let’s Encrypt, keeps them in the secret store and renews them before they expire. A job of
+yours then brings the new files to the machines or the proxy that use them.
+</p>
 
-This page is being written.
+This page is about certificates for **your services**. The certificate of Proxer's own web UI is set on the page
+[Proxer service](/operate/service/).
+
+## How it works
+
+Let’s Encrypt issues a certificate to whoever can put a given value into the DNS of the domain (the DNS-01 challenge).
+Proxer does that through one of your [DNS connections](/network/dns/). The machines do not have to be reachable from the
+internet, and wildcards work.
+
+```mermaid
+sequenceDiagram
+  participant P as Proxer (Certbot)
+  participant D as Your DNS provider
+  participant L as Let’s Encrypt
+  participant S as Secret store
+  P->>L: Ask for *.example.org
+  L-->>P: Value for the TXT record
+  P->>D: Set _acme-challenge.example.org
+  P->>D: Ask the name servers until all have it
+  P->>L: Ready
+  L->>D: Look up the record
+  L-->>P: Certificate
+  P->>D: Remove the record
+  P->>S: Certificate, key and chain in one write
+```
+
+You need
+
+- a domain that is yours and whose zone is answered by name servers on the internet. A name such as `home.arpa` does not
+  work with Let’s Encrypt.
+- a DNS connection that can set TXT records: **Cloudflare** or **Technitium**. The names of the certificate have to lie in its
+  zone.
+
+A setup where `_acme-challenge` is a CNAME into another zone is not supported.
+
+## Issue a certificate
+
+<Steps>
+
+1. Open <Ui path="Network > Certificates" /> and choose **New certificate**. Enter an **ID**, for example `web`.
+
+2. Enter the **Domains**, one per line. A wildcard does not cover the bare domain, so list both `example.org` and
+   `*.example.org`.
+
+3. Choose the **DNS connection**.
+
+4. Leave **Use Let’s Encrypt staging** on for the first try, and choose **Save & issue**. The run shows Certbot's output
+   and what happened in DNS. The result is a certificate that no browser trusts.
+
+5. When the run succeeded, switch staging off and choose **Save & issue** again. The real certificate takes the place of
+   the test certificate, in the same secret.
+
+</Steps>
+
+:::caution
+Outside staging, Let’s Encrypt allows 5 certificates per week for the same set of names, and 5 failed validations per
+name and hour. That is why a new certificate starts with staging, and why **Renew now…** asks first.
+:::
+
+The definition is a file in the workspace. Saving it issues nothing.
+
+```yaml title="certificates/web.yaml"
+id: web
+domains:
+  - example.org
+  - '*.example.org'
+dns: cloudflare            # the connection
+staging: false
+deploy: roll-out-certs     # optional: the job after a renewal
+```
+
+The certificate itself is in the [secret store](/software/secrets/), in the entry `certs/web` unless you name another
+**Target secret**. The value is the certificate, the field `private_key` its key, and the field `chain` holds the
+intermediate certificates.
+
+### Settings of a certificate
+
+| Field | Default | Meaning |
+|---|---|---|
+| **Key type** (`key_type`) | `ecdsa` | ECDSA P-256, or `rsa` with 2048 bit for old clients. |
+| **Profile** (`profile`) | the CA's default | An ACME profile such as `tlsserver` or `shortlived`, which decides the lifetime. |
+| **Renew days before expiry** (`renew_days_before`) | `30` | At most half the lifetime is used. |
+| **DNS wait** (`propagation_seconds`) | `10` | The least time between setting the record and going on. |
+| **Account e-mail** (`email`) | from the settings | Optional. Let’s Encrypt no longer sends mails about expiry. |
+| **Environment for a new entry** (`secret_env`) | `default` | The environment of the secret. It has to allow jobs. |
+| **After a renewal, run the job** (`deploy`) | none | See below. |
+| **Renew automatically** (`enabled`) | on | Off: the nightly run skips this certificate. |
+| **ACME server** (`server`, `server_ca`) | Let’s Encrypt | The directory URL of another CA such as step-ca, and the CA of its own TLS certificate. |
+| **Ask the zone's name servers** (`propagation_check`) | on | After the wait, Proxer asks every name server of the zone until all have the record, for up to 3 minutes. Switch it off when they answer differently inside your network. |
+
+## Renewal
+
+While at least one certificate has **Renew automatically** on, Proxer starts a run every night at 03:43. It renews
+what is inside its renewal window. For the others it lets Certbot ask the CA, which can want an earlier renewal. A failed
+certificate does not stop the others. The run then fails, and the next night tries again.
+
+To do the same by hand, choose **Renew what is due**, or in the container:
+
+```bash title="In the Proxer container"
+proxer cert list                  # state and expiry
+proxer cert renew                 # everything that is due
+proxer cert issue web --force     # this one, even when it is not due
+```
+
+A failed run changes nothing in the secret store: the last certificate stays in use.
+
+<Shot name="certificates-list" alt="The Certificates page with a valid certificate, one that expires soon and one from staging, each with its domains, expiry date and last run" />
+
+| State | Meaning |
+|---|---|
+| <Lamp tone="ok">valid</Lamp> | Not yet in its renewal window |
+| <Lamp tone="warn">expires soon</Lamp> | In its renewal window: the next nightly run renews it |
+| <Lamp tone="bad">expired</Lamp> | Past its last day |
+| <Lamp tone="bad">failed</Lamp> | The last attempt failed. The row says why. |
+| <Lamp tone="none">never issued</Lamp> | Saved, but no run yet |
+
+To hear about a failure, switch on the event for failed certificates in a [notification channel](/setup/notifications/).
+
+## Put a certificate on a machine
+
+The hub module `ssl` writes the files to a machine and reloads the services that use them. Add it to the machine, to the
+[baseline](/software/modules/) or to a step of a job. Its three secrets come from the same entry:
+
+```yaml title="vms/web01.yaml (excerpt)"
+modules:
+  - id: ssl
+    inputs:
+      certificate: ${secret:certs/web}
+      private_key: ${secret:certs/web#private_key}
+      chain: ${secret:certs/web#chain}
+      reload: [nginx]
+```
+
+By default the certificate with its chain goes to `/etc/ssl/proxer/fullchain.pem`, and the key to
+`/etc/ssl/proxer/privkey.pem`, readable by root only. The services are reloaded only when a file changed.
+
+The module does not edit the configuration of your web server. Point it at the two files yourself, for nginx with
+`ssl_certificate` and `ssl_certificate_key`.
+
+## Roll out a renewed certificate
+
+A renewed certificate is in the secret store first. It reaches a machine with the next run of its modules, and the proxy
+with the next **Proxy apply**. To make that happen right after the renewal, create a job and select it under **After a
+renewal, run the job**:
+
+```yaml title="jobs/roll-out-certs.yaml"
+id: roll-out-certs
+name: Roll out certificates
+stages:
+  - name: Web servers
+    steps:
+      - {name: Files, action: configure, hosts: {tags: [web]}, modules: [{id: ssl, inputs: {
+          certificate: "${secret:certs/web}", private_key: "${secret:certs/web#private_key}",
+          chain: "${secret:certs/web#chain}", reload: [nginx]}}]}
+  - name: Proxy
+    steps:
+      - {name: Nginx Proxy Manager, action: proxy-apply, target: npm}
+```
+
+The job starts only when the certificate changed, after the run that renewed it. If other runs are in the way it waits
+for them, also across a restart of Proxer. The row of the certificate links to that run.
+
+## Where the data is
+
+| What | Where | In Proxer's backup |
+|---|---|---|
+| Definition | `certificates/<id>.yaml` in the workspace, in git | yes |
+| Certificate, key, chain | Secret store | yes |
+| ACME account and Certbot's own copies | `/var/lib/proxer/acme`, readable by the user `proxer` only | no |
+
+After a [restore](/operate/restore/) the certificates in the secret store stay in use. The first renewal registers a new
+ACME account.
+
+If you remove a certificate, its secret stays, because machines may still use it. It is no longer renewed.

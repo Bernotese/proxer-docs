@@ -1,9 +1,179 @@
 ---
 title: Runs and history
-description: To be written.
-draft: false
+description: Follow a run, find out why it failed, see what changed in the workspace and who did it, and approve deletions of tokens.
 ---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">
+Everything Proxer does is a run with a log, and everything you save is a git commit. This page shows how to read both, and
+how to find the cause when something fails.
+</p>
 
-This page is being written.
+There are three places to look, and they answer different questions:
+
+| Question | Page | Kept |
+|---|---|---|
+| What did Proxer do, and did it work? | <Ui path="Activity > Runs" /> | the last 200 runs |
+| What changed in the workspace? | <Ui path="Activity > History" /> | all commits; the page shows the last 30 |
+| Who did it? | <Ui path="Activity > History" />, **Audit log** | the newest 8 to 16 MiB |
+
+## Follow a run
+
+<Ui path="Activity > Runs" /> lists every run, whatever started it: a button, a job, a schedule or the API. Narrow the list
+to **Running**, **Waiting** or **Failed**, or search for an action, a machine, a job or a person.
+
+Open a run to see its log while it is written. For a job, the page shows the pipeline with a lamp for each stage, step and
+machine. Select a step or a machine to see only its part of the log.
+
+<Shot name="runs-failed-run" alt="The page of a failed run with the card What failed, the pipeline with one red step, and the log filtered to that step" caption="The card What failed names the machine, the step and the reason." />
+
+| State | Meaning |
+|---|---|
+| <Lamp tone="busy">running</Lamp> | In progress |
+| <Lamp tone="off">waiting</Lamp> | In the queue, nothing has been done yet |
+| <Lamp tone="ok">succeeded</Lamp> | Everything in it worked |
+| <Lamp tone="bad">failed</Lamp> | At least one part did not work. Other parts may have. |
+| <Lamp tone="off">cancelled</Lamp> | Somebody stopped it. What was done until then stays done. |
+
+**Cancel** stops a run after the machine or step it is working on. It does not undo anything. **Rerun** starts a new
+run with the same action, target and parameters. For a job, the new run uses the steps as they are saved now.
+
+When Proxer is restarted during a run, that run is shown as failed. Start it again: rollouts and modules look at
+the present state first and only do what is missing. An interrupted [restore](/storage/restore-a-machine/) continues by itself.
+
+## Find out why a run failed
+
+<Steps>
+
+1. Read the card **What failed** at the top. It has one row for each machine or connection, with the step and the reason.
+   The one that stopped the run comes first.
+
+2. Choose **log** in the row. The log below jumps to that part. For a module, the lines before the error show the step and the
+   output of the command.
+
+3. Look at which commit the run started from. The link **from commit …** below the title opens it in the history.
+   If the same run worked yesterday, compare what changed since then.
+
+4. Fix the cause, then choose **Rerun**.
+
+</Steps>
+
+A row marked *failed (allowed)* belongs to a step that may fail. It did not stop the run.
+
+If the reason is in Proxer and not in a machine, for example because Proxmox cannot be reached, look at
+<Ui path="Settings > System log" /> too.
+
+## When a run waits
+
+Up to two runs go at the same time, if it is certain that they cannot get in each other's way. Otherwise the new run waits.
+Its page says for which run, and why.
+
+| At the same time | One after the other |
+|---|---|
+| Runs that only read: plan, check, drift, updates, space and service checks | A change, and a check of the same machine or of all machines |
+| Changes to different machines | Two changes to the same machine |
+| A backup of one machine, and a check of another | A backup, and any change |
+
+These always go alone: destroying, replacing or restoring a machine, restore tests, image builds, certificates, apps,
+applies on DNS, proxy and NAS, a rollout of all machines, and changes to physical hosts or to a machine that others rely on, such as your
+DNS server. When Proxer cannot tell, a run goes alone.
+
+The order is first come, first served. A waiting run reads the workspace when it starts, not when you pressed the button. Only
+the steps of a job are fixed from the beginning. **Take back** removes a run from the queue. Up to 20 runs can wait.
+
+The queue does not survive a restart of Proxer. A waiting run is then shown as failed, with a line in its log that it had
+not started. Runs from a schedule [start again](/automation/triggers-and-schedules/#when-a-run-cannot-start-on-time).
+
+Two settings under <Ui path="Settings > Settings" /> change this:
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Runs at the same time** (`parallel_runs`) | 2 | 1 to 8. With 1, one run goes after the other. |
+| **Machines checked at once** (`parallel_machines`) | 4 | 1 to 16. How many machines a run that only reads asks in parallel. A run that changes something takes one machine after the other. |
+
+## See what changed
+
+<Ui path="Activity > History" /> shows, under **Changes**, the last 30 commits of the workspace. Each save is one commit.
+Proxer also commits after a run, for example the VM ID of a machine it created.
+
+Choose the hash of a commit to see its files and what changed in each. A commit also names the runs that started from it.
+
+The author tells you where a change came from: `user-<name>` for a person, `token-<name>` for an API token, and `Proxer` for
+what Proxer does itself.
+
+The view is read-only. To go back to an older value, enter it again and save, or use git in the workspace:
+
+```bash title="In the Proxer container"
+cd /var/lib/proxer/workspace
+git log --oneline -- vms/web01.yaml
+git show <hash> -- vms/web01.yaml
+```
+
+Values that look like credentials, and every value that is in the secret store, are masked in the view.
+
+If a page says **Saved locally, commit pending**, git could not write the commit, for example because the disk is full. Your
+change is saved and in use. Proxer commits it with the next save, run or start.
+
+## See who did it
+
+The audit log answers who changed or started what, also for things that are not in git: users, tokens, secrets, logins.
+Open <Ui path="Activity > History" /> and choose **Audit log**. Only admins see it.
+
+Each line has the time, the person or token, the way it came (web UI, API, MCP, command line, trigger token or
+schedule), what was done and to what. Filter by person and by area, or search the whole log.
+
+Not in the log are requests that only read, changes made by hand in the files of the workspace, and scheduled runs that only
+look. It holds names and never values: a secret that was changed is listed without its content.
+
+The file is `/var/lib/proxer/workspace/.proxer/audit.jsonl`, one JSON object per line. At 8 MiB it becomes
+`audit.jsonl.1`, and the older one of that name is replaced. Scripts read it with an admin token:
+
+```bash title="On your computer"
+curl -H "Authorization: Bearer $PROXER_TOKEN" \
+  "https://proxer.home.arpa/api/audit?area=machine&limit=100"
+```
+
+The log helps to follow what happened. It is no proof against somebody who is root in the container and can edit the file.
+
+## Approve a deletion
+
+An API token can have the property **Deletions need approval**. New tokens have it unless you switch it off. Such a token,
+for example of an [AI agent](/ai/permissions/), creates and changes on its own, but what deletes waits for you.
+
+<Steps>
+
+1. Open <Ui path="Activity > Deletions" />. The tab exists from the first request on. A waiting request is also on the
+   overview, and a channel with the event **Deletion waits for approval** tells you.
+
+2. Read what goes, which disks or data are lost, and which token asked.
+
+3. Choose **Approve and delete** or **Reject**. Without an answer the request ends after 24 hours.
+
+</Steps>
+
+<Shot name="deletions-waiting" alt="The Deletions page with a waiting request of a token to delete the machine docs01, its disks, and the buttons Reject and Approve and delete" caption="The page shows what is lost before you decide." />
+
+Approving sends exactly the stored request, once. Proxer looks again right before: if it would delete something else by
+now, for example because the machine has another disk, nothing happens and the request is dropped. If another run is in the way, the
+request keeps waiting and you approve it again later.
+
+| Area | What waits for approval |
+|---|---|
+| Machines | Destroy, replace, restore from a backup, remove from the workspace |
+| Software | Remove a module or an app from a machine |
+| Connections | An apply on DNS, proxy or NAS that would remove entries, and new retention rules of a backup server |
+| Workspace | Removing an image, job, subnet, certificate, connection and the like |
+| Secrets | Deleting a secret or an environment, withdrawing an approval, revoking a trigger token |
+| Jobs | Starting a job that contains one of these, or saving one that would start by itself |
+
+People who are logged in, schedules and the command line in the container are not asked. Accounts limited to
+some machines cannot decide, and neither can a token.
+
+:::caution
+Proxer knows what its own actions delete. It does not know what a script does. A module or an **Own commands** step can
+delete files with commands of its own, and nobody is asked. Keep [backups](/storage/machine-backups/), and limit a token to the machines
+it needs.
+:::
