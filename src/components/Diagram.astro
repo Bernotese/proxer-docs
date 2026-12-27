@@ -1,0 +1,15 @@
+---
+// A diagram drawn for this documentation: src/diagrams/<name>.svg, put into the page itself so that it takes
+// the colours of the page (the files use the classes of src/styles/diagrams.css, no colours of their own).
+import { readFileSync } from 'node:fs';
+
+interface Props { name: string; alt: string; caption?: string }
+const { name, alt, caption } = Astro.props;
+const svg = readFileSync(`src/diagrams/${name}.svg`, 'utf8')
+	.replace(/<\?xml[^>]*\?>/, '')
+	.replace('<svg ', `<svg role="img" aria-label="${alt.replace(/"/g, '&quot;')}" `);
+---
+<figure class="px-figure diagram">
+	<div class="frame not-content" set:html={svg} />
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>

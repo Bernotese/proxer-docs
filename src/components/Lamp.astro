@@ -1,0 +1,6 @@
+---
+// A state as the web UI shows it: a lamp and a word.
+interface Props { tone: 'ok' | 'warn' | 'bad' | 'drift' | 'busy' | 'off' | 'none' }
+const { tone } = Astro.props;
+---
+<span class={`lamp ${tone}`}><slot /></span>

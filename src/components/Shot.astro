@@ -1,0 +1,26 @@
+---
+// A screenshot of the web UI, in the mode of the page: public/shots/<name>-light.png and <name>-dark.png.
+// While a picture is not there yet, the page shows a placeholder that says what belongs here.
+import { existsSync } from 'node:fs';
+import sharp from 'sharp';
+
+interface Props { name: string; alt: string; caption?: string }
+const { name, alt, caption } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const file = (mode: string) => `public/shots/${name}-${mode}.png`;
+const has = { light: existsSync(file('light')), dark: existsSync(file('dark')) };
+const size = async (mode: string) => { try { const m = await sharp(file(mode)).metadata(); return { width: m.width, height: m.height }; } catch { return {}; } };
+const modes = await Promise.all((['light', 'dark'] as const).map(async (mode) => {
+	const use = has[mode] ? mode : mode === 'light' ? 'dark' : 'light';
+	return { mode, src: `${base}/shots/${name}-${use}.png`, ...(await size(use)) };
+}));
+const any = has.light || has.dark;
+---
+<figure class="px-figure shot">
+	<div class="frame">
+		{any ? modes.map((m) => (
+			<img class={`only-${m.mode}`} src={m.src} alt={alt} width={m.width} height={m.height} loading="lazy" decoding="async" />
+		)) : <div class="missing" data-missing-shot={name}>Screenshot <code>{name}</code>: {alt}</div>}
+	</div>
+	{caption && <figcaption>{caption}</figcaption>}
+</figure>

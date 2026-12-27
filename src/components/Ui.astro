@@ -1,0 +1,6 @@
+---
+// Where something is in the web UI: <Ui path="Machines > web01 > Software" />
+interface Props { path: string }
+const parts = Astro.props.path.split('>').map((p) => p.trim());
+---
+<span class="ui-path">{parts.map((p, i) => <>{i > 0 && <span class="sep">›</span>}{p}</>)}</span>
