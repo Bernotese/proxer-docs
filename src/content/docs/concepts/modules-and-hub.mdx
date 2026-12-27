@@ -1,9 +1,151 @@
 ---
-title: Modules and hub
-description: To be written.
-draft: false
+title: Modules and the hub
+description: How software gets onto a machine with modules that check before they change, what the baseline is, and how the hub delivers and updates modules.
 ---
+import Lamp from '../../../components/Lamp.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">A machine from a fresh image runs nothing. Modules put software on it. This page explains what a module is, how a module run works, and where modules come from.</p>
 
-This page is being written.
+## What a module is
+
+A module configures one thing inside a machine: install Docker, run a Compose stack, set up PostgreSQL,
+harden SSH. It is a folder in the workspace with a `module.yaml` and, when needed, templates and static files.
+
+```yaml title="modules/uptime-kuma/module.yaml"
+id: uptime-kuma
+name: Uptime Kuma
+description: Uptime Kuma monitoring in Docker, optionally behind nginx.
+category: Monitoring
+requires: [docker]
+inputs:
+  port: {type: int, default: 3001, label: Port}
+  version: {type: string, default: "1", label: Image tag}
+steps:
+  - name: Data folder
+    directory: {path: /opt/uptime-kuma, mode: "0750"}
+  - name: compose.yaml
+    template: {src: compose.yaml.j2, dest: /opt/uptime-kuma/compose.yaml, mode: "0640"}
+    notify: up
+  - name: Running
+    command:
+      cmd: docker compose up -d
+      chdir: /opt/uptime-kuma
+      unless: test -n "$(docker compose ps -q --status running)"
+handlers:
+  up:
+    command: {cmd: docker compose pull -q && docker compose up -d, chdir: /opt/uptime-kuma}
+checks:
+  - {name: Web page, http: "http://127.0.0.1:{{ inputs.port }}/", wait: 120}
+```
+
+The parts:
+
+- **Inputs** are the values a machine can set. The web UI builds the form of the module from them. An input
+  can be marked as secret; its value then goes to the secret store and not into git.
+- **Steps** are the work, in order. There are ten kinds: `package`, `apt_repo`, `file`, `template`,
+  `directory`, `line`, `download`, `service`, `user` and `command`. Nine of them describe a state ("this
+  package is installed", "this file has this content"). `command` runs a shell command, and says with
+  `creates`, `unless` or `onlyif` when it is already done.
+- **Handlers** run once at the end, when a step that names them changed something: restart the service after
+  its configuration changed.
+- **Checks** ask after the run whether the service answers.
+- **requires** names modules that must be on the machine too. Proxer orders them first.
+
+If you know Ansible: a module is a small role with a fixed vocabulary. It is not Ansible, and roles cannot be
+run. [Write a module](/software/write-a-module/) walks through one, and
+[module.yaml](/reference/module-yaml/) lists every field.
+
+## Check first, then fix
+
+Every step is run in two parts. First Proxer **checks** on the machine whether the state is already there.
+Only when it is not does it **fix** it. Each step ends with one result:
+
+| Result | Meaning |
+|--------|---------|
+| <Lamp tone="ok">ok</Lamp> | The machine already matched. Nothing was done. |
+| <Lamp tone="busy">changed</Lamp> | It differed and was fixed. The log says what differed. |
+| <Lamp tone="drift">drift</Lamp> | It differs, and the run was a check, so nothing was fixed. |
+| <Lamp tone="bad">failed</Lamp> | The fix did not work. The rest of this module is skipped; other modules still run. |
+| <Lamp tone="off">skipped</Lamp> | The step did not apply, for example because of its condition. |
+
+This is why you can roll out as often as you like: a second run on an unchanged machine reports everything as
+ok and changes nothing. It is also what makes two more features possible without extra code in a module. A
+**check** (the same run with fixing turned off) shows what a rollout would change. And the **drift check**
+uses the same checks to find out whether somebody changed a machine by hand.
+
+A module run on one machine goes like this:
+
+```mermaid
+flowchart LR
+  A[Connect over SSH,<br>gather facts] --> B[Order the modules,<br>baseline first]
+  B --> C{Each step:<br>does the machine match?}
+  C -->|yes| D[ok]
+  C -->|no| E[Fix it: changed]
+  D --> F[Handlers that<br>were notified]
+  E --> F
+  F --> G[Service checks:<br>does it answer?]
+```
+
+Steps run as root, through `sudo` when the login user is not root. Modules target Debian and Ubuntu, because
+the steps rely on apt and systemd.
+
+## The baseline
+
+Some things belong on every machine: the guest agent, the time zone, unattended upgrades, hardened SSH. The
+**baseline** is a list of modules with their values, in `baseline.yaml`, that every machine gets before its
+own modules. It is empty in a new workspace; the setup at the first login offers the set **Base setup** from
+the hub for it.
+
+What a machine gets is the baseline's list plus its own list, and nothing else. No software is configured
+outside of modules. A machine can opt out of the baseline, and when a machine lists a baseline module itself,
+the machine's values win for that module.
+
+## Removing is explicit
+
+Taking a module off a machine's list does not undo it. What it installed stays, and the next run does nothing
+about it, because nothing in the remaining lists describes it. A module can say how it is removed; then
+**Remove from the machine…** starts a run with those steps, and the module leaves the machine's file once
+they succeeded. This is a deliberate limit: Proxer never guesses what to delete inside a machine, and the
+data of an application usually stays.
+
+## The hub
+
+Proxer ships no modules and no images. A new workspace is empty, and everything comes from a **hub**: a
+public repository whose index Proxer reads. The official hub is
+[github.com/Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub). It holds modules, image
+definitions, sets (named lists of modules such as the base setup) and app sets (whole applications).
+
+**Installing copies.** When you install a module from the hub, Proxer downloads its archive, checks it
+against the checksum in the index and copies the folder into `modules/` of your workspace, as a commit. From
+then on the module is a part of your repository. A run never fetches code from the internet; it uses what is
+in the workspace. `hub.lock.yaml` records the source, the version and the checksum of everything that was
+installed.
+
+**You see what you install.** Nothing from the hub is written without a preview. The dialog shows what the
+module changes on a machine, its steps, the commands it runs and its files, or the diff for an update.
+
+**Updates are yours to take.** Proxer fetches the index again once a day and marks modules with a newer
+version. An update replaces the folder in your workspace, as a commit, and changes no machine: the new
+version reaches a machine with the next rollout, and shows up as an open change until then.
+
+**Your changes are kept.** Because the lock file has the checksum of what the hub delivered, Proxer knows when
+you edited a hub module. The web UI then shows it as <Lamp tone="drift">modified</Lamp>, and an update asks
+whether to take the new version or keep yours.
+
+| State of a module | Meaning |
+|-------------------|---------|
+| **hub** | From the hub, unchanged. |
+| <Lamp tone="drift">modified</Lamp> | From the hub, changed in this workspace. |
+| <Lamp tone="off">own module</Lamp> | Written here. The hub does not know it. |
+| <Lamp tone="warn">update x.y.z</Lamp> | The hub has a newer version. |
+
+A snapshot of the official hub is bundled with every release of Proxer, so the first setup works without
+access to GitHub. You can add further hubs of your own in the settings; the first source that has an id wins.
+
+## Apps build on modules
+
+An **app set** describes a whole application: which modules it needs, the questions to ask (the domain, the
+admin user), its secrets, how it is published and how it is backed up. Installing one on a machine creates an
+**app**, a file in `apps/`. Under the surface an app is modules with their inputs filled in from your
+answers, so everything on this page holds for apps too. [Apps](/software/apps/) shows the way from the hub to
+a running application.

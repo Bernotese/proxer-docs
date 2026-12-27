@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 318">
+  <defs>
+    <marker id="ro-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0 10 5 0 10z"/></marker>
+  </defs>
+  <rect class="box" x="0.5" y="0.5" width="165" height="116" rx="10"/>
+  <text class="t-cap" x="14" y="24">Stage 1</text>
+  <text class="t-title" x="14" y="48">Spec</text>
+  <text class="t-sub" x="14" y="70">The desired state in git:</text>
+  <text class="t-sub" x="14" y="87">the commits since the</text>
+  <text class="t-sub" x="14" y="104">last rollout</text>
+  <path class="line" marker-end="url(#ro-a)" d="M166 58H183"/>
+  <rect class="box" x="185.5" y="0.5" width="165" height="116" rx="10"/>
+  <text class="t-cap" x="199" y="24">Stage 2</text>
+  <text class="t-title" x="199" y="48">Proxmox</text>
+  <text class="t-sub" x="199" y="70">Create, change, grow,</text>
+  <text class="t-sub" x="199" y="87">start, stop, replace or</text>
+  <text class="t-sub" x="199" y="104">destroy machines</text>
+  <path class="line" marker-end="url(#ro-a)" d="M351 58H368"/>
+  <rect class="box" x="370.5" y="0.5" width="165" height="116" rx="10"/>
+  <text class="t-cap" x="384" y="24">Stage 3</text>
+  <text class="t-title" x="384" y="48">Guests</text>
+  <text class="t-sub" x="384" y="70">Run the modules over</text>
+  <text class="t-sub" x="384" y="87">SSH: check each step,</text>
+  <text class="t-sub" x="384" y="104">fix what differs</text>
+  <path class="line" marker-end="url(#ro-a)" d="M536 58H553"/>
+  <rect class="box" x="555.5" y="0.5" width="165" height="116" rx="10"/>
+  <text class="t-cap" x="569" y="24">Stage 4</text>
+  <text class="t-title" x="569" y="48">Verify</text>
+  <text class="t-sub" x="569" y="70">The drift check: do</text>
+  <text class="t-sub" x="569" y="87">Proxmox and the guests</text>
+  <text class="t-sub" x="569" y="104">still match the spec?</text>
+  <text class="t-cap" x="0" y="158">What each action runs</text>
+  <text class="t-title" x="0" y="185">Roll out</text>
+  <text class="t-mono t-sub" x="177" y="185" text-anchor="end">deploy</text>
+  <rect class="bar h-blue" x="185" y="176" width="350" height="8" rx="4"/>
+  <text class="t-title" x="0" y="215">Infrastructure only</text>
+  <text class="t-mono t-sub" x="177" y="215" text-anchor="end">apply</text>
+  <rect class="bar h-blue" x="185" y="206" width="165" height="8" rx="4"/>
+  <text class="t-title" x="0" y="245">Software only</text>
+  <text class="t-mono t-sub" x="177" y="245" text-anchor="end">configure</text>
+  <rect class="bar h-blue" x="370" y="236" width="165" height="8" rx="4"/>
+  <text class="t-title" x="0" y="275">Check software</text>
+  <text class="t-mono t-sub" x="177" y="275" text-anchor="end">check</text>
+  <rect class="bar" x="370" y="266" width="165" height="8" rx="4"/>
+  <text class="t-label" x="559" y="275">reads only</text>
+  <text class="t-title" x="0" y="305">Check drift</text>
+  <text class="t-mono t-sub" x="177" y="305" text-anchor="end">drift</text>
+  <rect class="bar" x="185" y="296" width="350" height="8" rx="4"/>
+  <rect class="bar h-purple" x="555" y="296" width="165" height="8" rx="4"/>
+</svg>

@@ -1,9 +1,113 @@
 ---
 title: Plan and rollout
-description: To be written.
-draft: false
+description: How a saved change travels from the workspace onto Proxmox and into the machines, in four stages, and what each action of a rollout does.
 ---
+import Diagram from '../../../components/Diagram.astro';
+import Lamp from '../../../components/Lamp.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Saving a change and carrying it out are two separate steps in Proxer. This page explains what lies between them: the plan, the four stages of a rollout, and the actions that run them.</p>
 
-This page is being written.
+## Saving changes nothing on Proxmox
+
+When you save a machine in the web UI, Proxer writes its YAML file and commits it to the
+[workspace](/concepts/workspace/). That is all. No VM is created, no package is installed. The same holds for
+a save through the API, the CLI or an AI agent.
+
+A bar at the top of every page then says how many changes are saved but not rolled out, and on which
+machines: a new or removed machine, a field Proxmox does not have yet (`cores 2 → 4`), a module that is new or
+has new settings. The bar compares the workspace with a note of what was rolled out last. It asks neither
+Proxmox nor a machine, so it is instant and it works while Proxmox is down. A value you set back to what is
+rolled out disappears from it again.
+
+**Review and roll out** in that bar opens the **Rollout** page. Opening it changes nothing either.
+
+## The four stages
+
+<Diagram name="rollout-stages" alt="The four stages of a rollout: spec, Proxmox, guests, verify. Roll out runs stages 2 and 3, Infrastructure only runs stage 2, Software only runs stage 3, Check software reads stage 3, Check drift reads stages 2 and 3 and writes the result of stage 4." caption="The Rollout page draws the same four stages. The bars show which stages each action runs; grey bars only read." />
+
+1. **Spec.** The desired state in git. The page lists the commits since the last rollout, so you see whose
+   changes you are about to carry out.
+2. **Proxmox.** The plan: Proxer reads Proxmox live and lists what differs from the spec, per machine, as
+   typed changes.
+3. **Guests.** The software: per machine the modules that would run, in order, the
+   [baseline](/concepts/modules-and-hub/#the-baseline) first.
+4. **Verify.** The result of the last drift check: do Proxmox and the machines still match the spec?
+
+## The plan
+
+The plan is a read-only comparison. There is no state file that could be out of date: Proxer finds each
+machine by the VM ID it wrote into the machine's YAML file after creating it, and reads its configuration
+from Proxmox at that moment. Each difference becomes one change:
+
+| Change | Meaning |
+|--------|---------|
+| `create` | The machine is in the spec and not on Proxmox. It is cloned from the template of its image. |
+| `update` | A value differs, for example cores, memory or a network card. It is set in place. |
+| `resize` | A disk is smaller than the spec says. Disks only grow. |
+| `start`, `stop` | The power state differs from the spec. |
+| `replace` | The image, the disk storage or the node changed. The machine is destroyed and built again with the same VM ID, name and MAC addresses. Its disks are lost. |
+| `destroy` | The machine was removed from the spec and still exists on Proxmox. |
+| `unmanaged` | An imported machine that is not handed over to Proxer yet. Every run skips it. |
+
+`replace` and `destroy` are never carried out because they are in the plan. They need an explicit tick on the
+Rollout page for that run, and a replace is bound to exactly the machines and disks you saw when you
+confirmed. [Safety nets](/concepts/safety-nets/) lists these rules.
+
+Next to the changes, the plan warns when something will not fit: more memory than the node has, a storage
+without space, an address that is taken. These warnings stop nothing. They tell you before Proxmox does.
+
+## The actions of a rollout
+
+The button **Roll out** runs stage 2 and then stage 3. **More options** limits a run to one of them. The web
+UI names the actions by what they do; the CLI, the API and the YAML of a job use the names of the engine.
+
+| In the web UI | Engine | What it does |
+|---------------|--------|--------------|
+| **Roll out** | `deploy` | Stage 2, then stage 3. If stage 2 fails for one machine, the others still get their software, and the run counts as failed. |
+| **Infrastructure only** | `apply` | Stage 2. Carries out the plan on Proxmox: clone, set CPU, memory, disks, network and cloud-init, power. Nothing runs inside the machines. |
+| **Software only** | `configure` | Stage 3. Runs the modules over SSH inside the running machines. Proxmox is not changed. A physical host has only this part. |
+| **Check software** | `check` | Stage 3 without changing anything: reports what the modules would change. |
+| **Check drift** | `drift` | A plan plus a check of the machines that opted in. Its result is stage 4 and the **Drift** page. |
+
+A rollout can be limited to one machine. A run on one machine takes only that machine's changes off the list
+of open changes, an `apply` only those on Proxmox, a `configure` only the modules. What failed stays on the
+list.
+
+## What happens in stage 2
+
+For a new VM, Proxer clones the template that was built from the machine's image, sets the configuration,
+grows the disk, attaches a cloud-init drive with the user, the SSH keys and the network, starts the VM and
+waits until the guest agent reports its address. The VM ID is written back into the YAML file and committed.
+A container is created from a system template in the same way, without cloud-init: Proxer sets up the login
+itself.
+
+Every machine Proxer creates gets the Proxmox tag `proxer`. That tag, read live from Proxmox, is what makes a
+machine Proxer's. A machine without it is never changed, powered or destroyed, whatever the workspace says.
+
+## What happens in stage 3
+
+Proxer connects to each machine over SSH, waits for cloud-init to finish and gathers facts about the system.
+Then it runs the machine's modules in order. Every step of a module is checked first. If the machine already
+matches, the step is <Lamp tone="ok">ok</Lamp> and nothing happens. If it differs, the step is fixed and
+reported as <Lamp tone="busy">changed</Lamp>, with what differed. A second run right after a first one
+therefore changes nothing. After the last module, the service checks of the modules ask whether the service
+answers. [Modules and the hub](/concepts/modules-and-hub/) describes a module run in detail.
+
+## Runs
+
+Each execution is a **run** with a live log, structured events and a final status:
+<Lamp tone="ok">succeeded</Lamp>, <Lamp tone="bad">failed</Lamp> or <Lamp tone="off">cancelled</Lamp>.
+Runs are kept across restarts (the last 200), so you can read next week what happened tonight.
+
+Runs that cannot get in each other's way go at the same time: a check of `web01` next to a rollout of `db01`.
+A run that could meet another one waits in a queue until that one has ended. Anything that destroys or
+replaces a machine, and anything Proxer cannot be sure about, runs alone. How many runs go at once is the
+setting `parallel_runs` (2 by default).
+
+## Drift is the other direction
+
+The bar of open changes shows what you saved and did not roll out. **Drift** is the opposite: something
+changed on Proxmox or inside a machine that the workspace does not say, for example memory raised by hand in
+the Proxmox UI. The drift check finds it on a schedule (every 15 minutes by default), and you decide per
+finding: **Adopt** writes the real value into the spec, **Revert** puts the spec's value back on Proxmox,
+**Fix** runs the modules on the machine again. [Drift](/machines/drift/) has the details.

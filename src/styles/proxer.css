@@ -151,8 +151,7 @@ starlight-toc a[aria-current='true'] { color: var(--px-accent); font-weight: 600
 /* --- the text ---------------------------------------------------------------------------------- */
 .content-panel h1#_top { letter-spacing: -0.02em; font-weight: 600; }
 .sl-markdown-content :is(h2, h3, h4) { font-weight: 600; letter-spacing: -0.012em; }
-.sl-markdown-content h2 { margin-top: 2.6rem; padding-top: 1.6rem; border-top: 1px solid var(--px-rule); }
-.sl-markdown-content > h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.sl-markdown-content .sl-heading-wrapper.level-h2 { margin-top: 2.8rem; }
 .sl-markdown-content a:not(.sl-link-card a, .px-card, .sl-link-button) { color: var(--px-accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .sl-markdown-content code:not(pre code) {
   background: var(--px-panel-2); border-radius: 6px; padding: 1px 5px; font-size: .86em; overflow-wrap: anywhere;
@@ -167,7 +166,7 @@ starlight-toc a[aria-current='true'] { color: var(--px-accent); font-weight: 600
 .lead, .sl-markdown-content > p.lead { font-size: 1.12rem; color: var(--px-muted); line-height: 1.55; }
 
 /* tables: quiet rules, no stripes */
-.sl-markdown-content table { display: block; overflow-x: auto; font-size: .9rem; border-collapse: collapse; }
+.sl-markdown-content table { display: table; width: 100%; font-size: .9rem; border-collapse: collapse; }
 .sl-markdown-content table :is(th, td) { border-bottom: 1px solid var(--px-rule); padding: .55rem .9rem .55rem 0; vertical-align: top; }
 .sl-markdown-content table th { font-size: .78rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--px-muted); border-bottom-color: var(--px-rule-strong); text-align: start; }
 .sl-markdown-content table tr:nth-child(2n):not(:where(.not-content *)) { background: transparent; }
@@ -267,3 +266,26 @@ a.px-card .t::before { content: ''; width: .6rem; height: .6rem; border-radius: 
 a.px-card .d { display: block; margin-top: .3rem; color: var(--px-muted); font-size: .9rem; line-height: 1.45; }
 .hue-blue { --hue: var(--px-accent); } .hue-teal { --hue: var(--px-teal); } .hue-amber { --hue: var(--px-warn); }
 .hue-purple { --hue: var(--px-drift); } .hue-green { --hue: var(--px-ok); } .hue-coral { --hue: var(--px-coral); }
+
+/* --- diagrams drawn as SVG (src/diagrams): the files carry these classes and no colors of their own --- */
+.px-figure.diagram svg { font-family: var(--sl-font); max-width: 100%; }
+.px-figure.diagram svg text { fill: var(--px-text); font-size: 14px; }
+.px-figure.diagram svg .t-title { font-weight: 600; font-size: 14.5px; }
+.px-figure.diagram svg .t-sub { fill: var(--px-muted); font-size: 12.5px; }
+.px-figure.diagram svg .t-label { fill: var(--px-muted); font-size: 12px; }
+.px-figure.diagram svg .t-cap { fill: var(--px-muted); font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.px-figure.diagram svg .t-mono { font-family: var(--sl-font-mono); font-size: 12px; }
+.px-figure.diagram svg .box { fill: var(--px-panel); stroke: var(--px-rule-strong); stroke-width: 1; }
+.px-figure.diagram svg .group { fill: var(--px-bg); stroke: var(--px-rule-strong); stroke-width: 1; }
+.px-figure.diagram svg .zone { fill: none; stroke: var(--px-rule-strong); stroke-width: 1; stroke-dasharray: 5 5; }
+.px-figure.diagram svg .line { fill: none; stroke: var(--px-muted); stroke-width: 1.4; }
+.px-figure.diagram svg .line.dashed { stroke-dasharray: 5 4; }
+.px-figure.diagram svg .head { fill: var(--px-muted); stroke: none; }
+.px-figure.diagram svg .bar { stroke: none; fill: var(--px-rule-strong); }
+.px-figure.diagram svg .dot { stroke: none; }
+.px-figure.diagram svg .h-blue { fill: var(--px-accent); } .px-figure.diagram svg .h-teal { fill: var(--px-teal); }
+.px-figure.diagram svg .h-amber { fill: var(--px-warn); } .px-figure.diagram svg .h-purple { fill: var(--px-drift); }
+.px-figure.diagram svg .h-green { fill: var(--px-ok); } .px-figure.diagram svg .h-coral { fill: var(--px-coral); }
+.px-figure.diagram svg .s-blue { stroke: var(--px-accent); } .px-figure.diagram svg .s-green { stroke: var(--px-ok); }
+.px-figure.diagram svg .s-purple { stroke: var(--px-drift); }
+.px-figure.diagram svg .soft { fill: var(--px-accent-soft); stroke: none; }

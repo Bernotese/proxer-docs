@@ -1,9 +1,100 @@
 ---
 title: Architecture
-description: To be written.
-draft: false
+description: The parts of Proxer and how they talk to Proxmox, to the machines and to connected systems, and where each kind of data lives.
 ---
+import Diagram from '../../../components/Diagram.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">Proxer is a single service in a single container. This page names its parts, shows what talks to what, and says where each kind of data is kept.</p>
 
-This page is being written.
+## The parts
+
+<Diagram name="architecture" alt="You reach Proxer through the web UI, the CLI or an AI agent over HTTPS. Inside the container are the REST API and web UI, the workspace, the engine, the secret store and the runs. The engine talks to Proxmox VE through its REST API, to the machines over SSH and to connected systems through their APIs. The hub delivers modules into the workspace, and the workspace can be pushed to a private git repository." />
+
+**The container.** The installer creates one unprivileged Debian LXC container on the Proxmox host and
+installs Proxer into it as a systemd service that runs as the user `proxer`. The web UI is built to static
+files and served by the same process as the API, over HTTPS on port `8443` by default. There is no database,
+no message queue and no second service.
+
+**The REST API** is the only way in. The web UI, the CLI in the container, scripts and the MCP server for AI
+agents all make the same calls, so they have the same rights, the same validation and the same audit log.
+Whatever the web UI can do, a script can do.
+
+**The workspace** is a git repository in `/var/lib/proxer/workspace`. It holds one YAML file per machine,
+image, job, connection, certificate, subnet and app, a folder per module, and the settings. It is the
+**desired state**. Every save is a commit with the name of who saved. [The workspace](/concepts/workspace/)
+describes its layout.
+
+**The engine** does the work. It reads Proxmox, compares it with the workspace, produces a plan and carries
+it out; it runs the modules inside the machines; it builds images; it keeps DNS records, proxy hosts and
+shares on connected systems. A scheduler inside the same process starts what is due: jobs with a schedule,
+the drift check, the update check, the renewal of certificates.
+
+**The secret store** is one encrypted file. Passwords, tokens, certificates and keys live there and never
+in git. [Secrets](/concepts/secrets/) explains how a module gets one.
+
+**Runs.** Everything the engine does is a run with a live log and a status. The last 200 runs are kept on
+disk and survive a restart.
+
+## What Proxer talks to
+
+| System | How | With what |
+|--------|-----|-----------|
+| Proxmox VE | REST API over HTTPS | An API token of the user `proxer@pve`, with a role that holds only the privileges the engine needs. The token is bound to one endpoint and the certificate is checked against the pinned CA of the cluster. |
+| Machines | SSH | Proxer's own ed25519 key, which is put on every machine it creates. Steps run as root, through `sudo` when the login user is not root. No agent is installed for Proxer. |
+| Connections | The API of each system | A token or password from the secret store. Pi-hole, AdGuard Home, Technitium, UniFi and Cloudflare for DNS, Nginx Proxy Manager for proxy hosts, TrueNAS for shares, Proxmox Backup Server for backups. |
+| The hub | HTTPS, read only | Nothing. The hub is a public index of modules, images and app sets. |
+| A private git repository | SSH, push only | A key pair of its own. Optional; Proxer never pulls from it. |
+| Notification channels | HTTPS or SMTP | Discord, ntfy, a mail server or a webhook. |
+
+Proxer opens connections; nothing connects into Proxer except browsers, scripts and agents on its HTTPS
+port. Machines do not need to reach the Proxer container.
+
+## Desired state and actual state
+
+The central design decision is that Proxer keeps **no state file**. A tool with a state file remembers what
+it created and compares your configuration with that memory. When the memory is wrong, because somebody
+changed a VM by hand or the file was lost, the tool plans nonsense.
+
+Proxer remembers one thing per machine: the VM ID, written into the machine's YAML file after it was
+created. Everything else is read from Proxmox at the moment a plan is made. The consequences:
+
+- A plan is always a comparison with reality. A change made by hand in the Proxmox UI shows up as drift,
+  not as a surprise during the next rollout.
+- The workspace can be restored from a backup or cloned from its mirror, and Proxer finds the machines again.
+- Proxmox must be reachable to plan and to roll out. Saving, browsing and reading the workspace work
+  without it.
+
+Which machines are Proxer's is decided on Proxmox as well: a VM is managed when it carries the tag `proxer`,
+a container when it carries `proxer` and `proxer-ct`. The tag is read live. Remove it in the Proxmox UI
+and Proxer stops touching the machine, whatever the workspace says.
+
+## Where data lives
+
+| Path in the container | What | In git | In a backup of Proxer |
+|-----------------------|------|--------|-----------------------|
+| `/var/lib/proxer/workspace` | The desired state: YAML files and modules | yes | yes |
+| `/var/lib/proxer/workspace/.proxer/` | Runtime data: runs, results of checks, the encrypted secret store | no | yes |
+| `/etc/proxer/` | The Proxmox API token, Proxer's SSH key, logins and API tokens, the key of the secret store, the certificate of the web UI | no | yes |
+| `/var/lib/proxer/backups` | Archives of Proxer's own backup | no | (the archives themselves) |
+| `/opt/proxer/` | The program: source and Python environment | no | no, an installation brings it back |
+| `/mnt/proxer-storage` | The Proxmox storage `proxer` of the host: cloud-init snippets, downloaded images, container templates | no | no, it is rebuilt |
+
+Two things follow from this table. The workspace alone reveals no secret, so it can be mirrored to a git
+server. And a backup of Proxer contains the keys to the homelab, which is why its archives are encrypted
+with a passphrase of their own. [Back up Proxer](/operate/backup/) covers what to keep and where.
+
+The disks of your machines are not Proxer's data. They live on Proxmox storage and are backed up with
+[backups of the machines](/storage/machine-backups/).
+
+## What runs where during a rollout
+
+1. Your browser sends the save to the API. The API validates it against the model of the file, writes the
+   YAML and commits.
+2. You open the Rollout page. The engine reads Proxmox and returns the plan. Nothing is written.
+3. You press **Roll out**. The API starts a run. The engine calls the Proxmox API: clone the template, set
+   the configuration, start the VM.
+4. The engine opens an SSH connection to the new machine and runs its modules.
+5. The log streams to your browser while this happens. At the end the run is saved, and what changed in the
+   workspace (the new VM ID) is committed.
+
+[Plan and rollout](/concepts/plan-and-rollout/) follows these steps in detail.
