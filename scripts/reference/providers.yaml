@@ -1,0 +1,9 @@
+# Oldest version and login of each type of connection.
+adguard: ["0.107.30", "User name and password"]
+cloudflare: ["API v4", "API token"]
+npm: ["2.9", "E-mail address and password of a user without two-factor login"]
+pbs: ["4", "User with realm and password, or an API token"]
+pihole: ["6.0", "Web password or app password"]
+technitium: ["9.0", "API token"]
+truenas: ["25.10", "User name and API key"]
+unifi: ["Network 9.0.114 on UniFi OS", "API key"]

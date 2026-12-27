@@ -1,9 +1,93 @@
 ---
 title: Notification events
-description: To be written.
-draft: false
+description: Every event a notification channel can subscribe to, when it is sent, and the JSON message a webhook receives.
 ---
 
-{/* STUB: this page is not written yet */}
+import Ui from '../../../components/Ui.astro';
 
-This page is being written.
+<p class="lead">A notification channel names the events it hears of. You choose them in <Ui path="Settings > Notifications" />; in `proxer.yaml` they are the list `events` of the channel.</p>
+
+## Events
+
+{/* generated: events */}
+
+| Event | Shown as | On by default | Sent when | `data` |
+|---|---|---|---|---|
+| `run_failed` | Any run failed | yes | A run ended with an error, whoever started it. A drift or update check that keeps failing on its schedule is told once. | `run`, `events` |
+| `image_failed` | Image build failed | yes | An image build failed, also inside a job that goes on after the error. | `run`, `events` |
+| `certificate_failed` | Certificate renewal failed | yes | A certificate could not be issued or renewed. | `run`, `events` |
+| `backup_failed` | Backup failed | yes | A backup of a machine or Proxer's own backup failed. | `run`, `events`; for Proxer's own nightly backup `backup`, `reason` |
+| `restore_failed` | Restore test failed | yes | A restore test failed or could not be carried out. | `run`, `events` |
+| `schedule_missed` | Schedule missed | yes | A scheduled job waited too long for another run, or could not start. At most once in 12 hours per schedule. | `schedule`, `name`, `status` |
+| `git_failed` | Git mirror failed | yes | A push to the git remote failed. Told once, until a push works again. | `reason` |
+| `deletion_waiting` | Deletion waits for approval | yes | An API token asked to delete something, and a person has to decide. | `id`, `token`, `title` |
+| `login_locked` | Login locked | yes | Too many failed logins from one address. Further addresses within 15 minutes are only in the log. | `address`, `failures` |
+| `service` | Service does not answer | yes | A service check fails or answers again, or its machine cannot be reached. | `status`, `services` |
+| `space_low` | Disk almost full | yes | A space check found a machine or storage over its limit that was below it before. | `run`, `events` |
+| `drift` | New drift | yes | A drift check found something the last one did not have. | `machines`, `new`, `total` |
+| `vulns` | New vulnerabilities | yes | An update check found a vulnerability the last one did not have, from `alerts.min_severity` on. | `machines`, `worst` |
+| `proxer_release` | New release of Proxer | yes | A newer release of Proxer is there. Once per version. | `installed`, `version`, `breaking` |
+| `updates` | New updates | no | An update check found packages or container images the last one did not have. | `machines` |
+| `machine_changed` | Machine created, replaced or deleted | no | A run created, replaced or deleted a machine on Proxmox. | `run`, `events`, `machines` |
+| `certificate_issued` | Certificate issued or renewed | no | A certificate was issued or renewed. | `run`, `events`, `certificates` |
+| `run_succeeded` | Run succeeded | no | A job succeeded, or a single run that changes something. | `run`, `events` |
+
+{/* end generated */}
+
+"On by default" is the choice of a new channel: problems are on, news is off. An empty list means that the channel hears only of jobs that name it.
+
+One run sends one message, also when several events apply. A cancelled run is not a failed one. A run that succeeds can still send `backup_failed` or `image_failed`, when the job goes on after the error of a step.
+
+## Jobs with a channel of their own
+
+A job names channels in `notify.channels`, each with `on`: `failure`, `success` or `always`. This is independent of the events of the channel. See [Workspace files](/reference/workspace-files/#notifications-of-a-job).
+
+## How messages look
+
+| Level | Events | Discord and ntfy |
+|---|---|---|
+| `error` | Failures | Red; priority 4 |
+| `warning` | Findings, and failures a job went on after | Yellow; priority 3 |
+| `info` | News | Green; priority 3 |
+
+Messages link to the page they are about when `public_url` is set in the [settings](/reference/settings/#this-proxer). They never contain secrets or the output of commands.
+
+## Webhook message
+
+A channel of the type `webhook` receives one `POST` per message, with `Content-Type: application/json`.
+
+```json title="POST to your webhook"
+{
+  "version": 1,
+  "source": "proxer",
+  "event": "run_failed",
+  "level": "error",
+  "time": "2026-12-21T03:00:12Z",
+  "title": "Run failed: Nightly",
+  "message": "Run: Nightly\nStatus: failed\nTrigger: schedule (scheduler)\nDuration: 12s",
+  "text": "Run failed: Nightly\nRun: Nightly\n…\nhttps://proxer.home.arpa/#/jobs/3f2a9c",
+  "link": "https://proxer.home.arpa/#/jobs/3f2a9c",
+  "data": {
+    "events": ["run_failed"],
+    "run": {
+      "id": "3f2a9c", "action": "pipeline", "target": "nightly", "job": "nightly", "name": "Nightly",
+      "status": "failed", "trigger": "schedule", "actor": "scheduler",
+      "started": 1797822000.1, "finished": 1797822012.4,
+      "failed_steps": ["configure › web"], "failed_hosts": ["web01"]
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | Version of the format. Changes when a field is removed or gets another meaning. New fields do not change it. |
+| `event` | One of the events above. Also `run_cancelled`, for a job that names the channel, and `test`. |
+| `level` | `error`, `warning` or `info`. |
+| `text` | Title, message and link in one, for receivers that show a single text. |
+| `link` | `null` without `public_url`. |
+| `data` | Depends on the event, see the last column of the table. `run` and `events` are there for everything a run ended with. |
+
+- Any 2xx answer counts as delivered.
+- The timeout is 10 seconds. There is no second try, and redirects are not followed.
+- With `token_secret` the request carries the token, by default as `Authorization: Bearer <token>`.

@@ -1,9 +1,113 @@
 ---
 title: Roles and scopes
-description: To be written.
-draft: false
+description: What each user role and each API token scope may do, which deletions wait for approval, and how machine groups limit access.
 ---
 
-{/* STUB: this page is not written yet */}
+import Ui from '../../../components/Ui.astro';
 
-This page is being written.
+<p class="lead">A user has a role, an API token has a scope. Both answer the same question, and the same function in Proxer checks them. Secret environments and machine groups narrow it further.</p>
+
+## Roles and token scopes
+
+| Role | Scope with the same rights | In short |
+|---|---|---|
+| `viewer` | `read` | Looks at everything except secret values. |
+| `operator` | `write` | Changes the workspace and starts runs. |
+| `admin` | `admin` | Everything. |
+| none | `secrets` | Reaches the secret store only. For programs that need a password and nothing else. |
+
+`admin` is also the name of the account the installer creates. It cannot be disabled or deleted.
+
+## What each one may do
+
+| Area | `viewer` / `read` | `operator` / `write` | `admin` | `secrets` |
+|---|---|---|---|---|
+| See machines, runs, drift, updates, network, storage | yes | yes | yes | no |
+| Change machines, hosts, images, modules, jobs, apps, subnets, certificates, connections | no | yes | yes | no |
+| Start and cancel runs, also with `allow_destroy` and `allow_replace` | no | yes | yes | no |
+| Import machines: look and write | no | yes | yes | no |
+| Hand an imported machine over to Proxer | no | no | yes | no |
+| Install from the hub, upload an archive | no | yes | yes | no |
+| Read the settings | yes | yes | yes | no |
+| Change the settings, notifications, git remote | no | no | yes | no |
+| List, read and write secrets | per environment | per environment | yes | per environment |
+| Create environments and grant access to them | no | no | yes | no |
+| Users, API tokens, machine groups, login provider | no | no | yes | no |
+| System log and audit log | no | no | yes | no |
+| See what an update of Proxer would do | yes | yes | yes | no |
+| Start an update of Proxer | no | no | yes, no token | no |
+| Configuration and certificate of the service | no | no | yes, no token | no |
+| Approve or reject a held deletion | no | yes, no token | yes, no token | no |
+| Submit an app set to the public hub | no | no | yes | no |
+| Change the own password | yes | yes | yes | no |
+
+"No token" means that a person has to be logged in. The route list in [REST API](/reference/api/#routes) has the exact answer for every request.
+
+## API tokens
+
+| Property | Values |
+|---|---|
+| Name | At most 64 letters, digits and `-_.` |
+| Value | Starts with `pxr_`. Shown once; Proxer keeps a hash only. |
+| Scope | `read`, `write`, `admin` or `secrets`. Fixed; create a new token for another scope. |
+| Expiry | 1 to 3650 days, or never. |
+| Deletions | Wait for approval, or happen at once. The default is to wait, except for `read`. |
+
+You manage tokens in <Ui path="Settings > Users" /> or with [`proxer token`](/reference/cli/#proxer-token-create).
+
+The command line uses a token of its own with the name `cli`. A trigger token belongs to one job, can start only that job and is not an API token.
+
+## Deletions that wait for approval
+
+A token whose deletions wait gets the answer 202, and the request appears in <Ui path="Activity > Deletions" />. An account that could do the deletion itself approves or rejects it there. A request ends after 24 hours, and a token can have 20 of them at most.
+
+| Waits | Condition |
+|---|---|
+| `DELETE` of a machine, host, module, image, app, app set, job, subnet, reservation, certificate, connection, secret or environment | always |
+| Run `destroy`, `vm-restore`, `module-remove`, `app-remove`, `pbs-apply` | always |
+| Run `apply`, `deploy` | with `allow_destroy` or `allow_replace` |
+| Run `dns-apply`, `proxy-apply`, `nas-apply` | unless `delete` is `false` |
+| Start of a job | when one of its steps is in this list |
+| Save of a job | when it would remove things by itself later, or no longer declares something |
+| Save of a certificate | when its `deploy` job removes something |
+| Save of a backup connection | when it keeps other numbers of backups |
+| Update or install from the hub | when it drops local changes |
+| Withdrawing an approval, forgetting an SSH host key | always |
+
+Such a token cannot change accounts, tokens or machine groups at all, and it cannot create the trigger token of a job that removes something.
+
+:::caution
+Proxer judges its own actions, not the content of a script. A token with the scope `write` can save a module or a job step `command` that deletes files on a machine, and no approval is asked for it. The [permissions for agents](/ai/permissions/) say how to deal with that.
+:::
+
+## Secret environments
+
+Every secret is in an environment. An admin grants users, roles and tokens one of three levels on it.
+
+| Level | Allows |
+|---|---|
+| `list` | See names, kinds and where secrets are used. |
+| `read` | Also read values. Needed to use a secret in a file you save. |
+| `write` | Also create, change and delete. |
+
+Admins have `write` everywhere. Runs can use an environment when jobs are allowed there. More in [Secrets](/concepts/secrets/).
+
+## Machine groups
+
+Without groups, everybody reaches every machine. An account or token in a group is limited to the machines of its groups. Admins are never limited.
+
+| Right | Allows |
+|---|---|
+| `read` | See the machine, its state and its runs. |
+| `run` | Change its file and start runs on it. |
+| `delete` | Take it out of the workspace, destroy, replace or restore it. |
+
+`run` and `delete` include `read`. A right never adds to the role: a viewer with `run` still starts nothing.
+
+A limited account cannot do these things, whatever its rights:
+
+- create machines, or change the name, VM ID, network, login or tags of one
+- change what machines share: modules, baseline, images, jobs, subnets, connections
+- start runs that are not about its own machines only
+
+With a file of groups that cannot be read, only admins reach machines.

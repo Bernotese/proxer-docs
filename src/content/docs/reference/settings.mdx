@@ -1,9 +1,278 @@
 ---
 title: Settings
-description: To be written.
-draft: false
+description: Every key of proxer.yaml in the order of the Settings page, with its label, type, limits and default value.
 ---
 
-{/* STUB: this page is not written yet */}
+import Ui from '../../../components/Ui.astro';
 
-This page is being written.
+<p class="lead">Settings are in `proxer.yaml` in the workspace. The web UI spreads them over four pages; this page follows their order.</p>
+
+You change them in the web UI as an admin, with [`proxer set`](/reference/cli/#proxer-set) in the container, or with `PUT /api/settings`. Each change is a git commit and counts at once, without a restart. In the tables, the bold text is the label in the web UI where it differs from the key.
+
+What belongs to the service itself, such as ports and the certificate, is not here but in [Environment and paths](/reference/environment/).
+
+```yaml title="proxer.yaml"
+proxmox_endpoint: https://10.0.0.2:8006/
+default_node: pve
+default_storage: local-lvm
+default_bridge: vmbr0
+default_image: debian-13
+default_layout:
+  root_gb: 32
+  disks: []
+proxmox_pool: proxer
+updates_interval_hours: 24
+public_url: https://proxer.home.arpa:8443
+```
+
+## Settings page
+
+<Ui path="Settings > Settings" />
+
+### Proxmox connection
+
+{/* generated: settings:proxmox */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `proxmox_endpoint` | text | `https://proxmox.local:8006/` | **API endpoint**. Address of the Proxmox API. |
+| `proxmox_insecure` | boolean | `false` | **Skip certificate verification**. Only used while no CA is pinned (`proxer trust`). |
+
+{/* end generated */}
+
+The API token is not a setting. It is in `/etc/proxer/secrets.env` and is bound to the address it was given for: after a change of the address run [`proxer trust`](/reference/cli/#proxer-trust).
+
+### Defaults for new machines
+
+{/* generated: settings:defaults */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `default_node` | text | `pve` | Node of a machine that names none. |
+| `default_storage` | text | `local-lvm` | Storage for disks of a machine that names none. |
+| `default_bridge` | text | `vmbr0` | Bridge of a network card that names none. |
+| `default_image` | text | empty | Image of a machine that names none. Empty means none. |
+| `default_layout` | map | see text | Boot disk and data disks of a machine that names none: `root_gb` and `disks`. Existing machines keep theirs. |
+| `ssh_user` | text | `proxer` | Login of a new machine. |
+| `default_ssh_keys` | list of texts | empty | Public keys of a machine that lists none. Proxer's own key is always added. |
+
+{/* end generated */}
+
+`default_layout.disks` has the form of `disks` in a [machine file](/reference/workspace-files/#data-disks).
+
+### Runs
+
+{/* generated: settings:runs */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `parallel_machines` | number, 1 to 16 | `4` | **Machines checked at once**. How many machines a reading run works on. Changes go one machine at a time. |
+| `parallel_runs` | number, 1 to 8 | `2` | **Runs at the same time**. Only runs that cannot meet go together. |
+| `replace_backup` | `off`, `warn`, `block` | `warn` | **Backup before a VM is replaced**. `warn` says what was found, `block` refuses without a current backup, `off` does not look. |
+| `replace_backup_max_age_hours` | number, 1 to 8760 | `24` | **Current means at most (hours)**. Age up to which a backup counts as current. |
+
+{/* end generated */}
+
+### This Proxer
+
+{/* generated: settings:proxer */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `public_url` | text | empty | Address people open Proxer at. Used for links in notifications. |
+| `acme_email` | text | empty | **ACME account e-mail**. For certificates that name none. |
+| `log_level` | `debug`, `info`, `warning`, `error` | empty | How much the service logs. Empty means `PROXER_LOG_LEVEL`, or `info`. |
+
+{/* end generated */}
+
+### Git remote
+
+{/* generated: settings:git */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `git_remote` | map | see text | Mirror of the workspace, see below. |
+
+{/* end generated */}
+
+{/* generated: fields:GitRemote */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `url` | text | empty | SSH address of the repository, `git@host:owner/repo.git` or `ssh://git@host:2222/owner/repo.git`. Empty is off. |
+| `branch` | text | `main` | Branch on the remote. Nothing else may write to it. |
+
+{/* end generated */}
+
+Proxer pushes every commit there with its own SSH key. It never pulls and never forces.
+
+### Hub
+
+{/* generated: settings:hub */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `hub` | map | see text | Hub indexes, see below. |
+
+{/* end generated */}
+
+{/* generated: fields:HubSettings */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `sources` | list of texts | the official hub | **Indexes**. URLs of index files, searched in this order. The first one that has an id wins. |
+| `refresh_hours` | number, 0 to 720 | `24` | **Fetched again every (hours)**. 0 is never. |
+
+{/* end generated */}
+
+### Proxmox resources
+
+The installer sets these. Change them only when you changed the same thing on Proxmox.
+
+{/* generated: settings:resources */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `proxer_storage` | text | `proxer` | Directory storage on the Proxmox host for image files and cloud-init data. |
+| `storage_mount` | text | `/mnt/proxer-storage` | Where that storage is mounted in the container. |
+| `proxmox_pool` | text | empty | Pool of every machine and template Proxer creates. The token's rights are bound to it. |
+| `template_vmid_min` | number, from 100 | `9000` | First VM ID for templates. |
+| `template_vmid_max` | number, from 100 | `9999` | Last VM ID for templates. |
+| `templates` | map | empty | **Static templates**: templates that exist already. Key to `label`, `vmid` and `node`; a machine names the key as its `image`. |
+
+{/* end generated */}
+
+## Checks page
+
+<Ui path="Activity > Checks" /> shows how often each check runs.
+
+{/* generated: settings:checks */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `drift_interval_min` | number, from 0 | `15` | Minutes between drift checks. 0 is off. |
+| `updates_interval_hours` | number, 0 to 720 | `0` | Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 24. |
+| `service_check_interval_min` | number, 0 to 1440 | `5` | Minutes between service checks. 0 asks only during runs. |
+| `release_check_hours` | number, 0 to 720 | `24` | Hours between looks for a new release of Proxer. 0 is off. |
+
+{/* end generated */}
+
+The other checks on that page are jobs with a schedule: disk space, backups and restore tests. Certificates are looked at every night at 03:43 while there is an enabled one.
+
+## Notifications page
+
+<Ui path="Settings > Notifications" />
+
+{/* generated: settings:notifications */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `notifications` | list | empty | Notification channels, see below. |
+| `alerts` | map | see text | `min_severity`: severity from which the event `vulns` tells of a vulnerability. |
+
+{/* end generated */}
+
+Each entry of `notifications` has a `type`. Fields that name a secret hold the name of an entry of the secret store, never its value.
+
+```yaml title="proxer.yaml"
+notifications:
+  - type: ntfy
+    name: phone
+    topic_secret: ntfy/topic
+    events: [run_failed, backup_failed, service]
+  - type: webhook
+    name: automation
+    secret: webhook/automation
+alerts:
+  min_severity: high
+```
+
+### ntfy
+
+{/* generated: fields:NtfyChannel */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Unique name. |
+| `events` | list | see text | Events the channel hears of, see [Notification events](/reference/notification-events/). Empty means only the jobs that name it. |
+| `url` | text | `https://ntfy.sh` | Address of the server, without the topic. |
+| `topic` | text | empty | Topic. |
+| `topic_secret` | text | empty | Secret that holds the topic, instead of `topic`. |
+| `secret` | text | empty | Secret with an access token. |
+| `tls` | map | see text | `verify` and `ca`, as in a connection. |
+
+{/* end generated */}
+
+Either `topic` or `topic_secret` is required.
+
+### SMTP
+
+{/* generated: fields:SmtpChannel */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Unique name. |
+| `events` | list | see text | Events the channel hears of, see [Notification events](/reference/notification-events/). Empty means only the jobs that name it. |
+| `host` | text | **required** | Mail server. |
+| `port` | number, 1 to 65535 | `587` | Port. |
+| `security` | `starttls`, `tls`, `none` | `starttls` | `none` allows no login. |
+| `username` | text | empty | Login. |
+| `secret` | text | empty | Secret with the password. Together with `username` or not at all. |
+| `sender` | text | **required** | Address the mail comes from. |
+| `to` | list of texts | **required** | Recipients. |
+| `tls` | map | see text | `verify` and `ca`, as in a connection. |
+
+{/* end generated */}
+
+### Discord
+
+{/* generated: fields:DiscordChannel */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Unique name. |
+| `events` | list | see text | Events the channel hears of, see [Notification events](/reference/notification-events/). Empty means only the jobs that name it. |
+| `secret` | text | **required** | Secret with the webhook URL. |
+| `mention` | text | empty | `@here`, `@everyone`, `<@user id>` or `<@&role id>`. |
+
+{/* end generated */}
+
+### Webhook
+
+{/* generated: fields:WebhookChannel */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Unique name. |
+| `events` | list | see text | Events the channel hears of, see [Notification events](/reference/notification-events/). Empty means only the jobs that name it. |
+| `secret` | text | **required** | Secret with the URL. |
+| `token_secret` | text | empty | Secret with a token to send along. |
+| `token_header` | text | `Authorization` | Header of the token. In `Authorization` it is sent as `Bearer <token>`, in any other header alone. |
+| `tls` | map | see text | `verify` and `ca`, as in a connection. |
+
+{/* end generated */}
+
+The format of the message is described in [Notification events](/reference/notification-events/#webhook-message).
+
+## Backups page
+
+<Ui path="Storage and backups > Backups" /> has a card **Proxer itself**, which sets where copies of Proxer's own backups go.
+
+{/* generated: settings:backups */}
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `own_backup` | map | see text | Copies of Proxer's own backups, see below. |
+
+{/* end generated */}
+
+{/* generated: fields:OwnBackup */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `nfs` | text | empty | NFS share, `server:/path`. Empty means no copy. |
+| `keep` | number, 0 to 10000 | `30` | Copies to keep there. 0 keeps all. |
+
+{/* end generated */}
+
+Only encrypted backups are copied.
