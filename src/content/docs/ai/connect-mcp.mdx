@@ -1,0 +1,236 @@
+---
+title: Connect an MCP client
+description: Create a token, trust Proxer's certificate and connect Claude Code, Claude Desktop or any MCP client to Proxer's MCP server at /api/mcp.
+---
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">At the end your AI agent lists Proxer's tools, has read its guide and can tell you what runs in your homelab. Nothing is changed on the way: you connect with a token that only reads.</p>
+
+## Before you start
+
+- Proxer runs and you can log in as an admin, or you have a root shell on the Proxmox VE host.
+- The computer the agent runs on reaches Proxer over HTTPS. The examples use `https://proxer.home.arpa:8443`. `8443` is the port of a default installation.
+- An MCP client that speaks **Streamable HTTP** and can send a fixed `Authorization` header. Proxer's MCP server does not use OAuth and has no stdio mode.
+
+What you connect to:
+
+| | |
+|---|---|
+| Endpoint | `POST https://proxer.home.arpa:8443/api/mcp` |
+| Transport | Streamable HTTP. Every request gets one JSON answer. There are no sessions and no server-sent stream: a `GET` is answered with `405` |
+| Authentication | The header `Authorization: Bearer pxr_…` with an [API token](/ai/permissions/) |
+| Offers | Tools (193 for an `admin` token, fewer for other scopes), 18 guide texts as resources, and instructions for the model at `initialize` |
+
+## Create the token
+
+<Steps>
+
+1. Create a token with the scope `read`, valid for 90 days.
+
+   <Tabs>
+   <TabItem label="Web UI">
+   Open <Ui path="Settings > Users > API tokens" />. Enter the name `agent-read`, choose **read**, enter `90` days and choose **Create token**.
+   </TabItem>
+   <TabItem label="CLI">
+   ```bash title="On the Proxmox host"
+   pct exec <ctid> -- proxer token create agent-read --scope read --expires-days 90
+   ```
+   `<ctid>` is the ID of the Proxer container.
+   </TabItem>
+   </Tabs>
+
+   Proxer shows the token (`pxr_…`) once. Copy it now.
+
+2. Keep the token out of files that are shared or committed. The steps below read it from the environment variable `PROXER_TOKEN` where the client supports that.
+
+</Steps>
+
+A `read` token is enough to try everything on this page. [Tokens and permissions](/ai/permissions/#which-token-for-which-task) says when to move to `write`.
+
+## Trust the certificate
+
+A default installation serves HTTPS with a self-signed certificate. An MCP client refuses it until the client trusts it. Do not switch certificate checks off instead: anybody on the network could then read the token.
+
+<Steps>
+
+1. Copy the certificate to the computer of the agent. It holds no secret.
+
+   ```bash title="On the Proxmox host"
+   pct exec <ctid> -- cat /etc/proxer/tls/proxer.crt
+   ```
+
+   Save the output, from `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----`, as `proxer.crt`.
+
+2. Check that the address you use is in the certificate. The installer writes the host names and IPv4 addresses the container had at that moment into it.
+
+   ```bash title="On your computer"
+   curl --cacert proxer.crt https://proxer.home.arpa:8443/api/health
+   ```
+
+   The answer is `{"ok":true,"instance":"…"}`. If `curl` reports that the certificate does not match the name, use an address that is in the certificate, or give Proxer a certificate for the name you use under <Ui path="Settings > Proxer service" />.
+
+</Steps>
+
+If Proxer is behind a reverse proxy with a certificate your computer already trusts, skip this section and use the address of the proxy.
+
+## Connect the client
+
+<Tabs>
+<TabItem label="Claude Code">
+
+Claude Code reads further certificate authorities from the file named in `NODE_EXTRA_CA_CERTS`.
+
+<Steps>
+
+1. Make the certificate and the token available to Claude Code, for example in your shell profile:
+
+   ```bash title="On your computer"
+   export NODE_EXTRA_CA_CERTS="$HOME/proxer.crt"
+   export PROXER_TOKEN="pxr_…"
+   ```
+
+2. Add the server:
+
+   ```bash title="On your computer"
+   claude mcp add --transport http proxer https://proxer.home.arpa:8443/api/mcp \
+     --header "Authorization: Bearer $PROXER_TOKEN"
+   ```
+
+   This stores the server for the current project only, in `~/.claude.json`, with the token as text. Add `--scope user` to have it in all your projects.
+
+   To share the server with everybody who works in a repository, use a `.mcp.json` file in its root instead. It can refer to the variable, so the token stays out of git:
+
+   ```json title=".mcp.json"
+   {
+     "mcpServers": {
+       "proxer": {
+         "type": "http",
+         "url": "https://proxer.home.arpa:8443/api/mcp",
+         "headers": {
+           "Authorization": "Bearer ${PROXER_TOKEN}"
+         }
+       }
+     }
+   }
+   ```
+
+3. Check the connection:
+
+   ```bash title="On your computer"
+   claude mcp list
+   ```
+
+   The line of `proxer` shows `✔ Connected`. Inside a session, `/mcp` shows the same.
+
+</Steps>
+
+Claude Code names the tools `mcp__proxer__<tool>`, for example `mcp__proxer__start_job`. With those names you can add rules of your own to the `permissions` of its settings, for example `ask` for `mcp__proxer__start_job` and `deny` for `mcp__proxer__reveal_secret`. Such rules are a second net. The token's scope is the first, and the one the agent cannot change.
+
+</TabItem>
+<TabItem label="Claude Desktop">
+
+Claude Desktop has two ways to add an MCP server, and only one of them reaches a homelab.
+
+- **Custom connectors** (<Ui path="Settings > Connectors" />) are contacted from Anthropic's servers, not from your computer. They need an address on the public internet on port 443. They do not reach Proxer in your network, and exposing Proxer to the internet for them is not worth it.
+- **Local servers** in `claude_desktop_config.json` are programs that Claude Desktop starts on your computer. Proxer is not a program on your computer, so you start a small bridge that passes the messages on to Proxer over HTTPS. This is the way to use.
+
+The bridge used here is [`mcp-remote`](https://www.npmjs.com/package/mcp-remote), an open-source package that is not part of Proxer or of Claude Desktop. It needs Node.js on your computer.
+
+<Steps>
+
+1. In Claude Desktop, open <Ui path="Settings > Developer" /> and choose **Edit Config**. This opens `claude_desktop_config.json`:
+
+   | System | File |
+   |---|---|
+   | macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+   | Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+
+2. Add the server. Replace the token and the path of the certificate.
+
+   ```json title="claude_desktop_config.json"
+   {
+     "mcpServers": {
+       "proxer": {
+         "command": "npx",
+         "args": [
+           "mcp-remote",
+           "https://proxer.home.arpa:8443/api/mcp",
+           "--transport", "http-only",
+           "--header", "Authorization:${PROXER_AUTH}"
+         ],
+         "env": {
+           "PROXER_AUTH": "Bearer pxr_…",
+           "NODE_EXTRA_CA_CERTS": "/Users/you/proxer.crt"
+         }
+       }
+     }
+   }
+   ```
+
+   The header is written without a space after the colon, and the word `Bearer` is in the variable, because Claude Desktop on Windows does not pass arguments with spaces correctly. `--transport http-only` keeps the bridge from trying the older SSE transport, which Proxer does not have.
+
+3. Quit Claude Desktop completely and start it again. The tools of `proxer` are then available in a chat.
+
+</Steps>
+
+The token stands in this file as text. Use a `read` token here unless you have a reason not to.
+
+</TabItem>
+<TabItem label="Other clients">
+
+Any client works that can do these three things:
+
+- Send `POST` requests with JSON-RPC 2.0 to `https://proxer.home.arpa:8443/api/mcp` (Streamable HTTP, protocol version `2025-11-25` or one of the three before it).
+- Add the header `Authorization: Bearer pxr_…` to every request.
+- Trust Proxer's certificate, by a setting for a CA file or through the certificate store of the system.
+
+Look for a "remote", "HTTP" or "Streamable HTTP" server in the client's documentation. The entry usually has the shape of the `.mcp.json` example in the Claude Code tab: a URL and a map of headers. A client that only starts local programs (stdio) needs a bridge such as `mcp-remote`, as in the Claude Desktop tab. A client that insists on OAuth cannot connect.
+
+For Hermes Agent there is a runbook of its own: [Hermes Agent on its own VM](/ai/hermes/).
+
+</TabItem>
+</Tabs>
+
+## Check that it worked
+
+Ask the server directly first. This needs no client and shows what the token gets:
+
+```bash title="On your computer"
+curl -s --cacert proxer.crt https://proxer.home.arpa:8443/api/mcp \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}'
+```
+
+The answer is a JSON object whose `result.tools` holds one entry per tool, each with `name`, `description`, `inputSchema` and `annotations`. A `read` token gets 107 tools, and `save_vm` and `start_job` are not among them.
+
+Then ask the agent. A good first prompt:
+
+```text
+Call Proxer's guide and whoami. Then tell me what is on my homelab, what does not
+look healthy, and what you may and may not do with this token. Change nothing.
+```
+
+The agent calls `guide` (the concepts and the first calls), `whoami` (the name and scope of the token) and then tools such as `list_vms`, `status`, `get_what_runs` and `get_needs`. Its answer should name your machines and say that the token only reads. In Proxer, the token's row under <Ui path="Settings > Users > API tokens" /> now shows **last used** with the current time.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `401` with `invalid or expired API token` | The token is mistyped, expired or revoked | Check that the value starts with `pxr_` and has no line break at the end. Create a new token if in doubt |
+| `401` with `login required` | No `Authorization: Bearer` header arrived | Check the header in the client's configuration. With `.mcp.json`, check that `PROXER_TOKEN` is set in the environment Claude Code starts from |
+| A certificate error such as `self-signed certificate` | The client does not trust the certificate | Repeat [Trust the certificate](#trust-the-certificate). Restart the client after setting `NODE_EXTRA_CA_CERTS` |
+| A certificate error that names a host or an address | The address is not in the certificate: Proxer got another address since the installation, or you use a DNS name it did not have then | Use an address from the certificate, or replace the certificate under <Ui path="Settings > Proxer service" /> |
+| `405` | The client sent `GET`, usually an attempt at the older SSE transport | Set the transport to HTTP (Claude Code: `--transport http`, `mcp-remote`: `--transport http-only`) |
+| The client opens a browser to sign in | It tries OAuth, which Proxer does not offer | Set the header as shown. With `mcp-remote`, check that the `--header` argument arrives (see the note on Windows in the Claude Desktop tab) |
+| Connected, but tools such as `save_vm` are missing | The token's scope does not allow them | Intended with `read`. Create a `write` token when you want the agent to change things |
+| A tool answers `HTTP 403` | The scope, a machine group or a secret environment does not allow the call | [Tokens and permissions](/ai/permissions/). The agent should tell you, not look for another way |
+| A tool result ends with `cut at 60000 of … characters` | The answer was longer than one result may be | Have the agent ask for less: one item, a filter, a smaller `tail` or `limit` |
+
+If a request reaches Proxer and is refused, <Ui path="Activity > History > Audit log" /> shows it with the token's name and the outcome **refused**.
+
+## Next
+
+- [Work with an agent](/ai/working-with-agents/)
+- [Tokens and permissions](/ai/permissions/)
+- [MCP tools](/ai/mcp-tools/)
