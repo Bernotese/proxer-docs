@@ -51,9 +51,9 @@ To restore Proxer itself, see [Restore Proxer](/operate/restore/).
 There is no CLI command for a restore. Read the IDs of the backups, then start the run:
 
 ```bash title="On your computer"
-curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa/api/backups
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa:8443/api/backups
 
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
   -d '{"action": "vm-restore", "target": "docs01",
        "options": {"backup": "pbs:backup/vm/120/2026-12-20T01:00:04Z", "allow_overwrite": true}}'

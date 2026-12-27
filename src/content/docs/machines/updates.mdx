@@ -36,13 +36,13 @@ Open <Ui path="Machines > Updates" /> and choose **Check all for updates**. For 
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"action": "updates", "options": {}}'
 
 # the last result per machine
-curl https://proxer.home.arpa/api/updates \
+curl https://proxer.home.arpa:8443/api/updates \
   -H "Authorization: Bearer $PROXER_TOKEN"
 ```
 
@@ -97,7 +97,7 @@ Above the table, two cards cover what is not on a machine: **Hub** shows modules
 From the API the action is `upgrade`:
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"action": "upgrade", "target": "web01", "options": {"apt": true, "docker": true, "reboot": true}}'

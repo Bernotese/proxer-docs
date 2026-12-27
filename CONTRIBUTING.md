@@ -87,7 +87,7 @@ your hand-over notes instead of cutting content.
 - Lists are for things that are a list (steps, options, requirements). Reasoning is prose.
 - Numbers with units and a space: `2 GB`, `512 MB`, `30 s`. Ports and IDs in code.
 - Example names and addresses are always the same: Proxmox node `pve`, machines `web01`, `db01`, `docs01`,
-  network `10.0.0.0/24`, gateway `10.0.0.1`, Proxer at `https://proxer.home.arpa`, domain `home.arpa`,
+  network `10.0.0.0/24`, gateway `10.0.0.1`, Proxer at `https://proxer.home.arpa:8443` (always with the port, 8443 is the default), domain `home.arpa`,
   user `admin`, token `pxr_…`. No real names, addresses, domains or tokens, ever.
 
 ## The file

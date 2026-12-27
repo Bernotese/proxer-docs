@@ -59,17 +59,17 @@ An imported machine stays different from one Proxer built in three ways:
 
 ```bash title="On your computer"
 # what can be imported
-curl https://proxer.home.arpa/api/import/vms \
+curl https://proxer.home.arpa:8443/api/import/vms \
   -H "Authorization: Bearer $PROXER_TOKEN"
 
 # preview: the files and notes, nothing is written
-curl -X POST https://proxer.home.arpa/api/import/vms/preview \
+curl -X POST https://proxer.home.arpa:8443/api/import/vms/preview \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"vmids": [120, 121], "names": {"121": "db01"}}'
 
 # import
-curl -X POST https://proxer.home.arpa/api/import/vms \
+curl -X POST https://proxer.home.arpa:8443/api/import/vms \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"vmids": [120, 121], "names": {"121": "db01"}, "confirm": true}'

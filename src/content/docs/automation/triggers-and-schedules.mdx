@@ -65,15 +65,15 @@ it to an API token, which can do everything its scope allows.
 3. Call the URL of the job:
 
    ```bash title="On your computer"
-   curl -X POST https://proxer.home.arpa/api/hooks/jobs/deploy-app \
-     -H "X-Proxer-Token: $TRIGGER_TOKEN"
+   curl -X POST https://proxer.home.arpa:8443/api/hooks/jobs/deploy-app \
+     -H "X-Proxer-Token: $PROXER_TRIGGER_TOKEN"
    ```
 
    With parameters:
 
    ```bash title="On your computer"
-   curl -X POST https://proxer.home.arpa/api/hooks/jobs/deploy-app \
-     -H "X-Proxer-Token: $TRIGGER_TOKEN" -H "Content-Type: application/json" \
+   curl -X POST https://proxer.home.arpa:8443/api/hooks/jobs/deploy-app \
+     -H "X-Proxer-Token: $PROXER_TRIGGER_TOKEN" -H "Content-Type: application/json" \
      -d '{"params": {"version": "1.4.2"}}'
    ```
 

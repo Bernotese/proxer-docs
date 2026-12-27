@@ -128,7 +128,7 @@ Without a name, both work on every enabled DNS connection.
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
   -d '{"action": "dns-check", "target": "home-dns"}'
 ```

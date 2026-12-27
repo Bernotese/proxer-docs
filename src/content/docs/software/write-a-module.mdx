@@ -324,10 +324,10 @@ jq -n --rawfile yaml module.yaml --rawfile conf templates/proxer.conf.j2 \
   '{yaml: $yaml, templates: {"proxer.conf.j2": $conf}}' > body.json
 
 curl -s -H "Authorization: Bearer pxr_…" -H "Content-Type: application/json" \
-  -d @body.json https://proxer.home.arpa/api/modules/validate | jq '{ok, errors, warnings}'
+  -d @body.json https://proxer.home.arpa:8443/api/modules/validate | jq '{ok, errors, warnings}'
 
 curl -s -H "Authorization: Bearer pxr_…" -H "Content-Type: application/json" \
-  -X PUT -d @body.json "https://proxer.home.arpa/api/modules/mosquitto?create=true"
+  -X PUT -d @body.json "https://proxer.home.arpa:8443/api/modules/mosquitto?create=true"
 ```
 
 `validate` answers with `"ok": true` and empty lists when the module is valid. A `PUT` of a module with errors is refused with status 422 and the messages.

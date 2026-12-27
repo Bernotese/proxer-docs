@@ -49,7 +49,7 @@ To move a machine to another node without a rebuild, migrate it in Proxmox and t
 The editor is one way to change the file. The same change through the API is a `PUT` of the whole machine:
 
 ```bash title="On your computer"
-curl -X PUT https://proxer.home.arpa/api/vms/web01 \
+curl -X PUT https://proxer.home.arpa:8443/api/vms/web01 \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d @web01.json
@@ -120,10 +120,10 @@ proxer apply --allow-destroy
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X DELETE https://proxer.home.arpa/api/vms/web01 \
+curl -X DELETE https://proxer.home.arpa:8443/api/vms/web01 \
   -H "Authorization: Bearer $PROXER_TOKEN"
 
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"action": "apply", "options": {"allow_destroy": true, "destroy_vmids": [120]}}'
