@@ -1,9 +1,171 @@
 ---
-title: Permissions
-description: To be written.
-draft: false
+title: Tokens and permissions
+description: What an API token lets an agent do, scope by scope, how deletions wait for a person, how secrets and machine groups limit a token, and how to see what it did.
 ---
+import Ui from '../../../components/Ui.astro';
+import Shot from '../../../components/Shot.astro';
 
-{/* STUB: this page is not written yet */}
+<p class="lead">An agent is exactly as powerful as its API token. This page explains the four things that make up that power (scope, approval of deletions, secret environments, machine groups), and ends with a table that tells you which token to create for which job.</p>
 
-This page is being written.
+Every request of an agent carries the header `Authorization: Bearer pxr_…`. Proxer checks the token in the same place for the REST API and for the [MCP server](/ai/connect-mcp/): an MCP tool call is a REST call that Proxer makes to itself with the agent's token. There is no second set of rules for agents.
+
+```mermaid
+flowchart LR
+  r[Request<br/>with token] --> s{Scope<br/>allows it?}
+  s -- no --> x403[403]
+  s -- yes --> g{Machine group<br/>allows it?}
+  g -- no --> x403
+  g -- yes --> d{Deletes, and the<br/>token has to ask?}
+  d -- yes --> w[202: waits for<br/>your approval]
+  d -- no --> e{Secret environment<br/>allows it?}
+  e -- no --> x403
+  e -- yes --> ok[Route runs,<br/>audit log records it]
+```
+
+## Create a token
+
+Only an admin creates tokens: in the web UI under <Ui path="Settings > Users > API tokens" />, or in the Proxer container with `proxer token create`. An agent cannot, whatever its scope (see [what no token can do](#what-no-token-can-do)).
+
+<Shot name="users-api-tokens" alt="The card API tokens on the Users page with three tokens, their scopes and the checkbox Deletions need approval" caption="Each row shows the scope, the secret environments, the expiry date and the last use. The checkbox decides whether the token has to ask before it deletes." />
+
+A token has a name (letters, digits, `-`, `_`, `.`, at most 64 characters), a scope, an optional number of days after which it expires (1 to 3650) and the switch **Deletions need approval**. Proxer shows the token once and stores only its SHA-256 hash in `/etc/proxer/api-tokens.json`. Give each agent and each script a token of its own, so that you can revoke one without stopping the others, and so that the audit log tells them apart.
+
+## What each scope allows
+
+| Scope | Allows | Does not allow |
+|---|---|---|
+| `read` | Every `GET`, and the `POST` routes that change nothing: previews of a machine, a plan, an image, an app, an image update, a host scope and a cron expression, `POST /api/app-sets/check`, `POST /api/hub/refresh` and `POST /api/secrets/generate` | Starting a run, also one that only checks. Saving anything. The list of Proxmox VE VMs that can be imported and everything read live from a proxy connection (they need `write`). Validating a module draft (`POST /api/modules/validate` needs `write`). Everything in the `admin` row |
+| `write` | Everything in `read`, saving every workspace file (machines, hosts, images, modules, apps, jobs, connections, certificates, subnets, the baseline) and starting every run | Everything in the `admin` row |
+| `admin` | Everything, including: the settings (`PUT /api/settings`), users, tokens, machine groups, the login provider, the system log, the audit log, notification tests, who may reach a secret environment, the git remote (test, push, new key), handing an imported VM over to Proxer (`POST /api/vms/<name>/manage`), the backup target of Proxer itself, and submitting an app set to the public hub | Nothing by scope. The limits under [what no token can do](#what-no-token-can-do) still hold |
+| `secrets` | Only the secret store (`/api/secrets`, `/api/secret-envs`, `/api/secret-approvals`), `GET /api/auth/me` and its own waiting deletions | Everything else. No machine, no run, no file |
+
+Two things follow that surprise people:
+
+- **A `read` token cannot start a check.** A drift check, an update check or a plan run is a run, and runs need `write`. A `read` agent reads the *last* results. Let Proxer produce them on a schedule: [Checks](/automation/checks/).
+- **The secret store has its own rules.** The scope does not decide whether a token may read a secret. The environment of the secret does. See [secrets](#secrets-and-reveal).
+
+Over MCP, `tools/list` shows a token only the tools its scope can use: 107 of the 193 tools with `read`, 182 with `write`, 16 with `secrets`. Calling a hidden tool anyway is answered with `HTTP 403`. [MCP tools](/ai/mcp-tools/) has the scope of every tool.
+
+## Deletions that need approval
+
+A token with the property **Deletions need approval** creates and changes on its own. A request that deletes is not carried out. Proxer stores it, answers `202` with `status: waiting_for_approval`, and waits for a person.
+
+### What counts as deleting
+
+| Area | Waits for approval |
+|---|---|
+| Runs | `destroy`, `vm-restore`, `module-remove`, `app-remove`, `pbs-apply` (it sets the retention of a backup server). `apply` and `deploy` with `allow_destroy` or `allow_replace`. `dns-apply`, `proxy-apply` and `nas-apply`, unless the option `delete` is `false` |
+| Workspace | Removing a machine, a physical host, a module, an image, an app, an app set, a job, a subnet, a certificate or a connection. Releasing a reserved address. Replacing your own changes to a module, image or app set with the version of the hub |
+| Secrets and keys | Deleting a secret or a secret environment, withdrawing the approval of a secret, revoking the trigger token of a job, forgetting an SSH host key |
+| Jobs | Running or repeating a job that has a step from the first row. Saving such a job when it starts by itself (a schedule, a trigger token, a certificate renewal). Removing or renaming a step that declares a DNS record, a proxy host or a share. Changing the retention rules of a backup server |
+
+Creating, changing, deploying, updating, backing up, and power on or off never wait. An `apply` with the deleting options that would delete nothing right now is refused with `409` and the hint to start it without them.
+
+### What the agent sees and what you see
+
+```mermaid
+sequenceDiagram
+  participant A as Agent
+  participant P as Proxer
+  participant Y as You
+  A->>P: delete_vm("web01")
+  P-->>A: 202 waiting_for_approval, id, page
+  P-->>Y: Notification "Deletion waits for approval"
+  A->>P: get_deletion(id, wait=50)
+  Y->>P: Approve and delete
+  P->>P: Looks again: would it delete the same thing?
+  P->>P: Sends the stored request once, as the token
+  P-->>A: status done, run
+```
+
+The agent gets the `id` of the request, a `page` to send you to and the text that nothing was deleted yet. It asks for the decision with `get_deletion` (REST: `GET /api/deletions/<id>`), which can wait up to 55 seconds per call. The statuses are `waiting`, `running`, `done` (with the `run` it started, if any), `rejected`, `expired`, `failed` and `changed`.
+
+You decide on <Ui path="Activity > Deletions" />. The tab appears with the first request. A waiting request also shows on the **Overview**, and a notification channel with the event **Deletion waits for approval** tells you on your phone.
+
+<Shot name="deletions-waiting" alt="The Deletions page with one waiting request to destroy the machine web01, listing its disks, and the buttons Reject and Approve and delete" caption="The card lists what goes and what is lost: here the machine and each of its disks." />
+
+- **Approve and delete** sends the stored request once, with the rights its token has at that moment. Before that, Proxer looks again. If the request would now delete something else than the page showed (the machine got another disk, for example), nothing happens and the status is `changed`.
+- **Reject** drops it. Without an answer the request expires after 24 hours.
+- An approved run starts at once or not at all. If another run is in the way, the request keeps waiting, and you approve it again later.
+- You can decide what you could delete yourself: admins and operators, and for a secret whoever may write in its environment. Accounts limited to machine groups cannot decide. No token can.
+- At most 20 requests of one token wait at a time.
+
+Set <Ui path="Settings > This Proxer > Public URL" /> so that `page` is a link to the Deletions page. Without it the agent can only name the way through the menu.
+
+### Which tokens ask
+
+A token created in the web UI or with `proxer token create` asks, unless you untick the box or pass `--deletes alone`. `read` tokens delete nothing and have it off. Tokens from before version 0.21 do not ask, so no script stopped working with the update: switch it on per token with the checkbox in the token's row, or with `proxer token set <name> --deletes ask`. People who are logged in, schedules, trigger tokens and the CLI in the container are never asked.
+
+:::caution
+The approval looks at Proxer's own actions. It does not see what a shell command does: a module or a job step of the type `command` that an agent saves can delete files on a machine without any request waiting. If that is too much freedom, give the agent a `read` token, or limit the `write` token to some machines.
+:::
+
+## Secrets and reveal
+
+The [secret store](/concepts/secrets/) keeps every entry in an environment. A token that is not `admin` has no access to any environment until you grant it one, per environment, on the page **Secrets**:
+
+| Level | The token can |
+|---|---|
+| none (the default) | Not see that the environment has entries |
+| `list` | See names, kinds and descriptions, and where an entry is used. Never values |
+| `read` | Also get values with `reveal_secret` (`POST /api/secrets/<name>/reveal`), and save a spec that refers to the secret |
+| `write` | Also create, change and delete entries |
+
+An agent rarely needs any of this. Installing an app generates its passwords inside Proxer, and a module gets its secrets from the run, not from the agent. Grant `list` when the agent should pick existing entries by name. Grant `read` only when a task needs the value itself, and know that the value then travels to the model provider. Every reveal is written to the access log of the secret store with the token's name.
+
+Two more rules protect secrets from an agent with `write`:
+
+- **A reference needs access.** Saving a machine or job that newly refers to a secret (`vault:<name>` or `${secret:name}`) needs `read` on that secret. Otherwise the save is refused with `403`.
+- **A run hands out a secret only while its use is approved.** The approval is per place, per secret and for one version of the module's files. A token can approve only what it may read. If the agent changes a module, its approval ends and the next run fails with "may not use the secret" until somebody approves it again on <Ui path="Secrets > Approvals" />.
+
+## Limit a token to some machines
+
+A machine group says on which machines an account or a token may work. An admin sets groups under <Ui path="Settings > Users > Machine groups" />. A token that is named in a group is limited from then on, with one or more rights per group:
+
+| Right | On the machines of the group |
+|---|---|
+| `read` | See the machine, its status, findings and runs |
+| `run` | Also change its spec (not its name, VM ID, network, login or tags) and start runs on it |
+| `delete` | Also take it out of the spec, destroy or replace it |
+
+A limited token does not see other machines in any list, and a run is checked as a whole before it starts: if one of its machines is outside the groups, nothing runs. The price is high for a general agent. A limited token cannot add machines, and it cannot change anything shared: modules, the baseline, images, jobs, connections, subnets, certificates and settings are closed to it. It may run an existing job when every machine the job works on is its own. Use groups for an agent that looks after a few machines, not for the one that runs the homelab.
+
+A right never adds to the scope: a `read` token with the right `run` still starts nothing. `admin` tokens cannot be limited.
+
+## What no token can do
+
+These stay with a person, in the web UI or in the container, whatever the scope:
+
+- **Approve or reject a deletion.** Only a session of somebody who is logged in.
+- **Change the configuration of Proxer itself or start its update.** The routes behind <Ui path="Settings > Proxer service" /> and the start of an update on **Proxer update** refuse every token.
+- **Change accounts when its deletions need approval.** Such a token cannot create, change or revoke users, tokens, machine groups or the login provider, also with the scope `admin`: it could give itself a token without the property.
+
+Over MCP an agent has no tool for accounts at all, also with an `admin` token that deletes alone. [Routes without a tool](/ai/mcp-tools/#routes-without-a-tool) has the list.
+
+## See what a token did
+
+- **Who am I.** `GET /api/auth/me` (MCP: `whoami`) returns the token's `name`, `scope`, `approve_deletes` and `machines`: the machines it is limited to with its rights, or `null` for every machine.
+- **Audit log.** <Ui path="Activity > History > Audit log" /> (admins) lists who changed or started what, newest first, with the way it came in: `ui`, `api`, `mcp`, `cli`, `hook`, `schedule` or `system`. Search for `token:<name>`. Refused requests are listed too. The log holds names, never values. It is the file `.proxer/audit.jsonl` in the workspace folder.
+- **Commits.** Every save is a commit with the token's name as author, under <Ui path="Activity > History > Changes" />.
+- **Runs.** <Ui path="Activity > Runs" /> shows who started each run.
+- **Last use.** The token's row under **API tokens** shows when it was last used.
+
+To end an agent's access at once, revoke its token: **Revoke** in its row, or `proxer token revoke <name>` in the container. A run that has started goes on. Cancel it under <Ui path="Activity > Runs" />, then look for jobs with a schedule that the agent saved.
+
+## Which token for which task
+
+| You want the agent to | Scope | Deletions | Also |
+|---|---|---|---|
+| Explain your homelab, review a plan, write a daily report | `read` | (nothing to delete) | Checks on a schedule, so there are fresh results to read |
+| Create and change machines, install apps, update, find faults | `write` | Need approval | An expiry date. Backups set up |
+| Do the same and also clean up without asking, in a lab you can rebuild | `write` | Alone | Know that nothing stands between a wrong decision and a destroyed machine |
+| Look after two or three machines only | `write` | Need approval | A machine group with `run` |
+| Fetch credentials for a deploy pipeline | `secrets` | Need approval | `read` on one environment made for it |
+| Run one fixed job from CI or a webhook | No API token | | The [trigger token](/ai/api-and-cli/#start-a-job-from-another-system) of that job |
+| Change settings, read the system log, take over existing VMs | `admin`: do these yourself | | |
+
+## Next
+
+- [Connect an MCP client](/ai/connect-mcp/)
+- [Roles and scopes](/reference/roles-and-scopes/), the reference for users and tokens together
+- [Secrets](/concepts/secrets/), how environments and approvals work

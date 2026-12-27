@@ -1,9 +1,376 @@
 ---
-title: Mcp tools
-description: To be written.
-draft: false
+title: MCP tools
+description: Every tool of Proxer's MCP server by area, with the token scope it needs, the guide topics, the limits and the routes that have no tool.
 ---
 
-{/* STUB: this page is not written yet */}
+{/* generated:start */}
 
-This page is being written.
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.23.0 (c829c76). Do not edit. */}
+
+Proxer 0.23.0 has **193 tools**. `tools/list` shows a token the tools its scope can use: 107 with `read`, 182 with `write`, 193 with `admin` and 16 with `secrets`.
+
+### Orientation
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `guide` | `any` | reads | How to work with Proxer: concepts and step-by-step workflows that name the tools to call. |
+| `whoami` | `any` | reads | Who this token is: name, scope (read/write/admin/secrets) and secret-store access. |
+| `proxer_info` | `read` | reads | Proxer version, workspace path and whether the Proxmox token and SSH key are set. |
+| `doctor` | `read` | reads | Preflight checks of the installation (Proxmox connection and rights, SSH key, secret store, backup, disk space): each with ok/warn/fail and what to do. |
+| `proxmox_check` | `read` | reads | Connection test to Proxmox: reachable, token accepted, version. |
+| `get_proxmox_connection` | `read` | reads | Where the Proxmox token is bound to and how the certificate is checked. |
+| `proxer_update_check` | `read` | reads | Before an update of Proxer itself (read-only; a person starts it in the web UI under Settings \> Proxer update). |
+| `get_schema` | `read` | reads | JSON Schema of a workspace file type, to build valid input for `save_vm` and others. |
+| `list_actions` | `read` | reads | The actions `start_job` can run, which job steps have too: what each does, what `target` names and the JSON Schema of its options. |
+| `get_needs` | `read` | reads | What each function of Proxer needs before it works (app updates, backups, DNS, certificates, NAS, notifications ...) and what is missing. |
+| `get_what_runs` | `read` | reads | What runs where, as the workspace wants it (asks nothing outside). |
+
+### Machines
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_vms` | `read` | reads | Every VM and container (type) in the spec with its settings, modules, VM ID and last known address. |
+| `get_vm` | `read` | reads | One VM or container from the spec. |
+| `status` | `read` | reads | Live state from Proxmox: power, CPU, memory, uptime, addresses and drift per VM. |
+| `get_vm_status` | `read` | reads | Live state of one VM from Proxmox: power, usage, addresses. |
+| `save_vm` | `write` | removes or overwrites | Create or replace the spec of a VM or container (`vms/<name>.yaml`, committed to git). |
+| `preview_vm` | `read` | reads | What saving this VM spec would mean, without saving: the file, the Proxmox settings and the module steps. |
+| `plan_vm` | `read` | reads | The Proxmox plan for one VM spec as given (unsaved). |
+| `copy_vm` | `read` | reads | A draft for another machine like this one, for `save_vm` with `create=true`: a free name, without VM ID, MAC addresses, fixed addresses and further DNS names. |
+| `rename_machine` | `write` | removes or overwrites | Give a VM, container or physical host another name. |
+| `tag_machines` | `write` | changes | Add and remove tags on several machines at once (one commit). |
+| `delete_vm` | `write` | removes or overwrites | Remove a VM or container from the spec. |
+| `open_changes` | `read` | reads | What is saved but not rolled out yet, per machine: changed fields, modules that are new or have new inputs, a new version or a new secret, new and removed machines. |
+| `rollout_preview` | `read` | reads | What a deploy would do, stage by stage, without changing anything. |
+| `plan` | `read` | reads | The Proxmox plan only: what an apply would change right now. |
+| `get_drift` | `read` | reads | The last drift check: where Proxmox or a guest differs from the spec. |
+| `adopt_drift` | `write` | changes | Write the value Proxmox has for one drifted field into the spec (one commit) instead of reverting Proxmox. |
+| `list_nodes` | `read` | reads | Proxmox nodes with their usage, and the storages and bridges of the default node: what a VM's node, `disk.storage` and networks[].bridge can name. |
+| `list_container_templates` | `read` | reads | The system templates of Proxmox a container can be made from (its image). |
+
+### Physical hosts
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_hosts` | `read` | reads | Physical hosts (machines Proxmox does not know, reached over SSH) with their modules, the result of the last connection check and the supported systems. |
+| `get_host` | `read` | reads | One physical host from the spec with its connection state. |
+| `save_host` | `write` | removes or overwrites | Create or replace a physical host (`hosts/<name>.yaml`, committed to git). |
+| `preview_host` | `write` | reads | What saving this host spec would mean, without saving: the file and the module steps. |
+| `delete_host` | `write` | removes or overwrites | Remove a physical host from the inventory, with its stored secrets and check results. |
+| `get_host_bootstrap` | `read` | reads | The bootstrap package of a physical host as text: `bootstrap.sh` and its README. |
+| `check_host` | `write` | changes | Log in to a physical host once and read distribution, architecture and hardware. |
+| `forget_host_key` | `write` | removes or overwrites | Forget the remembered SSH host key of a physical host, after the machine was reinstalled. Needs `confirm: true`. |
+| `get_host_analysis` | `read` | reads | The last application analysis of a physical host (starts nothing). |
+| `analyze_host` | `write` | changes | Look at what runs on a physical host: known software, Docker Compose stacks, containers, open ports, services. |
+| `import_host_apps` | `write` | changes | Take what `analyze_host` found into the spec (one commit): modules with default inputs, Compose stacks as workspace modules, each .env in the secret store. Needs `confirm: true`. |
+
+### Import of Proxmox VMs
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `import_candidates` | `write` | reads | VMs and containers on Proxmox (templates left out): already in the spec (`managed_by`) or importable. |
+| `import_preview` | `write` | reads | What importing these VM IDs would write: the spec per VM, what cannot be mapped or is missing (unmapped) and conflicts (name or VM ID taken, invalid name). |
+| `import_vms` | `write` | changes | Import VMs into the spec (`vms/<name>.yaml`, one commit), linked by VM ID. Needs `confirm: true`. |
+| `manage_imported_vm` | `admin` | removes or overwrites | Hand an imported VM over to Proxer: adds the 'proxer' tag to the VM on Proxmox. Needs `confirm: true`. |
+
+### Images
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_images` | `read` | reads | OS images (cloud image to template) and their built versions. |
+| `image_catalog` | `read` | reads | The images of the hub as full image definitions, to add or to start your own from. |
+| `preview_image` | `read` | reads | The cloud-init vendor data a build of this image definition would use. |
+| `save_image` | `write` | removes or overwrites | Create or replace an image definition (`images/<id>.yaml`, one commit). |
+| `delete_image` | `write` | removes or overwrites | Remove an image definition from the workspace. |
+
+### Modules and baseline
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_modules` | `read` | reads | Modules in the workspace (software a machine can get. |
+| `get_module` | `read` | reads | One module: inputs, steps, templates. |
+| `list_step_types` | `read` | reads | The step types a module is made of (package, `apt_repo`, file, template, directory, line, download, service, user, command) with their parameters. |
+| `validate_module` | `write` | changes | Lint a module draft without saving it: errors, warnings, the normalized spec and YAML, and the steps as they will run. |
+| `save_module` | `write` | removes or overwrites | Create or replace a module of the workspace (`modules/<id>/`, one commit). |
+| `delete_module` | `write` | removes or overwrites | Remove a module written in this workspace. |
+| `get_baseline` | `read` | reads | The modules every machine gets before its own (`baseline.yaml`). |
+| `save_baseline` | `write` | removes or overwrites | Replace the baseline (one commit): \{enabled, modules: [`{id, inputs}`], exclude: [machine names]\}. |
+| `get_variables` | `read` | reads | Every input value in one place: settings, baseline inputs, the effective module inputs per machine with their source, and what templates can read. |
+| `get_usage` | `read` | reads | What refers to a machine, module or job (`used_by`) and what it refers to (uses). |
+
+### Hub
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `hub_search` | `read` | reads | Find something in the hub without loading all of it: modules, images, sets of modules and app sets whose id, name, description or category has every word of q. |
+| `hub_list` | `read` | reads | The whole hub at once: every module, image, set of modules and app set (`app_sets`) with all its details, what is installed here (state hub, modified or own) and which updates are available, and the hub sources. |
+| `hub_refresh` | `read` | reads | Fetch the index of every hub source now (network), then return the catalog like `hub_list`. |
+| `hub_updates` | `read` | reads | Installed modules, images and app sets the hub has a newer version of. |
+| `hub_preview` | `read` | reads | A module version of the hub before installing it: inputs, steps, every shell line it runs, the diff of each file against the installed module, and missing requirements. |
+| `hub_install` | `write` | changes | Install a module from the hub into the workspace (`modules/<id>/`, one commit). |
+| `hub_update` | `write` | removes or overwrites | Update an installed hub module (default: to the newest version this Proxer can run). |
+| `hub_remove` | `write` | removes or overwrites | Remove a module from the workspace. |
+| `hub_install_set` | `write` | changes | Install a set of the hub: all of its modules (one commit). |
+| `hub_app_set_preview` | `read` | reads | An app set of the hub before installing it: questions, modules, files, the containers it starts with their risks. |
+| `hub_install_app_set` | `write` | removes or overwrites | Put a version of an app set (default: the newest) into the workspace, next to the versions there. |
+| `hub_image_preview` | `read` | reads | An image of the hub before adding it, and the diff against the one in the workspace. |
+| `hub_add_image` | `write` | changes | Add an image definition from the hub to the workspace (one commit). |
+| `hub_update_image` | `write` | removes or overwrites | Take the newer definition of an image from the hub. |
+
+### Apps and app sets
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_apps` | `read` | reads | The apps (an app set on a machine). |
+| `get_app` | `read` | reads | One app, as in `list_apps`. |
+| `get_survey` | `read` | reads | What the last look at each machine found: Docker with free space, database servers (installed or in a container), disks and mounted shares. |
+| `make_survey` | `write` | changes | Look at the machines now (read-only, over SSH, some seconds). |
+| `app_offers` | `write` | reads | What an app of this set can use of what is there: machines (the best first), database servers, places for its data, each with ok and notes. |
+| `preview_app` | `read` | reads | What saving and installing an app means, without changing anything. |
+| `save_app` | `write` | removes or overwrites | Create or change an app (`apps/<id>.yaml`, committed). |
+| `forget_app` | `write` | removes or overwrites | Take an app out of the workspace only: what it set up keeps running and Proxer no longer looks after it. |
+| `list_app_sets` | `read` | reads | The app sets of the workspace, every version, with the apps made from each. |
+| `get_app_set` | `read` | reads | One app set: its questions (`set.ask`), modules, files and versions. |
+| `check_app_set` | `read` | reads | Check a set you wrote; saves nothing. |
+| `save_app_set` | `write` | removes or overwrites | Write a version of a set (`sets/<id>/<version>/`, committed): `set.yaml` as yaml text or as spec, and its other files `{name: text}`. |
+| `delete_app_set` | `write` | removes or overwrites | Remove one version of a set; refused while an app uses it. |
+| `list_running_apps` | `write` | changes | What runs in Docker on a machine Proxer manages (compose projects, single containers), to make a set from it. |
+| `draft_app_set` | `write` | changes | Make a set from a compose file (compose, env), or from what runs on a machine (machine, app). |
+| `share_app_set` | `read` | reads | What would become public if this set was given to others. |
+| `submit_app_set` | `admin` | removes or overwrites | Open a public pull request with the set at the hub on GitHub. |
+
+### Runs
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `start_job` | `write` | removes or overwrites | Start a run. |
+| `get_job` | `read` | reads | One run: status (queued, running, succeeded, failed, cancelled), stages, structured results and the last log lines. |
+| `list_jobs` | `read` | reads | The most recent runs (newest first). |
+| `cancel_job` | `write` | changes | Ask a running job to stop after its current step. |
+| `rerun_job` | `write` | removes or overwrites | Start the same run again: same action, target and options, or the job definition as it is now with the same params. |
+
+### Deletions that wait for a person
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_deletions` | `any` | reads | What this token asked to delete and a person has to approve, newest first. |
+| `get_deletion` | `any` | reads | One deletion that needs a person's approval. |
+
+### Jobs, checks and schedules
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_job_defs` | `read` | reads | Job definitions (pipelines of stages and steps) with their last runs. |
+| `get_job_def` | `read` | reads | One job definition with its last runs. |
+| `save_job_def` | `write` | removes or overwrites | Create or replace a job definition (`jobs/<id>.yaml`, one commit): stages of steps, schedules, params, notifications. |
+| `change_job_step` | `write` | removes or overwrites | Change the options of one step dns-record, dns-machines, proxy-host, nas-share or `pbs-apply`, or remove it (without options), and leave the rest of the job as it is. |
+| `delete_job_def` | `write` | removes or overwrites | Remove a job definition. |
+| `run_job_def` | `write` | changes | Run a job definition (pipeline) now, with optional params. |
+| `preview_hosts` | `read` | reads | Which machines a host scope of a job step matches right now. |
+| `list_checks` | `read` | reads | What Proxer checks again and again (drift, updates and vulnerabilities, service checks, disk space, certificates, backups, restore tests). |
+| `list_schedules` | `read` | reads | Every cron trigger (job definitions, image rebuilds, the drift interval) with its next and last run. |
+| `cron_preview` | `read` | reads | Is a cron expression valid, and when would it run next (three times). |
+
+### Updates, services and space
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `get_updates` | `read` | reads | Last update check per VM: pending apt packages (security ones marked), reboot needed, Docker images and compose stacks with newer versions; `newer` of a container = higher versions than its fixed tag (`preview_image_update`). |
+| `get_vm_updates` | `read` | reads | The last update check of one machine. |
+| `preview_image_update` | `read` | reads | What taking over a newer version of a container image would change. |
+| `save_image_update` | `write` | changes | Write the newer version to where the workspace has it (one commit). |
+| `get_vulnerabilities` | `read` | reads | Known vulnerabilities per VM from the last scan (runs with `start_job('updates')`). |
+| `get_service_checks` | `read` | reads | Do the services answer? |
+| `get_space` | `read` | reads | How full the disks of the machines and the storages of Proxmox were at the last space check: name, size, used and free in bytes, percent, limit, low (over the limit). |
+
+### Addresses
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_subnets` | `read` | reads | The networks with their address ranges. |
+| `get_subnet` | `read` | reads | One subnet with every address in use. |
+| `save_subnet` | `write` | removes or overwrites | Create or replace a subnet (`subnets/<id>.yaml`, committed): cidr, gateway, bridge, vlan, ranges Proxer assigns from, dhcp ranges and reserved addresses it leaves alone. |
+| `delete_subnet` | `write` | removes or overwrites | Remove a subnet with its ranges and reservations. |
+| `next_free_address` | `read` | reads | The next free addresses of a subnet (count, default 1), checked on the network. |
+| `reserve_address` | `write` | changes | Reserve an address for something that is not a machine in the spec (a printer, a switch, a virtual IP); note says what. |
+| `release_address` | `write` | removes or overwrites | Remove a reservation, named by its address or range as `list_subnets` shows it. |
+| `scan_subnet` | `write` | changes | Ask every address of a private subnet once (ping, ARP, TCP 22/80/443; a few seconds) and remember what answered. |
+
+### Connections
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_integrations` | `read` | reads | Connections to external applications (DNS servers. |
+| `list_integration_types` | `read` | reads | The providers a connection can use: type, capabilities, supported products and versions, what the credentials must be and the JSON Schema of `config`. |
+| `get_integration` | `read` | reads | One connection with its last DNS check (items: ok, create, update, conflict, delete, foreign), the records Proxer owns and the records it wants. |
+| `save_integration` | `write` | removes or overwrites | Create or replace a connection (`integrations/<id>.yaml`, committed). |
+| `delete_integration` | `write` | removes or overwrites | Remove a connection from the workspace. |
+| `test_integration` | `write` | changes | Connection test: log in and read the version. |
+
+### DNS records
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `add_dns_record` | `write` | changes | Want a DNS record on a DNS connection: value (an address, or a host name for a CNAME) or vm (a machine whose address it follows). |
+| `add_dns_machines` | `write` | changes | Want a DNS record for every machine in a host scope. |
+| `move_dns_to_job` | `write` | changes | Move the records and the rule for machines that are written in a DNS connection into the job dns-records. |
+| `adopt_dns_record` | `write` | changes | Take over a DNS record that is in conflict (it exists and is not Proxer's): Proxer may change it from then on. |
+
+### Proxy hosts
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `get_proxy` | `read` | reads | The proxy hosts of a proxy connection (Nginx Proxy Manager). |
+| `get_proxy_options` | `write` | reads | What a proxy host can name, read from the proxy now: its certificates (npm:`<id>`) and its access lists. |
+| `add_proxy_host` | `write` | changes | Want a proxy host on a proxy connection. |
+| `move_proxy_to_job` | `write` | changes | Move the proxy hosts that are written in a proxy connection into the job proxy-hosts, one step per host. |
+| `adopt_proxy_host` | `write` | changes | Take over a proxy host that is in conflict (it exists on the proxy and is not Proxer's): Proxer may change it from then on. |
+| `list_proxy_import` | `write` | reads | Every proxy host on the proxy with what an import would do with it (add, update, same, conflict), and what Proxer does not manage there. |
+| `preview_proxy_import` | `write` | reads | What an import of existing proxy hosts into a proxy connection would write: per host the entry, the settings that cannot be mapped and conflicts. |
+| `import_proxy_hosts` | `write` | changes | Write existing proxy hosts into the job proxy-hosts (one commit; one that is wanted already changes where it stands) and mark them as Proxer's. |
+
+### NAS
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `get_nas` | `read` | reads | The datasets, volumes, NFS and SMB shares of a NAS connection (TrueNAS): the last check (items: ok, create, update, conflict, error, delete, foreign). |
+| `get_nas_overview` | `read` | reads | The state of a NAS, read now: pools with capacity and health, disks with temperatures, alerts, utilisation and whether an update is available. |
+| `adopt_nas_item` | `write` | changes | Take over a dataset, volume or share on a NAS that is not Proxer's. |
+| `list_nas_shares` | `read` | reads | The NFS shares of every NAS connection with their source (server:/path, a line of the input `mounts` of the module nfs is `source /mount/point`). |
+| `share_nas_folder` | `write` | changes | Let machines mount an NFS share of a NAS connection. |
+| `add_nas_folder` | `write` | changes | Want a folder on a NAS: its dataset and how it is shared (nfs and/or smb). |
+| `move_nas_to_job` | `write` | changes | Move the datasets and shares that are written in a NAS connection into the job nas-shares, one step per folder. |
+| `list_nas_updates` | `read` | reads | Whether there is an update for the NAS itself (TrueNAS), per connection. |
+
+### Certificates
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_certificates` | `read` | reads | Let’s Encrypt certificates Proxer issues and renews (DNS-01). |
+| `get_certificate` | `read` | reads | One certificate definition with its status. |
+| `save_certificate` | `write` | changes | Create or replace a certificate definition (`certificates/<id>.yaml`, committed). |
+| `delete_certificate` | `write` | removes or overwrites | Remove a certificate definition. |
+
+### Machine backups
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_backups` | `read` | reads | Every machine with its backups on Proxmox (time, storage, whether the backup server verified it) and a state. |
+| `get_backup_server` | `read` | reads | The state of a backup server (connection of the type pbs), read now. |
+| `get_backup_setup` | `read` | reads | The guided setup of the machine backups, step by step with the state of each. |
+| `create_backup_setup` | `write` | changes | Write all a new Proxmox Backup Server needs into the workspace. |
+
+### Restore tests
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_restore_tests` | `read` | reads | The restore tests, newest first. |
+| `get_restore_test` | `read` | reads | One report: the backup, steps with their duration, every check with its reason, disks the backup does not hold, notes, and all of it as markdown. |
+| `look_at_restore_copy` | `write` | reads | Look into a kept copy (state held), read-only. |
+| `add_restore_note` | `write` | changes | Write what you saw in the copy into the report. |
+| `finish_restore_test` | `write` | changes | Delete the kept copy of a restore test now. |
+
+### Backups of Proxer itself
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `get_own_backup` | `read` | reads | The backups of Proxer itself (not of the machines): the archives in its container, the NFS share they are copied to, and how the last copy went. |
+| `run_own_backup` | `write` | changes | Back up Proxer itself now, and copy the archive to the share when one is set. |
+| `set_own_backup_target` | `admin` | changes | Copy every backup of Proxer itself to the NAS as well. |
+
+### Secrets
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_secrets` | `any` | reads | Secret-store entries you may list: name, kind, environment, description, where used. |
+| `get_secret` | `any` | reads | Metadata of one entry (no value). |
+| `reveal_secret` | `any` | reads | The value (and fields) of one entry. |
+| `put_secret` | `any` | removes or overwrites | Create or change an entry. |
+| `delete_secret` | `any` | removes or overwrites | Delete an entry from the secret store. |
+| `generate_secret` | `any` | reads | A fresh random value, not stored anywhere. |
+| `list_secret_envs` | `any` | reads | The secret environments you may list entries in, with your access level (list, read, write) and the entry count. |
+| `secrets_usage` | `any` | reads | Where every entry you may list is used (machines, modules, jobs, connections). |
+| `secrets_audit` | `any` | reads | Who created, changed, read, revealed or deleted which entry, newest first. |
+| `list_secret_approvals` | `any` | reads | Every use of a secret by a module or a job step (module = step:`<step name>`). |
+| `approve_secret_use` | `any` | changes | Let a module use a secret in one place, for the version of the module the list showed (409 when it changed since). |
+| `revoke_secret_approval` | `any` | changes | Withdraw an approval: runs get no secret for this use until it is approved again. |
+| `list_discord_webhooks` | `read` | reads | Secret-store entries that can serve as a Discord webhook (kind url). |
+| `test_discord_webhook` | `write` | changes | Send a test message to the Discord webhook stored under this secret name, before a channel uses it. |
+
+### Workspace, history and settings
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `list_files` | `read` | reads | The paths of every file in the workspace (the git repository). |
+| `read_file` | `read` | reads | One workspace file as text, by its path from `list_files`. |
+| `history` | `read` | reads | The last commits of the workspace (every spec change is one). |
+| `get_commit` | `read` | reads | One commit of the workspace (id from history): its files with a diff each and the runs that started from this state. |
+| `pending_commits` | `read` | reads | Changes saved in the workspace that git could not commit yet (normally empty). |
+| `get_git_remote` | `read` | reads | The mirror of the workspace in a private git repository: address, Proxer's public key, last push, commits not pushed yet, last error. |
+| `test_git_remote` | `admin` | reads | Can the git remote be reached and does it take Proxer's key? |
+| `sync_git_remote` | `admin` | changes | Push the workspace to the git remote now and wait for the result. |
+| `new_git_remote_key` | `admin` | removes or overwrites | Replace Proxer's key pair for the git remote. Needs `confirm: true`. |
+| `forget_git_remote_host_keys` | `admin` | removes or overwrites | Forget the stored SSH host keys of the git remote: the next contact trusts the key it finds. Needs `confirm: true`. |
+| `get_settings` | `read` | reads | The settings (`proxer.yaml`): Proxmox endpoint, defaults a VM takes for left-out fields (node, storage, bridge, image, disk layout), drift interval, alerts, notification channels, hub sources, git remote. |
+| `save_settings` | `admin` | removes or overwrites | Replace the settings (`proxer.yaml`, one commit). |
+| `list_notification_events` | `admin` | reads | The events a notification channel of the settings can subscribe to: id, label, hint, and whether it is on by default. |
+| `get_logs` | `admin` | reads | Proxer's own service log (admin token only): the newest lines at `level` or above, oldest first. |
+| `get_audit_log` | `admin` | reads | Who changed or started what, newest first (admin token only): person or token, the way it came (via), what, target, outcome, run id and commits. |
+
+## Guide topics and resources
+
+`guide(topic)` returns one of these texts. Each is also a resource with the URI `proxer://guide/<topic>` and the MIME type `text/markdown`, listed by `resources/list` and read with `resources/read`.
+
+| Topic | Content |
+|---|---|
+| `start` | Concepts, the change-preview-run cycle, first calls |
+| `machines` | Create, change, power, remove and replace VMs; drift |
+| `addresses` | Subnets, free addresses for machines, reservations |
+| `software` | Modules, baseline, searching the hub, writing a module |
+| `apps` | App sets and apps: install, change, remove, write a set |
+| `contribute` | Bring a module or an app set you wrote into the hub |
+| `images` | OS images: add, build, update |
+| `runs` | Start a run, wait for it, read its result |
+| `updates` | Update checks, vulnerabilities, staged upgrades |
+| `import` | Take over existing Proxmox VMs and physical hosts |
+| `connections` | DNS, reverse proxy, NAS and certificates |
+| `backups` | Backups of the machines, setting up a backup server |
+| `restore-tests` | Test whether a backup can be restored, and look into the copy |
+| `jobs` | Job definitions, schedules, host scopes |
+| `secrets` | Secret store, references, approvals |
+| `safety` | Safety rules, when to ask the user, what errors mean |
+| `files` | Every workspace file format with examples (long) |
+| `limits` | What has no tool and why |
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Protocol versions | `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` |
+| Text of one tool result | 60 000 characters (`MAX_TEXT`) |
+| `wait` of `get_job` and `get_deletion` | at most 55 s |
+| Requests in one JSON-RPC batch | 50 |
+| Log lines of `get_job` | 200 by default, `tail` up to 5000 |
+
+## Routes without a tool
+
+48 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+
+| Reason | Routes |
+|---|---|
+| Accounts and access are managed by a person (UI or CLI), so that an agent cannot give itself rights | `GET /api/users`<br />`POST /api/users`<br />`PUT /api/users/{name}`<br />`DELETE /api/users/{name}`<br />`GET /api/tokens`<br />`POST /api/tokens`<br />`PUT /api/tokens/{name}`<br />`DELETE /api/tokens/{name}`<br />`GET /api/machine-groups`<br />`PUT /api/machine-groups/{group_id}`<br />`DELETE /api/machine-groups/{group_id}`<br />`POST /api/machine-groups/limit`<br />`GET /api/oidc`<br />`PUT /api/oidc`<br />`POST /api/oidc/test`<br />`DELETE /api/oidc`<br />`GET /api/secret-envs/subjects`<br />`POST /api/secret-envs`<br />`PUT /api/secret-envs/{env_id}`<br />`DELETE /api/secret-envs/{env_id}`<br />`POST /api/job-defs/{job_id}/token`<br />`DELETE /api/job-defs/{job_id}/token` |
+| Logging in and out is for browsers; an agent authenticates with its API token | `GET /api/auth/status`<br />`POST /api/auth/login`<br />`POST /api/auth/logout`<br />`POST /api/auth/password`<br />`GET /api/auth/oidc/login`<br />`GET /api/auth/oidc/callback` |
+| A deletion is approved or rejected by a person in the web UI, never by an agent | `POST /api/deletions/{deletion_id}/approve`<br />`POST /api/deletions/{deletion_id}/reject` |
+| An update of Proxer itself is started and watched by a person in the web UI; `proxer_update_check` says whether there is one | `POST /api/update/start`<br />`GET /api/update/run` |
+| The configuration of Proxer itself is for a person in the web UI: it decides whom Proxer trusts | `GET /api/own-config`<br />`PUT /api/own-config`<br />`POST /api/own-config/certificate/check`<br />`POST /api/own-config/certificate`<br />`POST /api/own-config/restart` |
+| Notification channels are tested by a person in the UI (page Notifications) | `GET /api/notifications/status`<br />`POST /api/notifications/test` |
+| The liveness probe; `proxer_info` and doctor say more | `GET /api/health` |
+| A live stream; `get_job` with wait follows a run | `GET /api/jobs/{job_id}/stream` |
+| Called by other systems with a job's trigger token; `run_job_def` starts a job | `POST /api/hooks/jobs/{job_id}` |
+| Takes an archive file; `save_module` and `save_app_set` write from text | `POST /api/hub/upload` |
+| An archive file for a person; `share_app_set` has the same files as text | `GET /api/app-sets/{set_id}/archive` |
+| `put_secret` creates entries too | `POST /api/secrets` |
+| `put_secret` with kind url stores a webhook | `POST /api/discord/webhooks` |
+| The MCP server itself | `POST /api/mcp`<br />`GET /api/mcp` |
+
+{/* generated:end */}

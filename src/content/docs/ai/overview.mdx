@@ -1,9 +1,95 @@
 ---
-title: Overview
-description: To be written.
-draft: false
+title: AI agents and Proxer
+description: Why Proxer suits AI agents, the four ways to connect one compared, and the setup that works best, with the limits a token puts on an agent.
+sidebar:
+  label: Overview
 ---
+<p class="lead">An AI agent can run your homelab through Proxer: create machines, install apps, find out why a run failed, keep things up to date. This page explains what makes that workable, compares the ways to connect an agent, and recommends one.</p>
 
-{/* STUB: this page is not written yet */}
+## What an agent gets from Proxer
 
-This page is being written.
+An agent that manages a homelab without Proxer needs a shell on every machine, the Proxmox VE API and knowledge of how you set things up. Each of those is hard to limit and hard to review. Proxer puts one narrow interface in front of all of it.
+
+- **One API for everything.** Machines, images, [modules](/concepts/modules-and-hub/), apps, jobs, connections and secrets go through the same REST API the web UI uses. The agent needs no SSH key and no Proxmox token. Those stay in the Proxer container.
+- **The desired state is text in git.** Every change the agent saves is one validated YAML file and one commit in the [workspace](/concepts/workspace/), with the token's name as author. You read what it did as a diff, and you can go back.
+- **Saving changes nothing outside.** A save writes the workspace. Proxmox and the machines change only when a [run](/concepts/plan-and-rollout/) starts. In between, the agent (and you) can ask for a preview: what would be created, changed, replaced or destroyed.
+- **Rights are in the token, not in the prompt.** An [API token](/ai/permissions/) has a scope (`read`, `write`, `admin` or `secrets`), an expiry date, optional machine groups and optional access to secret environments. Proxer checks every call. What an agent is told to do or not to do is a wish. What its token allows is a fact.
+- **Deleting can wait for you.** A token whose deletions need approval creates and changes on its own. What deletes is held in Proxer until a person who is logged in approves it on the page **Deletions**.
+- **An audit log.** Every change and every run is recorded with the token, the way it came in (web UI, API, MCP, CLI) and the outcome.
+- **The engine's safety rules hold for everybody.** Only machines tagged `proxer` are touched, disks only grow, a job never destroys a machine. An agent cannot switch these off. [Safety nets](/concepts/safety-nets/) has the full list.
+
+## Four ways to connect an agent
+
+| | MCP server | REST API | CLI in the container | Workspace files |
+|---|---|---|---|---|
+| What it is | `POST /api/mcp`: the API as tools, with built-in guides | The same routes, called with `curl` or a script | The `proxer` command inside the Proxer container | The YAML files of the workspace, with `AGENTS.md` as the manual |
+| Where the agent runs | Anywhere that reaches Proxer over HTTPS | Anywhere that reaches Proxer over HTTPS | Inside the Proxer container | Inside the Proxer container, or on a clone of the git mirror (read only) |
+| Limited by | The token: scope, machine groups, secret environments, approval of deletions | The same token rules | Nothing. A shell there reaches the Proxmox token, the SSH key of all machines and the key of the secret store | Nothing in the container |
+| Input is validated | Yes, before anything is written | Yes | Yes for runs. The account and token commands write files directly | No. A broken machine file is left out and blocks every destroy until it is fixed |
+| The agent learns Proxer from | The server's instructions, `guide`, `get_schema`, `list_actions` | The OpenAPI page at `/api/docs`, the schemas at `/api/schema/…` | `proxer --help` | `AGENTS.md` in the workspace |
+| Use it for | Day-to-day work with an agent | Scripts, CI, agents without MCP | Your own administration, never an agent | Giving an agent the desired state to read |
+
+### MCP server
+
+Proxer speaks the [Model Context Protocol](https://modelcontextprotocol.io) at `/api/mcp`. Each tool is one REST call, made inside Proxer with the agent's own token, so the MCP server allows nothing that the API would refuse. A token sees only the tools its scope can use.
+
+The server also carries the manual. `guide()` explains the concepts and has one topic per kind of work, with the tools in the order they are used. `get_schema` returns the format of every workspace file, and `list_actions` describes every action of a run with its options. An agent needs no knowledge of Proxer beforehand. [Connect an MCP client](/ai/connect-mcp/) is the setup, [MCP tools](/ai/mcp-tools/) the full list.
+
+### REST API
+
+The API is the right way for scripts, CI pipelines and agents that only have a shell with `curl`. It has the same rules as MCP, because MCP is built on it. What it lacks is the guidance: an agent has to be given the routes and formats, for example the file `AGENTS.md` from the workspace. [API and CLI for scripts](/ai/api-and-cli/) shows the calls that matter.
+
+### CLI in the container
+
+The `proxer` command runs inside the Proxer container. Whoever has a shell there can read `/etc/proxer`, which holds the Proxmox token, the SSH key that logs in to every machine and the key of the secret store. No token scope applies to that shell. Keep it for yourself, and do not install an agent in the Proxer container.
+
+### Workspace files
+
+Proxer writes the file `AGENTS.md` into the workspace on every start. It describes the layout, every file format, the rules and the API. Two things make the files a poor way to *change* things with an agent:
+
+- Proxer reads edits made in the container at once, but nothing validates them, and an edit by hand approves no [use of a secret](/concepts/secrets/). The agent would also need a shell in the container, with all that it holds.
+- The [git mirror](/setup/git-remote/) is push-only. Proxer never pulls, so a commit an agent makes in the mirror repository never reaches Proxer. It makes the next push fail instead.
+
+The mirror is useful the other way around. A clone of it gives a coding agent the whole desired state to read, with its history and without any token.
+
+## The recommended setup
+
+Run the agent on a machine of its own, connect it to the MCP server, and give it a token of its own whose deletions need your approval.
+
+```mermaid
+flowchart LR
+  you([You])
+  agent[AI agent<br/>on its own machine]
+  subgraph ct [Proxer container]
+    mcp[MCP server]
+    api[REST API<br/>token rules, audit log]
+    ws[(Workspace)]
+    eng[Engine]
+  end
+  pve[Proxmox VE]
+  guests[Machines]
+  you -- prompt --> agent
+  agent -- "HTTPS + API token" --> mcp
+  mcp -- "one call per tool" --> api
+  api -- "save = one commit" --> ws
+  api -- "start a run" --> eng
+  eng -- REST --> pve
+  eng -- SSH --> guests
+  api -. "a deletion waits for you" .-> you
+```
+
+1. **A machine of its own for the agent.** It needs to reach Proxer on its HTTPS port and its model provider, nothing else: not the Proxmox API, not the other machines. [Hermes Agent on its own VM](/ai/hermes/) builds such a machine with Proxer itself. A laptop with Claude Code works the same way.
+2. **MCP as the interface.** The agent gets validation, previews and the guides, and you get one place where its rights are set.
+3. **One token per agent, with an expiry date.** Start with `read`. Move to `write` when you have seen how the agent works. Do not give an agent `admin`.
+4. **Deletions need approval.** New `write` tokens have this on. The agent builds and changes without asking, and anything that destroys a machine or removes something waits for your click.
+5. **Backups first.** Set up [backups of the machines](/storage/machine-backups/) and of [Proxer itself](/operate/backup/) before the agent changes anything. The agent decides about changes alone, so the backups are your way back.
+
+:::caution
+A `write` token is as good as root on every machine the token reaches. The agent can save a module or a job step that holds shell commands, and runs execute them as root. The approval of deletions looks at Proxer's own actions, not at what such a command does. Treat the token like an SSH key, and [limit it to some machines](/ai/permissions/#limit-a-token-to-some-machines) where an agent only looks after a few.
+:::
+
+## Next
+
+- [Tokens and permissions](/ai/permissions/): scopes, deletions that need approval, secrets, machine groups, and which token fits which task
+- [Connect an MCP client](/ai/connect-mcp/): Claude Code, Claude Desktop or any client that speaks Streamable HTTP
+- [Work with an agent](/ai/working-with-agents/): the cycle of every change, good first tasks, and what to keep for yourself
