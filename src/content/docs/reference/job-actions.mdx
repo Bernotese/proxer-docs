@@ -81,6 +81,7 @@ Creates and changes the machines on Proxmox. Target: a machine, or none for ever
 | `allow_destroy` | boolean | `false` | Destroy machines on Proxmox that are gone from the workspace. |
 | `allow_replace` | boolean | `false` | Destroy and rebuild machines whose plan says "replace". Their disks are lost. |
 | `destroy_vmids` | list of numbers | empty | Only these VM IDs, from the plan you reviewed. |
+| `destroy_vms` | list | empty | The destroys of the plan you reviewed, as `vmid` and `loses` (the disks the plan showed). A machine that has another disk by then is kept, and the run fails. |
 | `replace_vms` | list | empty | The replacements of the plan you reviewed, as `vmid` and `changes`. The run stops when its own plan differs. Without it a target is required. |
 
 {/* end generated */}
