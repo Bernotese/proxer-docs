@@ -161,9 +161,7 @@ The page asks twice. First the box:
 
 > **Allow replacing web01**: … All data on its disks is lost
 
-Then, after **Roll out**, the dialog **Destroy and rebuild** lists each machine with the reason, the disks that are deleted with it and its last backup. The run is bound to what the dialog showed. If the plan is a different one when the run starts, it fails before it changes anything ("the plan is not the one that was confirmed").
-
-<Shot name="rollout-replace" alt="The dialog Destroy and rebuild for one machine with the reason, the disks deleted with it and the last backup" caption="The dialog names what is lost. The run replaces exactly the machines listed here." />
+Then, after **Roll out**, the browser asks in a confirmation window of its own, **Destroy and rebuild this machine?** It lists each machine with the reason, the disks that are deleted with it and its last backup. The run is bound to what that window showed. If the plan is a different one when the run starts, it fails before it changes anything ("the plan is not the one that was confirmed").
 
 Without the tick the machine is not replaced and the run fails, so a replace you did not confirm never passes for a finished rollout. The other changes on Proxmox are still made. The machine that was not replaced gets no software in that run.
 
@@ -201,7 +199,7 @@ Not everything needs the Rollout page. On <Ui path="Machines > Machines" />, the
 
 Tick several rows, or **Select all**, and a bar offers **Start…**, **Shut down…**, **Check for updates…**, **Roll out software…** and **Tags…** for all of them. The dialog names the machines the action fits and lists the rest under **Left out** with the reason, for example a machine that is not created yet. It is one run; a machine that fails does not hold up the others.
 
-<Shot name="machines-bulk" alt="The Machines page with three rows ticked and the bar with Start, Shut down, Check for updates, Roll out software and Tags" caption="Actions for several machines start one run." />
+<Shot name="machines-bulk" alt="The Machines page with three rows ticked and the bar with Start, Shut down, Check for updates, Roll out software, Tags and Remove" caption="Actions for several machines start one run." />
 
 ## Next
 
