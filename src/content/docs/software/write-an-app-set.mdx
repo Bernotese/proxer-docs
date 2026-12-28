@@ -187,7 +187,7 @@ The check does not know your modules' inputs. Whether `compose-app` accepts what
 
 1. Open <Ui path="Apps" /> and choose **Add app**. It is on the page **Add an app** with "version 1.0.0". Choose **Choose**.
 
-2. Set **Name** to `Links` (the **ID** becomes `links`), pick `docs01` and leave the settings as they are. **What will happen** lists the modules **Docker Compose app** and **Docker** on `docs01`, the container `linkding` with port `9090:9090`, and one generated password. An error of a module input would be shown here, in red.
+2. Set **Name** to `Links` (the **ID** becomes `links`), pick `docs01` and leave the settings as they are. **This will be created** lists the modules **Docker Compose app** and **Docker** on `docs01`, the container `linkding` with port `9090:9090`, and one generated password. An error of a module input would be shown here, in red.
 
 3. Choose **Save and install**. Proxer fetches `docker` and `compose-app` from the hub when the workspace lacks them, commits `apps/links.yaml` and starts the run `app-install`.
 

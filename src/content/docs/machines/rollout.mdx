@@ -34,17 +34,17 @@ On the page of all machines, the card **What to roll out** comes first. It lists
 | **Apps** | Apps that are not installed, have changes or were not finished. | Installs or updates the app. |
 | **Machines** | New machines, machines with changes of their own (Proxmox and modules), and those a run did not finish, each with the cause. | A new machine is created and gets everything. An existing one gets only what is its own. |
 
-What is open is ticked. **Check selection** says what the modules would change and changes nothing. **Roll out selection** starts one run per group. The runs go in the right order and wait for each other where they meet on a machine.
+What is open is ticked. **Check selection** says what the modules would change and changes nothing. **Roll out selection** starts the runs it takes, at least one per group. The runs go in the right order and wait for each other where they meet on a machine.
 
 A machine that would be rebuilt or destroyed cannot be ticked there. That is confirmed in the plan below, or on the page of that machine.
 
-<Shot name="rollout-parts" alt="The card What to roll out with the groups Baseline, Apps and Machines, open entries ticked, and the buttons Check selection and Roll out selection" caption="Pick by where a change comes from. Each group becomes one run." />
+<Shot name="rollout-parts" alt="The card What to roll out with the groups Baseline, Apps and Machines, open entries ticked, and the buttons Check selection and Roll out selection" caption="Pick by where a change comes from. The runs of the groups wait for each other." />
 
 After a change of the baseline, the Modules page has the same as a button: **Roll out to N machines**. In a [job](/automation/jobs/), a step that rolls software out takes the same parts as options: `part: baseline`, `part: own`, `only: [nginx]` or `app: wiki`. The job template **Roll out the baseline** does it by hand or on a schedule.
 
 ### The four stages
 
-Below that, the page shows a rollout as four stages, in the order a run goes through them:
+Below that, the card **Everything at once, stage by stage** shows a rollout as four stages, in the order a run goes through them:
 
 | Stage | Card | What it shows |
 |---|---|---|

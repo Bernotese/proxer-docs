@@ -80,7 +80,7 @@ sequenceDiagram
 
 The agent gets the `id` of the request, a `page` to send you to and the text that nothing was deleted yet. It asks for the decision with `get_deletion` (REST: `GET /api/deletions/<id>`), which can wait up to 55 seconds per call. The statuses are `waiting`, `running`, `done` (with the `run` it started, if any), `rejected`, `expired`, `failed` and `changed`.
 
-You decide on <Ui path="Machines > Rollout > Deletions" />. The tab appears with the first request. A waiting request also shows on the **Overview**, and a notification channel with the event **Deletion waits for approval** tells you on your phone.
+You decide on <Ui path="Machines > Rollout > Deletions" />. It is a side of the Rollout page, in the switch at its top, and appears with the first request, as **Deletions (1)** while one waits. A waiting request also shows on the **Overview**, and a notification channel with the event **Deletion waits for approval** tells you on your phone.
 
 <Shot name="deletions-waiting" alt="The Deletions page with one waiting request to destroy the machine docs01, listing its disks, and the buttons Reject and Approve and delete" caption="The card lists what goes and what is lost: here the machine and each of its disks." />
 

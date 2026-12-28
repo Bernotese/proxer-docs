@@ -24,19 +24,19 @@ These are accounts on the machines. The accounts of Proxer's web UI are a differ
 
 <Steps>
 
-1. For every machine: open <Ui path="Building blocks > Modules" />, the baseline, and the card **Users**. For one machine: open the machine and the card **Users** on its **Overview**.
+1. For every machine: open <Ui path="Building blocks > Modules" />, choose **Edit baseline** and go to the section **Users**. For one machine: the card **Users** on its **Overview** lists the accounts, and **Change** opens the tab **Network & access** with the section **Users** (for a physical host the tab **General**).
 
-2. Enter the **name** and paste one or more **SSH public keys**. Tick **sudo** if the account may become root without a password.
+2. Enter the **name** and paste one or more **SSH public keys**. Tick **May use sudo, without a password** if the account may become root.
 
-3. Save. The card says on how many machines the change is not there yet.
+3. Save. The card of the baseline then says **Not rolled out on …** with up to four names, or the number of machines.
 
-4. Choose **Roll out to N machines**, or roll out the one machine. The account is set up on the running machine, without a restart.
+4. Choose **Roll out to N machines** (N counts only the machines that are behind), or roll out the one machine. The account is set up on the running machine, without a restart.
 
 </Steps>
 
 The same name on a machine wins over the one in the baseline, with its keys and its tick for `sudo`.
 
-<Shot name="users-card" alt="The card Users of the baseline with two accounts, their SSH keys, the tick for sudo and the button Roll out to 5 machines" caption="The list in the baseline reaches every machine that gets the baseline." />
+<Shot name="users-card" alt="The section Users of the machine web01 with the account bob, two SSH keys and the tick for sudo, the account alice from the baseline, and Proxer's login proxer" caption="Accounts of this machine, those from the baseline, and below them Proxer's own login." />
 
 ## What a rollout adds and removes
 
@@ -58,11 +58,11 @@ Proxer logs in to every machine as `proxer`, with its own key, and uses `sudo` f
 | A new VM | cloud-init, at the first boot |
 | A new container | The first run |
 | A physical host | The [bootstrap package](/machines/physical-hosts/#what-the-bootstrap-package-does) |
-| An imported VM without Proxer's key | The **Login script** on its page: download it and run it there once with `sudo bash`. It holds Proxer's public key and no secret. |
+| An imported VM without Proxer's key | The **Login script** under **Proxer's login** on the tab **Network & access**: download it and run it there once with `sudo bash`. It holds Proxer's public key and no secret. |
 
 ### Machines from before 0.26
 
-Before 0.26 the name of the login could be set. A machine from then may still have another name, and it goes on working. **Move it to proxer** on its page logs in with the old account, creates `proxer`, tests the login and `sudo`, and only then switches. When that fails, everything stays as it was. The old account stays on the machine.
+Before 0.26 the name of the login could be set. A machine from then may still have another name, and it goes on working. **Move it to proxer**, under **Proxer's login** on the tab **Network & access**, logs in with the old account, creates `proxer`, tests the login and `sudo`, and only then switches. When that fails, everything stays as it was. The old account stays on the machine.
 
 :::caution
 Look first whether a module on the machine uses the name of the old login, for example in the group of Docker or for files in its home directory. With the next rollout those go to `proxer`.

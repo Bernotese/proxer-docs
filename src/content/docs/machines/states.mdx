@@ -28,6 +28,8 @@ While a run works on a machine, its row says so instead, with a link to the run.
 
 The states come from what runs left behind and from the list of Proxmox. Showing them asks no machine, so the list is fast and is also there while a machine is switched off. Over the API, `GET /api/states` returns the same, and an agent uses the MCP tool `list_states`.
 
+For a [physical host](/machines/physical-hosts/) the buttons are **Connect** (Not rolled out) and **Check connection** (No access).
+
 ## Continue after a run that broke off
 
 A rollout can stop halfway: a package server does not answer, you cancel, or Proxer is restarted. The machine is then **Incomplete**.
