@@ -176,7 +176,7 @@ install -o proxer -g proxer -m 600 /etc/proxer/vault.key <file>
 proxer doctor
 ```
 
-It checks the key of the secret store, the workspace files and the way to Proxmox. The last line is `Ready to deploy.` when no check failed.
+It checks the key of the secret store, the workspace files and the way to Proxmox. The last line is `Ready to roll out.` when no check failed.
 
 Then open <Ui path="Machines > Rollout" /> or run `proxer plan`, and read the plan before you roll out. The backup is a snapshot of an earlier moment, so it may not know what you did since:
 
