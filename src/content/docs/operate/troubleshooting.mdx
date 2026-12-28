@@ -122,7 +122,9 @@ If a file with accounts or tokens cannot be read, for example after a full disk,
 | Message | Cause | Fix |
 |---|---|---|
 | The host is "too old for containers with a current Debian" | An old version of Proxmox VE. | Update the host. See [Requirements](/setup/requirements/). |
-| "An installation or update of Proxer is running already" | Two at once. | Wait for the first. |
+| "An installation, update or rollback of Proxer is running already" | Two at once. The second one changed nothing. | Wait for the first. |
+| The web UI is missing after a power failure during an update with `--source` | The power failed while the source folder was exchanged. | [Run the update again](/operate/rollback/#after-a-power-failure). |
+| "this machine reads the key of the secret store from …" after a restore | `PROXER_VAULT_KEY_FILE` names a file with another key. | [Copy the restored key there](/operate/restore/#a-key-of-the-secret-store-in-another-place). |
 | An update failed or was cut off | | [Update: when something fails](/operate/update/#when-something-fails) |
 | Proxer behaves wrongly since an update | | [Go back](/operate/rollback/#go-back-by-hand), then report it. |
 
