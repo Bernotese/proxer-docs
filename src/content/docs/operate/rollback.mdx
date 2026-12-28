@@ -34,25 +34,37 @@ stateDiagram-v2
   point --> new: installed and answers
   point --> old: a step fails, automatic
   point --> half: power failure
-  half --> old: proxer-rollback
+  half --> old: proxer-rollback with the name
   half --> new: update again
   new --> old: proxer-rollback
 ```
 
 An automatic rollback covers a version that does not start. It cannot notice one that starts and then behaves wrongly. For that, go back by hand.
 
-### After a power failure
+### After an interrupted update
 
-If the power fails during an update, nothing goes back by itself. The page **Proxer update** says that the update was cut off, if it opens at all. What to do depends on how far the update was:
+A power failure, or a container that is stopped hard, can cut an update off. Then nothing goes back by itself, and `proxer-rollback` is not always the right answer. What to do depends on how far the update was.
+
+After an update from the web UI, open <Ui path="Settings > Proxer update" />. The card **The update to … was cut off** says which case it is:
+
+| The page says | What it means | What to do |
+|---|---|---|
+| "The update was cut off before it changed anything" | It had no rollback point yet. The old version is installed as before. | Start the update again. Do not run `proxer-rollback`: it would go back to an older state. |
+| "The update was cut off while it replaced Proxer" | The program may be half new. | Repeat the update with `proxer-update`, or go back with `proxer-rollback <name>`. The page shows the name of the point. |
+| "It is not known whether it had changed anything already" | For example, another update ran in a terminal since. | Repeat the update with `proxer-update`. |
+| "Since then Proxer … was put back as it was before the update" | Somebody has gone back to its rollback point already. | Nothing. Update again when you like. |
+
+`<name>` is the name of the rollback point of this update. Going back to it replaces everything you saved in Proxer since then. In the third case the newest rollback point can be from an earlier update. The page names its version and date, so that you can see how much you would lose.
+
+If the page does not open, or the update was started in a terminal, look at the list:
 
 ```bash title="In the Proxer container"
 proxer-rollback --list
 ```
 
-- **The newest rollback point is from this update.** The program may be half new. Go back with `proxer-rollback`, or run the update again in a terminal.
-- **There is none from this update.** It had not changed the installed Proxer. Do not roll back: the newest point in the list is from an earlier update, and you would lose everything since then. Start the update again when you like.
+If the newest point was saved at the time of this update, the update had begun to replace Proxer: repeat it, or go back to this point by its name. If the newest point is older, nothing was changed: start the update again and do not go back.
 
-The rollback point of an update that was cut off stays until an update completes or you go back to it, even if that makes one more than usual. If you run the update again and that one fails too, Proxer goes back to the state right before the second attempt, which may be the half new one. Then name the older point: `proxer-rollback <name>`.
+The rollback point of an update that was cut off stays until an update completes or you go back to it, even if that makes one more than usual. If you repeat the update and that one fails too, Proxer goes back to the state right before the second attempt, which may be the half new one. Then name the older point: `proxer-rollback <name>`.
 
 One case leaves Proxer without its web UI: a power failure in the short moment in which an update with `proxer.sh --source` exchanges the source folder. Run the update again; it puts the folder back first.
 
@@ -71,9 +83,9 @@ The points are in `/var/lib/proxer-rollback`. Only root can read them, because t
 
 ### Before you start
 
-- An update was made, so there is a rollback point.
+- An update was made, so there is a rollback point. If the last one was cut off, read [After an interrupted update](#after-an-interrupted-update) first.
 - You are root in the container.
-- You can do without what you changed since the update. The rollback replaces the workspace, secrets, settings, logins and run logs with the saved state. Proxer saves the present state as a normal backup first.
+- You can do without what you changed since the rollback point was saved. The rollback replaces the workspace, secrets, settings, logins and run logs with the saved state. Proxer saves the present state as a normal backup first.
 - No run is going. A rollback stops Proxer at once. While an update goes, it refuses to start.
 
 ### Go back
@@ -88,7 +100,7 @@ The points are in `/var/lib/proxer-rollback`. Only root can read them, because t
 
    Each line has the name, the version and the time it was saved.
 
-2. Go back to the newest one, which is the state before the last update.
+2. Go back to the newest one. After an update that went through, this is the state right before it.
 
    ```bash title="In the Proxer container"
    proxer-rollback
@@ -96,7 +108,7 @@ The points are in `/var/lib/proxer-rollback`. Only root can read them, because t
 
    For another one, add its name: `proxer-rollback <name>`.
 
-3. Read the question. It names both versions and the moment of the saved state. Answer `y`.
+3. Read the question. It names both versions and the moment of the saved state. If the last update was cut off before it changed anything, a warning says that this point is from an earlier update. Answer `n` then, and run `proxer-update` instead. Otherwise answer `y`.
 
 </Steps>
 
@@ -104,7 +116,7 @@ The command makes a backup of the present state, checks the rollback point, stop
 
 | Option | Effect |
 |---|---|
-| `-y`, `--yes` | Does not ask |
+| `-y`, `--yes` | Does not ask, and leaves out the warning about an update that was cut off. It still prints the version and date of the point |
 | `--no-backup` | Skips the backup of the present state |
 | `--list` | Shows the rollback points and changes nothing |
 
