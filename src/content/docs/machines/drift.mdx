@@ -104,9 +104,10 @@ Adopt works for cores, memory, the size of the boot disk and of data disks, a co
 
 It also works for the **image**, **storage** and **node** of a pending [replace](/machines/rollout/#what-a-replace-is). Adopting there sets the file back to what the machine was built with, and the replace is off the plan. This is the way out when you changed the image of a machine by mistake, and the way to finish a migration you did in Proxmox.
 
-Two things cannot be adopted:
+Three things cannot be adopted, and their rows have no **Adopt** button:
 
 - **SSH keys.** Proxmox stores them in a form Proxer does not read back into the file. Change them in the editor.
+- **The name.** A machine renamed in Proxmox keeps its old name in the workspace. To keep the new one, rename the machine on the page **Machines**.
 - **A guest difference.** A changed file inside the machine has no field in the workspace to write to. If the new content is right, change the module's input or the module, then roll out.
 
 Adopt sends the value the row shows. If Proxmox has another value by then, nothing is written and the page asks you to check again.

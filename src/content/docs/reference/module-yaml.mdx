@@ -194,7 +194,7 @@ Check: the file exists, and its SHA-256, owner, group and mode match. Fix: write
 A content difference is shown as a diff (files up to 64 KiB, the first 60 lines). The diff is left out with `sensitive: true` and for every mode that gives no rights to group and others, such as `0600` or `0400`.
 
 :::caution
-Write `mode` in quotes. YAML reads an unquoted `0644` as the number 420, and the file then gets mode `0420`.
+Write `mode` in quotes. Proxer up to 0.23.0 reads an unquoted `0644` as the number 420, and the file then gets mode `0420`. Later versions take an unquoted mode as it is written.
 :::
 
 ### template
@@ -505,6 +505,6 @@ A value that contains a template (`{{ … }}`) is checked for form only when it 
 
 The editor adds one warning: `requires unknown module '<id>'`, when a required module is not in the workspace.
 
-Not refused: an unknown top-level or input key, a `command` without a guard and an unquoted `mode`. A key such as `on`, `yes` or `no` is read by YAML as a boolean, and the file then fails with a type error: write such a key in quotes or pick another name.
+Not refused: an unknown top-level or input key and a `command` without a guard. A key such as `on`, `yes` or `no` is read by YAML as a boolean, and the file then fails with a type error: write such a key in quotes or pick another name.
 
 `GET /api/schema/module` returns the JSON Schema of the file, `GET /api/step-types` every step type with its parameters, and `POST /api/modules/validate` lints a draft without saving it.
