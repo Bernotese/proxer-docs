@@ -64,7 +64,7 @@ when a picture failed. Look at every new picture before you commit it.
 | `shots.yaml` | One entry per picture: the page, the steps before it, the part to cut out |
 | `shots.mjs` | Starts the demo, opens the pages, writes `<name>-light.png` and `<name>-dark.png` |
 | `demo.py` | The demo: Proxer with stand-ins for everything outside, one state per scene |
-| `seed_main.py` | The sample data of the scenes `main`, `changes`, `replace`, `guide` and `lab` |
+| `seed_main.py` | The sample data of the scenes `main`, `changes`, `replace`, `guide`, `lab` and `states` |
 | `installer-form.sh` | The settings form of the installer in a terminal, with stand-ins for the commands of the host |
 
 ### Scenes
@@ -80,6 +80,7 @@ when a picture failed. Look at every new picture before you commit it.
 | `replace` | As `main`, with a machine that would have to be rebuilt |
 | `guide` | As `main`, in the middle of the guided backup set-up |
 | `lab` | As `main`, with two more apps and without failures: the map and the documentation of the lab |
+| `states` | As `main`, with a machine in each of several states, users and a draft |
 
 ### Fields of an entry
 
@@ -87,7 +88,7 @@ when a picture failed. Look at every new picture before you commit it.
 | --- | --- |
 | `name` | The name used in `<Shot name="…">` |
 | `scene` | The scene, `main` without it |
-| `route` | The page, for example `#/drift`. `{run:…}` and `{test}` stand for the ID of a run or restore test of the demo |
+| `route` | The page, for example `#/machines`. `{run:…}` and `{test}` stand for the ID of a run or restore test of the demo |
 | `steps` | What happens before the picture: `click`, `check`, `fill`, `select`, `press`, `scroll`, `hide`, `wait` |
 | `element` | Cut out this part, with 16 px of the page around it. Without it: the page |
 | `width`, `height` | The size of the window, 1280 × 800 without them |
