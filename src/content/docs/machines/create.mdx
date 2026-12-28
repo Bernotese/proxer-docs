@@ -105,6 +105,7 @@ While you type, the editor has the API check the draft. A field the API refuses,
 | **Tags** | `tags` | Comma separated. Shown as tags on Proxmox, and [jobs](/automation/jobs/) can pick machines by tag. `proxer` is always added, on a container `proxer-ct` as well. |
 | **Running** | `started` | The power state the machine should have. A rollout starts or stops it to match. |
 | **Start when the Proxmox host boots** | `on_boot` | The `onboot` flag on Proxmox. |
+| **Backup before this VM is replaced** | `replace_backup` | A rule for this machine instead of the setting, see [replace](/machines/rollout/#what-a-replace-is). On a container the field says container. |
 
 The size cards are a shortcut for three fields:
 

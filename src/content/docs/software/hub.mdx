@@ -173,12 +173,12 @@ Only uses count, not requirements. A module that another module in the workspace
 
 ## Install several modules, an image or an app
 
-**Several modules at once** is a section of the **Hub** tab. It appears when the hub has modules that belong together, such as the **Base setup** or the router modules. A card shows how many parts are in the workspace. **Install … parts…** opens the list, installs what is missing in the newest version and leaves the rest as it is. Two options are off unless you tick them:
+**Several modules at once** is a section of the **Hub** tab. It appears when the hub has modules that belong together, such as the router modules. A card shows how many parts are in the workspace. **Install … parts…** opens the list, installs what is missing in the newest version and leaves the rest as it is. Two options are off unless you tick them:
 
 - **Put these modules into the baseline** adds them to `baseline.yaml`. Entries that are there keep their values.
 - **Also add … image**, when the list names images.
 
-Such a list is only a shortcut. It is not recorded anywhere and has no version of its own. For the base setup there is a second way: **Add the base setup** at the baseline on the Modules page, which shows the same list and puts the modules into the baseline.
+Such a list is only a shortcut. It is not recorded anywhere and has no version of its own. The **Base setup** is not in this section. It has a button of its own: **Add the base setup** at the baseline on the Modules page shows its list and puts the modules into the baseline.
 
 **Images** are under <Ui path="Machines > Images > From the hub" />. **Add** writes `images/<id>.yaml`; **Customise a copy** starts an image of your own from the hub's definition. An image has labels and updates like a module. The node, the storage and the rebuild schedule of an image are yours: they do not make it **modified**, and an update keeps them. [Images](/machines/images/) has the rest.
 
