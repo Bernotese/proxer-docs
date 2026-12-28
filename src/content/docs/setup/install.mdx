@@ -217,7 +217,7 @@ The directory `/etc/proxer` belongs to the service user `proxer`. Root in the co
 |---------|--------------|
 | `proxer` | The CLI. Started as root it drops to the user `proxer` first. See the [CLI reference](/reference/cli/). |
 | `proxer-update` | Updates Proxer to the latest release, or to the pinned one. |
-| `proxer-rollback` | Puts back the state before the last update. |
+| `proxer-rollback` | Goes back to the newest rollback point. Asks first. |
 
 The new workspace gets a `proxer.yaml` with the address of the Proxmox API, the pool, and the node, VM storage and bridge from the form as the defaults for new machines. Proxer's own SSH key is entered as the first default key.
 
