@@ -47,7 +47,7 @@ A runbook has this skeleton (leave a part out only when it is empty):
   longer one with a guess in it.
 - Say what a thing does **not** do when a reader would expect it (for example: a backup of Proxer does not
   contain the disks of the machines).
-- Version: the documentation describes Proxer **0.24**. Write "since 0.21" only where a reader on an older
+- Version: the documentation describes Proxer **0.25**. Write "since 0.21" only where a reader on an older
   version would otherwise be confused; do not narrate history.
 
 ## Depth

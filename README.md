@@ -13,6 +13,12 @@ npm run check      # the writing rules a build does not check
 npm run build      # builds into dist/ and checks every internal link
 ```
 
+The other repositories of the project:
+
+- [proxer](https://github.com/Bernotese/proxer): Proxer itself, with the notes for its developers in `docs/`
+- [proxer-hub](https://github.com/Bernotese/proxer-hub): the modules, images and apps Proxer installs, to browse at
+  <https://bernotese.github.io/proxer-hub/>
+
 How pages are written, named and illustrated is in [CONTRIBUTING.md](CONTRIBUTING.md). Every push to `main`
 publishes the site (`.github/workflows/docs.yml`).
 

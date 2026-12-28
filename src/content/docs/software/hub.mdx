@@ -12,7 +12,7 @@ import Ui from '../../../components/Ui.astro';
 
 ## What the hub is
 
-Proxer ships no modules and no images. It reads the **index** of a hub, a JSON file that lists modules (each version with a checksum), image definitions, [apps](/software/apps/) and lists of modules that belong together, such as the base setup. The official hub is the repository [Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub). Its index is the default entry under <Ui path="Settings > Hub" />.
+Proxer ships no modules and no images. It reads the **index** of a hub, a JSON file that lists modules (each version with a checksum), image definitions, [apps](/software/apps/) and lists of modules that belong together, such as the base setup. The official hub is the repository [Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub), and its [website](https://bernotese.github.io/proxer-hub/) shows what is in it. Its index is the default entry under <Ui path="Settings > Hub" />.
 
 Installing copies a module into `modules/<id>/` of your [workspace](/concepts/workspace/) and commits it. From then on the copy is yours: runs use the files in the workspace, never the hub. The hub is only asked again to tell you about newer versions.
 
