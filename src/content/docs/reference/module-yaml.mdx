@@ -90,7 +90,7 @@ Each entry of `inputs` is a key and a definition. The key is used as `inputs.<ke
 | `max` | number | none | `int`: highest value. `string`, `text`, `secret`: longest length. |
 | `pattern` | string | `""` | A regular expression (Python syntax) that must match the whole value. At most 300 characters. |
 
-An unknown key in an input definition is ignored.
+An unknown key in an input definition is ignored, with a [warning](#what-the-linter-refuses).
 
 ### Input types
 
@@ -503,8 +503,11 @@ Proxer lints a module when it is loaded. The module editor shows the messages wh
 
 A value that contains a template (`{{ … }}`) is checked for form only when it is rendered, in the run.
 
-The editor adds one warning: `requires unknown module '<id>'`, when a required module is not in the workspace.
+Two things are only a warning, and the module stays valid:
 
-Not refused: an unknown top-level or input key and a `command` without a guard. A key such as `on`, `yes` or `no` is read by YAML as a boolean, and the file then fails with a type error: write such a key in quotes or pick another name.
+- `requires unknown module '<id>'`: a required module is not in the workspace. The editor shows it.
+- `unknown key '<key>' is ignored`: Proxer does not read this key of the file, an input or a port. If a known key is close, the warning names it: `is 'requires' meant?`. The editor and the page of the module show it. A common cause is a text with a comma inside `{…}` that is not in quotes: YAML ends the text at the comma.
+
+Not reported at all: a `command` without a guard. A key such as `on`, `yes` or `no` is read by YAML as a boolean, and the file then fails with a type error: write such a key in quotes or pick another name.
 
 `GET /api/schema/module` returns the JSON Schema of the file, `GET /api/step-types` every step type with its parameters, and `POST /api/modules/validate` lints a draft without saving it.

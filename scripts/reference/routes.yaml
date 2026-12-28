@@ -117,7 +117,7 @@ hub:
   GET /api/hub/modules/{module_id}: A module version before it is installed, with the diff to the workspace.
   POST /api/hub/modules/{module_id}/install: Install a module.
   POST /api/hub/modules/{module_id}/update: Update a module.
-  DELETE /api/hub/modules/{module_id}: Remove a module that came from the hub. 409 while something uses it.
+  DELETE /api/hub/modules/{module_id}: Remove a module that came from the hub. 409 while something uses it. `warnings` names the modules that need it.
   POST /api/hub/sets/{set_id}/install: Install a set of modules.
   GET /api/hub/app-sets/{set_id}: An app set version before it is installed.
   POST /api/hub/app-sets/{set_id}/install: Install a version of an app set next to the ones that are there.
