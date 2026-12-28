@@ -105,7 +105,7 @@ Two more places ask the checks: a [restore of a machine](/storage/restore-a-mach
 
 **The machine.** The page of a machine or a physical host has the card **Services**. Each check is a row with its name, its module and what it asks, its state with the reason and since when, its answer time, and the last 24 hours as a bar. The head of the card says when the machine was asked last and how often it is asked.
 
-<Shot name="machine-services-card" alt="The card Services on the page of web01 with three checks: two that answer with their answer time and a green 24 hour bar, and one that does not answer with the reason connection refused and red cells at the end of its bar" caption="The bar covers 24 hours in steps of half an hour. A step is red if a check failed in it, and hollow if nothing was asked." />
+<Shot name="machine-services-card" alt="The card Services on the page of web01 with five checks: four that answer with their answer time and a green 24 hour bar, and one that does not answer with the reason connection refused and red cells at the end of its bar" caption="The bar covers 24 hours in steps of half an hour. A step is red if a check failed in it, and hollow if nothing was asked." />
 
 **The last 24 hours.** Proxer keeps a history of 24 hours per check, in steps of 15 minutes: how often the check was good, failed or could not be asked, and the mean answer time of the good answers. Older history is dropped. For longer records use a monitoring system.
 
