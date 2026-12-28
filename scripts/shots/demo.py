@@ -355,6 +355,19 @@ class NAS(FakeTrueNAS):
 
 
 nas = NAS(str(T / "nas.pem"))
+def stay_inside(event: str, args: tuple) -> None:
+    """Nothing of the demo reaches another machine, whatever a new version of Proxer asks by itself."""
+    if event == "socket.connect" and isinstance(args[1], tuple):
+        host = str(args[1][0])
+    elif event == "socket.getaddrinfo":
+        host = str(args[0] or "")
+    else:
+        return
+    if host not in ("", "localhost", "0.0.0.0", "::", "::1") and not host.startswith("127."):
+        raise OSError(113, f"the demo has no network ({host})")
+
+
+sys.addaudithook(stay_inside)
 _connect = socket.create_connection
 socket.create_connection = lambda a, *x, **k: _connect(("127.0.0.1", nas.port) if a[0] == "10.0.0.10" else a, *x, **k)
 

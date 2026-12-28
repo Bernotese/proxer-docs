@@ -3,7 +3,10 @@
 //   node scripts/shots/shots.mjs --proxer ../proxer [--only a,b] [--scene main] [--out public/shots] [--url main=http://127.0.0.1:8790]
 import { execFileSync, spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { request } from 'node:http'
+import { createServer } from 'node:https'
+import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -15,7 +18,7 @@ const { values: arg } = parseArgs({ options: {
   proxer: { type: 'string', default: process.env.PROXER_SRC ?? '../proxer' }, only: { type: 'string' }, scene: { type: 'string' },
   out: { type: 'string', default: resolve(here, '../../public/shots') }, url: { type: 'string', multiple: true, default: [] }, theme: { type: 'string' } } })
 const { chromium } = createRequire(join(resolve(process.env.PLAYWRIGHT_DIR ?? join(here, '../..')), 'x.js'))('playwright')
-const HOST = 'proxer.home.arpa', PASSWORD = 'sample-password-for-the-demo', MAX = 350_000, EDGE = 16
+const HOST = 'proxer.home.arpa', ORIGIN = `https://${HOST}:8443`, PASSWORD = 'sample-password-for-the-demo', MAX = 350_000, EDGE = 16
 const only = arg.only?.split(',')
 const shots = parse(readFileSync(join(here, 'shots.yaml'), 'utf8')).filter((s) => (!only || only.includes(s.name)) && (!arg.scene || (s.scene ?? 'main') === arg.scene)).filter((s) => !s.terminal || !arg.scene)
 const given = Object.fromEntries(arg.url.map((u) => [u.slice(0, u.indexOf('=')), u.slice(u.indexOf('=') + 1)]))
@@ -36,6 +39,23 @@ async function demo(scene) {
   const url = `http://127.0.0.1:${at}`
   for (let i = 0; i < 100 && !(await fetch(url).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 100))
   return { url, stop: () => p.kill('SIGTERM') }
+}
+
+// The browser opens the demo as an installed Proxer is opened: https://proxer.home.arpa:8443. The UI prints the address
+// it was opened with, so it is this one in the pictures. This server ends TLS and passes everything to the demo.
+let behind
+async function front() {
+  const dir = mkdtempSync(join(tmpdir(), 'proxer-shots-'))
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', `/CN=${HOST}`, '-keyout', join(dir, 'key'), '-out', join(dir, 'crt')], { stdio: 'ignore' })
+  const server = createServer({ key: readFileSync(join(dir, 'key')), cert: readFileSync(join(dir, 'crt')) }, (q, r) => {
+    const up = request({ host: behind.hostname, port: behind.port, method: q.method, path: q.url, headers: q.headers }, (a) => { r.writeHead(a.statusCode, a.headers); a.pipe(r) })
+    up.on('error', () => r.destroy())
+    r.on('close', () => up.destroy())
+    q.pipe(up)
+  })
+  rmSync(dir, { recursive: true })
+  await new Promise((done) => server.listen(0, '127.0.0.1', done))
+  return server
 }
 
 // --- one picture ------------------------------------------------------------------------------------------------
@@ -61,8 +81,9 @@ const boxOf = (page, l) => l.evaluate((e) => { const r = e.getBoundingClientRect
 
 async function shoot(browser, base, shot, theme) {
   const width = shot.width ?? 1280, height = shot.height ?? 800
-  const target = new URL(base), url = `http://${HOST}:${target.port}`
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: theme, locale: 'en-GB', timezoneId: 'Europe/Berlin', reducedMotion: 'reduce' })
+  const url = ORIGIN
+  behind = new URL(base)
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: theme, locale: 'en-GB', timezoneId: 'Europe/Berlin', reducedMotion: 'reduce', ignoreHTTPSErrors: true })
   await ctx.addInitScript((setup) => { if (!setup) localStorage.setItem('proxer:setup-seen', '1') }, !!shot.setup)
   const page = await ctx.newPage()
   page.setDefaultTimeout(12000)
@@ -157,7 +178,8 @@ async function terminal(browser, shot, theme) {
   await save(png, shot.name, theme, clip)
 }
 
-const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1`] })
+const tls = await front()
+const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP ${HOST}:8443 127.0.0.1:${tls.address().port}`] })
 let bad = 0
 for (const shot of shots.filter((s) => s.terminal)) for (const theme of arg.theme ? [arg.theme] : ['light', 'dark']) {
   try { await terminal(browser, shot, theme) } catch (e) { bad++; console.log(`FAILED ${shot.name} ${theme}: ${e.message.split('\n')[0]}`) }

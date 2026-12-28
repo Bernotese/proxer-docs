@@ -45,11 +45,10 @@
   element: {css: section.card, has: "Connection: not connected"}
 - name: connection-new
   scene: first
-  route: "#/integrations/new"
+  route: "#/integrations/new/technitium"
   steps:
-    - select: {label: Type, exact: false, value: technitium}
-    - fill: {label: ID, exact: false, value: dns}
-    - fill: {label: Name, exact: false, value: Technitium}
+    - fill: {css: '.field:has(> .field-label:text-is("ID")) input', value: dns}
+    - fill: {css: '.field:has(> .field-label:text-is("Name")) input', value: Technitium}
     - fill: {label: Endpoint, exact: false, value: "http://10.0.0.53:5380"}
     - fill: {css: "input[placeholder='lab.example']", value: home.arpa}
     - fill: {css: "input[placeholder='dns/token']", value: dns/technitium}
@@ -104,6 +103,16 @@
   route: "#/vms/db01"
   element: {css: ".field", has: "Data disks"}
 - {name: rollout-plan, scene: changes, route: "#/rollout", settle: 1500, until: "#ro-proxmox"}
+- name: rollout-replace
+  scene: replace
+  route: "#/rollout"
+  settle: 1500
+  dialog: true
+  steps:
+    - check: {label: Allow replacing, exact: false}
+    - click: {role: button, name: "Roll out"}
+    - wait: 500
+  element: .modal
 - {name: what-runs, route: "#/what-runs", main: true}
 - name: import-review
   route: "#/import"
