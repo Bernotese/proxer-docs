@@ -31,8 +31,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab")
-VERSION = "0.25.0"  # the version the documentation describes
+SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states")
+VERSION = "0.26.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -41,7 +41,7 @@ ap.add_argument("--port", type=int, default=8790)
 args = ap.parse_args()
 BE, SCENE = Path(args.proxer).resolve() / "backend", args.scene
 sys.path[:0] = [str(BE), str(BE / "tests")]
-FULL = SCENE in ("main", "changes", "replace", "guide", "lab")
+FULL = SCENE in ("main", "changes", "replace", "guide", "lab", "states")
 GB, HOUR, DAY = 1 << 30, 3600, 86400
 NOW = time.time()
 
@@ -151,7 +151,8 @@ httpx.HTTPTransport.handle_request = lambda self, q: _send(self, q) if q.url.hos
 from fakepve import FakePVE  # noqa: E402
 
 ADDRESS = {"web01": "10.0.0.21", "db01": "10.0.0.22", "docs01": "10.0.0.23", "dns01": "10.0.0.53", "lab01": "10.0.0.24", "photos01": "10.0.0.25", "pbs": "10.0.0.50"}
-LOAD = {"web01": (.04, .38, 23.2), "db01": (.11, .63, 23.2), "docs01": (.07, .52, 9.4), "photos01": (.09, .47, 9.4), "dns01": (.02, .22, 41)}
+LOAD = {"web01": (.04, .38, 23.2), "db01": (.11, .63, 23.2), "docs01": (.07, .52, 9.4), "photos01": (.09, .47, 9.4), "dns01": (.02, .22, 41), "lab01": (.01, .31, 6.1),
+        "media": (.05, .44, 41), "mqtt": (.01, .12, 41)}
 
 
 class PVE(FakePVE):
@@ -178,6 +179,8 @@ class PVE(FakePVE):
 
 
 pve = PVE("pve")
+if FULL:
+    pve.permissions["/vms"] = {"VM.Audit": 1}  # Proxer may read every machine, not only those of its pool
 pve.auto_ip = not FULL  # with fixed addresses the guests report those
 pve.storages[0]["resource"] = {"disk": 310 * GB, "maxdisk": 930 * GB}
 pve.storages[1]["content"] = "snippets,import,vztmpl"
@@ -267,7 +270,7 @@ class Guest:
         gone = w.missing.get(n, set())
         if m := re.match(r"for p in (.+); do\n.*dpkg-query", script):
             return out("\n".join(p for p in shlex.split(m[1]) if p not in gone))
-        if "apt-get" in script and n in w.broken_apt and "upgrade" in script:
+        if "apt-get" in script and n in w.broken_apt and re.search(r"apt-get .*(upgrade|install )", script):
             return Result(100, "", "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 1842 (unattended-upgr)\n"
                                    "E: Unable to acquire the dpkg frontend lock (/var/lib/dpkg/lock-frontend), is another process using it?")
         if m := re.search(r"apt-get \$APT_OPTS install (.+)", script):
@@ -283,7 +286,7 @@ class Guest:
             return out("") if data is None else out(f"root root {data[:4].decode().strip()} regular file\n{hashlib.sha256(data[4:]).hexdigest()}\n")
         if m := re.match(r"head -c \d+ (\S+)$", script):
             return out(w.files.get((n, m[1]), b"0644")[4:].decode())
-        if (m := re.search(r"printf '%s' (\S+) \| base64 -d > \"\$tmp\"", script)) and (d := re.search(r"mv -f \"\$tmp\" (\S+)", script)):
+        if (m := re.search(r"printf '%s' (\S+) \| base64 -d > \"\$tmp\"", script)) and (d := re.search(r"mv -fT? \"\$tmp\" (\S+)", script)):
             mode = re.search(r"chmod 0?(\d+)", script)
             w.files[n, d[1]] = (mode[1].rjust(4, " ") if mode else " 644").encode() + base64.b64decode(shlex.split(m[1])[0])
             return out("")
@@ -404,11 +407,11 @@ SRC = T / "opt/proxer/src"
 (SRC / ".git/config").write_text('[remote "origin"]\n\turl = https://github.com/Bernotese/proxer.git\n')
 (SRC / ".git/HEAD").write_text("4d1f0a7c2b9e" + "0" * 28 + "\n")
 (T / "usr/local/bin/proxer-update").write_text('if [[ -z "${PROXER_VERSION:-}" ]]; then export PROXER_VERSION=latest; fi\n')
-(T / "opt/proxer/rollback-points").write_text("20261214-101502\t0.24.0\t2026-12-14T10:15:02Z\t48300032\n")
-NOTES = {"v0.26.0": ("## Breaking changes\n* The setting `sample_setting` is gone. Remove it from `proxer.yaml` before the update\n\n"
+(T / "opt/proxer/rollback-points").write_text("20261214-101502\t0.25.0\t2026-12-14T10:15:02Z\t48300032\n")
+NOTES = {"v0.27.0": ("## Breaking changes\n* The setting `sample_setting` is gone. Remove it from `proxer.yaml` before the update\n\n"
                      "## What's Changed\n* The list of machines can be sorted by memory\n* A job step can wait for a web page\n"
                      "* Faster checks of modules with many files\n* The hub shows when a module was published\n"),
-         "v0.25.1": "## What's Changed\n* A run that was cancelled keeps its log\n* The update check reads Debian 13 again\n"}
+         "v0.26.1": "## What's Changed\n* A run that was cancelled keeps its log\n* The update check reads Debian 13 again\n"}
 
 
 def github(q: httpx.Request) -> httpx.Response:

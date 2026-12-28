@@ -1,4 +1,4 @@
-"""The sample data of the scenes with a whole homelab (main, changes, replace, guide, lab), written through the API of
+"""The sample data of the scenes with a whole homelab (main, changes, replace, guide, lab, states), written through the API of
 Proxer. What a check or a scan would have to go out for is put into the state files of the workspace."""
 from __future__ import annotations
 
@@ -49,6 +49,30 @@ def lab(s, d: ModuleType, survey: dict) -> None:  # noqa: ANN001
     s.run("deploy")
     for i in store.list_integrations():
         heard(store, i, None, target=target_of(store, i))
+
+
+def states(s, d: ModuleType, web: list) -> None:  # noqa: ANN001
+    """What the scene states has on top: users, and a machine in each of several states."""
+    key = lambda who, at="laptop": f"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI{(who.title() + at.title() + 'Example' * 7)[:43]} {who}@{at}"  # noqa: E731
+    d.World.down = set()
+    d.pve.vms[next(i for i, v in d.pve.vms.items() if v["config"].get("name") == "lab01")]["status"] = "running"
+    s.vm("lab01", description="For trying things out", cores=2, memory_mb=2048, disk={"size_gb": 20}, modules=[], tags=["lab"])
+    s.run("deploy")
+    time.sleep(1.2)  # the commits after it need another second
+    b = s.c.get("/api/baseline").json()["baseline"]
+    s.put("/api/baseline", **{**b, "users": [{"name": "alice", "ssh_keys": [key("alice")], "sudo": True}]})
+    s.run("configure", machines=["db01", "dns01"], part="baseline")
+    # docs01 stops halfway: another program holds the lock of apt
+    s.vm("docs01", description="Documents", cores=4, memory_mb=8192, disk={"size_gb": 64}, tags=["apps"], modules=[{"id": "docker"}, {"id": "node-exporter"}])
+    d.World.missing["docs01"], d.World.broken_apt = {"prometheus-node-exporter"}, {"docs01"}
+    s.run("deploy", "docs01", fails=True)
+    # these are saved and wait
+    s.vm("web01", description="Web server", cores=4, memory_mb=4096, disk={"size_gb": 32}, tags=["web"], modules=[*web, {"id": "mosquitto"}, {"id": "node-exporter"}],
+         users=[{"name": "bob", "ssh_keys": [key("bob"), key("bob", "desktop")], "sudo": True}])
+    s.vm("photos01", description="Photos", cores=4, memory_mb=8192, disk={"size_gb": 64}, tags=["apps"], modules=[{"id": "docker"}])
+    s.post("/api/apps", {"app": {"id": "linkding", "name": "linkding", "set": "linkding", "version": "1.0.0", "machine": "web01", "values": {},
+                                 "address": {"name": "links.home.arpa", "dns": "dns", "proxy": "npm", "certificate": "certs/home"}}, "install_modules": True})
+    s.put("/api/drafts/a1b2c3d4e5f60718", kind="machine", data={"name": "games01", "cores": 6, "memory_mb": 16384})
 
 
 def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long list on purpose
@@ -254,7 +278,8 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
     for r in up.values():
         r["summary"] = {"packages": len(r["packages"]), "security": sum(p["security"] for p in r["packages"]), "reboot": r["reboot_required"],
                         "images_outdated": sum(x["status"] == "outdated" for x in r["containers"]), "images_unknown": 0, "images_newer": sum(bool(x.get("newer")) for x in r["containers"])}
-    store._save_json("updates.json", up)
+    if scene != "states":
+        store._save_json("updates.json", up)
     find = lambda i, cve, sev, score, text, p, ver, fixed, fix, **k: {"id": i, "cve": cve, "severity": sev, "score": score, "summary": text, "package": p, "binaries": [p], "version": ver, "fixed": fixed,  # noqa: E731
         "candidate": fixed if fix == "fixable" else None, "fix": fix, "target": "host", "modules": [], "published": "2026-12-11T09:00:00Z", **k}
     scan = lambda n, found: {"vm": n, "checked": now - 2 * HOUR, "error": None, "os": up[n]["os"], "ecosystem": "Ubuntu:24.04:LTS", "packages_scanned": 612, "findings": found, "images": [], "new": [],  # noqa: E731
@@ -335,7 +360,7 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
     tokens = {n: s.post("/api/tokens", {"name": n, "scope": scope, **k}).get("token") for n, scope, k in (
         ("agent", "write", {"expires_days": 90, "approve_deletes": True}), ("report", "read", {"expires_days": 365}), ("ci-secrets", "secrets", {}))}
     s.put("/api/secret-envs/agents", name="AI agents", description="What the agents may use", color="purple", jobs=True, access=[{"subject": "token:ci-secrets", "level": "read"}, {"subject": "token:agent", "level": "read"}])
-    if with_docs:
+    if with_docs and scene != "states":
         s.put("/api/machine-groups/family", name="Family", machines=["docs01"], access=[{"subject": "user:family", "rights": ["read"]}])
         agent = TestClient(d.main.app, headers={"Authorization": f"Bearer {tokens['agent']}"})
         r = agent.delete("/api/vms/lab01")
@@ -369,6 +394,8 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
         time.sleep(1.2)  # the commits after it need another second
         s.vm("web01", description="Web server", cores=4, memory_mb=4096, disk={"size_gb": 32}, tags=["web"], modules=[*web, {"id": "mosquitto"}])
         s.vm("docs01", **docs)
+    if scene == "states":
+        states(s, d, web)
     if scene == "replace":
         s.vm("web01", description="Web server", cores=2, memory_mb=4096, disk={"size_gb": 32}, tags=["web"], modules=[*web, {"id": "mosquitto"}], image="ubuntu-26.04",
              disks=[])

@@ -99,6 +99,9 @@ async function shoot(browser, base, shot, theme) {
       : (await api('/api/jobs')).filter((j) => m[2].split(' ').every((w) => [j.action, j.target, j.job_def].includes(w))).at(0).id
     route = route.replace(m[0], id)
   }
+  // A form that is filled in keeps itself as a draft. It goes after the picture, so that no other picture shows it.
+  const drafts = async () => (await (await ctx.request.get(`${base}/api/drafts`)).json()).drafts.map((d) => d.id)
+  const before = await drafts()
   await page.goto(`${url}/${route}`)
   await page.waitForLoadState('networkidle').catch(() => {})
   await page.waitForTimeout(shot.settle ?? 900)
@@ -128,6 +131,8 @@ async function shoot(browser, base, shot, theme) {
   // The window grows to what is photographed, so that the side bar and what sticks to the window are drawn once.
   if (!shot.dialog) { await page.setViewportSize({ width, height: Math.ceil(Math.max(height, clip.y + clip.height)) }); await page.waitForTimeout(250); await page.evaluate(() => scrollTo(0, 0)) }
   const png = await page.screenshot({ clip, fullPage: true, animations: 'disabled' })
+  await page.goto('about:blank')
+  for (const id of await drafts()) if (!before.includes(id)) await ctx.request.delete(`${base}/api/drafts/${id}`)
   await ctx.close()
   await save(png, shot.name, theme, clip)
 }
