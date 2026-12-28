@@ -128,7 +128,7 @@ proxer proxy apply npm             # add --keep to remove nothing
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
   -d '{"action": "proxy-check", "target": "npm"}'
 ```

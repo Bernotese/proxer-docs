@@ -133,7 +133,7 @@ The file is `/var/lib/proxer/workspace/.proxer/audit.jsonl`, one JSON object per
 
 ```bash title="On your computer"
 curl -H "Authorization: Bearer $PROXER_TOKEN" \
-  "https://proxer.home.arpa/api/audit?area=machine&limit=100"
+  "https://proxer.home.arpa:8443/api/audit?area=machine&limit=100"
 ```
 
 The log helps to follow what happened. It is no proof against somebody who is root in the container and can edit the file.

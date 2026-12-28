@@ -35,7 +35,7 @@ A VM needs an [image](/machines/images/) that has been built once. A container n
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/vms \
+curl -X POST https://proxer.home.arpa:8443/api/vms \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name": "web01", "image": "ubuntu-24.04", "cores": 2, "memory_mb": 2048,

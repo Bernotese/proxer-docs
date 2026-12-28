@@ -52,11 +52,11 @@ flowchart LR
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
   -d '{"action": "restore-test", "target": "db01", "options": {"memory_mb": 2048}}'
 
-curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa/api/restore-tests
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa:8443/api/restore-tests
 ```
 
 The second call lists the reports.

@@ -52,13 +52,13 @@ proxer drift
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"action": "drift", "options": {"guests": true}}'
 
 # the last result
-curl https://proxer.home.arpa/api/drift \
+curl https://proxer.home.arpa:8443/api/drift \
   -H "Authorization: Bearer $PROXER_TOKEN"
 ```
 

@@ -135,7 +135,7 @@ As the first step of a job, a space check protects the ones after it. The templa
 ## Read the checks from a script
 
 ```bash title="On your computer"
-curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa/api/checks
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa:8443/api/checks
 ```
 
 The answer has one entry per check with its last result. An account that is limited to some machines cannot read this list,

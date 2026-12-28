@@ -269,7 +269,7 @@ Choose **Run** in the list of jobs or on the page of the job.
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/job-defs/deploy-app/run \
+curl -X POST https://proxer.home.arpa:8443/api/job-defs/deploy-app/run \
   -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
   -d '{"params": {"version": "1.4.2"}, "queue": true}'
 ```

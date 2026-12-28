@@ -89,7 +89,7 @@ The command prints the log of the run, one line per check, and ends with exit co
 
 ```bash title="On your computer"
 curl -s -H "Authorization: Bearer pxr_…" -H "Content-Type: application/json" \
-  -d '{"action": "service-check", "target": "web01"}' https://proxer.home.arpa/api/jobs
+  -d '{"action": "service-check", "target": "web01"}' https://proxer.home.arpa:8443/api/jobs
 ```
 
 Without `target`, the run asks every machine that has checks. `GET /api/service-checks` returns the last results, with `?history=true` also the last 24 hours.

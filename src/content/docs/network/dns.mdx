@@ -55,7 +55,7 @@ flowchart LR
 | **UniFi Network** 9.0.114 or newer | An API key created on the console itself. The admin who made it needs at least Site Admin. | Needs a UniFi OS console or gateway. A key from `unifi.ui.com` does not work. |
 | **Cloudflare** | An API token with `Zone > DNS > Edit` and `Zone > Zone > Read` | Public DNS: everybody can look up the private addresses you publish there. |
 
-With Technitium and Cloudflare, Proxer can also prove a domain to Let’s Encrypt. [Certificates](/network/certificates/)
+With Technitium and Cloudflare, Proxer can also prove a domain to Let's Encrypt. [Certificates](/network/certificates/)
 need such a connection.
 
 ## Add records for machines
@@ -128,7 +128,7 @@ Without a name, both work on every enabled DNS connection.
 <TabItem label="API">
 
 ```bash title="On your computer"
-curl -X POST https://proxer.home.arpa/api/jobs \
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
   -d '{"action": "dns-check", "target": "home-dns"}'
 ```
