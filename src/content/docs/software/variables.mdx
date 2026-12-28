@@ -77,7 +77,7 @@ To narrow the list:
 - **Search** matches keys, labels, values, machine names and module names. It never matches a secret value.
 - **Source chips** (`module default`, `baseline`, `machine`, `app`, `unset`) show only values from the sources you select. Each chip carries its count.
 - **secrets** shows only inputs of the type `secret`.
-- **Only values set somewhere** hides everything that is a default. It keeps the sources `machine` and `baseline`.
+- **Only values set somewhere** hides everything that is a default. It keeps the sources `machine`, `baseline` and `app`.
 
 When a required input has no value, a line above the list says how many are missing and offers the filter `unset`. Give each of them a value before the next rollout.
 
@@ -116,6 +116,7 @@ The page never shows a secret value. It reads only the names of the entries in t
 | `vault: inputs/<machine>/<module>/<key>` | You typed the value into the field of the module on that machine. Proxer keeps it under this name. |
 | `vault: inputs/_baseline/<module>/<key>` | The same for a module of the baseline. |
 | `vault: <name>` | The input holds `vault:<name>` and uses that entry of the secret store. If the entry does not exist, the input shows **not set**. |
+| `vault: <name> (the first run generates it)` | The input holds a reference with `\|generate`, such as `${secret:<name>\|generate}`, and the entry does not exist yet. The first run that needs it creates it. |
 | `spec file (move it to the secret store)` | The value stands in the YAML file itself. Open the machine and save it once: Proxer then moves the value into the secret store. |
 
 For a named copy of a module the entry is `inputs/<machine>/<module>/<copy>/<key>`.
