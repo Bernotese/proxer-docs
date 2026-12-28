@@ -48,6 +48,8 @@ Connecting takes three steps. Only the second happens on the machine, and you ru
 
 1. **Save the host.** Open <Ui path="Machines > Machines" /> and choose **Add hardware**. Enter a **Name**, the **Address** (an IP address or a DNS name) and, if they differ from the defaults, the SSH port (22) and the user (`proxer`). Save. This writes `hosts/<name>.yaml` and touches nothing on the machine.
 
+   Give the machine an address that stays the same, for example with a DHCP reservation in your router. Behind a new address Proxer would find nothing, or another machine.
+
 2. **Run the bootstrap package on the host.** On the page of the host, the card **Connection: not connected** has **Download bootstrap package**. Copy the file to the host with a login you already have, unpack it and run the script:
 
    ```bash title="On your computer"
