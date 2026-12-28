@@ -76,7 +76,7 @@ A container image is in one of these states:
 | **local build** | The image was built on the machine and has no registry to compare with |
 | **unknown** | Proxer could not compare, for example because the registry did not answer |
 
-Above the table, two cards cover what is not on a machine: **Hub** shows modules and images with a newer version in the [hub](/software/hub/) (**Check the hub**, **Review & update…**), and **NAS** shows a pending update of a connected NAS.
+Above the table, two cards cover what is not on a machine: **Hub** shows modules and images with a newer version in the [hub](/software/hub/) (**Check the hub**, **Review & update…**), and **NAS** shows a pending update of a connected NAS. Install that one in the web interface of the NAS: Proxer only shows it. Machines with shares on the NAS lose them while it restarts.
 
 ## Update one machine
 
@@ -167,7 +167,7 @@ The lower part of the Updates page has four cards:
 
 - **Known vulnerabilities**: counts by severity, and how many are **fixable by an update**
 - **Proposed updates**: per machine, the packages whose update closes a finding, with **Install N fixes…**. Nothing is installed until you confirm.
-- **Linux kernel**: kernel findings apart. Only the running kernel counts, so they go away with a reboot into the fixed one.
+- **Linux kernel**: kernel findings apart. Only the running kernel counts, so they go away with a reboot into the fixed one. New kernels come with a kernel meta package such as `linux-image-generic` (Ubuntu) or `linux-image-amd64` (Debian). Where none is installed, an upgrade brings no new kernel, and the page says so.
 - **Findings**: every finding with its ID, package, installed and fixed version, and the machines it is on
 
 <Shot name="updates-vulns" alt="The lower part of the Updates page with the severity tiles, the card Proposed updates with two machines, and the list of findings" caption="Proposed updates are the short way: only the packages that close a known finding." />

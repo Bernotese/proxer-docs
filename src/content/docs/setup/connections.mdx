@@ -103,6 +103,22 @@ For a new DNS connection the tick **A record for every machine, as a step of the
 
 Over the API, a connection is created with `PUT /api/integrations/<id>?create=true` and tested with `POST /api/integrations/<id>/test`. `GET /api/integrations/types` lists the types with their hints and the schema of their settings.
 
+## Watch an address
+
+For an application Proxer has no connection type for, such as an app on the NAS, an NFS server or a printer, choose **Anything else**. Proxer then only asks whether it answers. It does not log in, needs no secret and changes nothing there.
+
+- **A web address** is asked with one request. Any HTTP status from 200 to 399 counts as an answer. For another one, enter it under **Expected HTTP status**: a page behind a login often answers `401`. A redirect is an answer and is not followed.
+- **A port** only has to accept a TCP connection. The endpoint in the file is `tcp://<host>:<port>`, for example `tcp://10.0.0.5:2049` for an NFS server.
+
+```yaml title="integrations/photos.yaml"
+id: photos
+name: Photos
+type: web
+endpoint: https://photos.home.arpa
+config:
+  status: 200
+```
+
 ## Read the state of a connection
 
 The page **External services** lists every connection with a lamp, its address, what depends on it (DNS records, proxy hosts, folders, apps, certificates and jobs), whether it is as wanted, and when Proxer last asked it.

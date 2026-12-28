@@ -53,8 +53,8 @@ A setup where `_acme-challenge` is a CNAME into another zone is not supported.
 
 1. Open <Ui path="Network > Certificates" /> and choose **New certificate**. Enter an **ID**, for example `web`.
 
-2. Enter the **Domains**, one per line. A wildcard does not cover the bare domain, so list both `example.org` and
-   `*.example.org`.
+2. Enter the **Domains**, one per line. The first one is the common name of the certificate. A wildcard does
+   not cover the bare domain, so list both `example.org` and `*.example.org`.
 
 3. Choose the **DNS connection**.
 
@@ -67,8 +67,8 @@ A setup where `_acme-challenge` is a CNAME into another zone is not supported.
 </Steps>
 
 :::caution
-Outside staging, Let's Encrypt allows 5 certificates per week for the same set of names, and 5 failed validations per
-name and hour. That is why a new certificate starts with staging, and why **Renew now…** asks first.
+Outside staging, Let's Encrypt allows 5 certificates per week for the same set of names, 50 per week for one
+registered domain (`example.org` with all its subdomains), and 5 failed validations per name and hour. That is why a new certificate starts with staging, and why **Renew now…** asks first.
 :::
 
 The definition is a file in the workspace. Saving it issues nothing.
