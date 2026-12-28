@@ -49,6 +49,8 @@ These parts are left out:
 | `/var/lib/proxer-rollback` | [Rollback points](/operate/rollback/) only help on the container they were made on. |
 | Templates and cloud images | They are on the storages of Proxmox. Proxer can build them again. |
 
+The key of the secret store is always in the archive as `config/vault.key`, also if `PROXER_VAULT_KEY_FILE` names another place for it. If you use that variable, make a new backup after the update to 0.24: with older versions, a backup made by a job failed or lacked the right key at this place.
+
 Because the secret store and its key are in the same archive, whoever can read an archive can read every secret. That is why archives are encrypted.
 
 ## Encryption and the passphrase

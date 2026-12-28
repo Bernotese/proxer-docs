@@ -160,6 +160,16 @@ flowchart TD
 | Node, storage, bridge | They may have other names on a new host. | Correct them under <Ui path="Settings > Defaults for new machines" />. |
 | Templates | They were on the lost host. | Build the images again under <Ui path="Machines > Images" />. |
 
+### A key of the secret store in another place
+
+This concerns you only if `proxer.env` on this machine sets `PROXER_VAULT_KEY_FILE`. A restore puts the key from the archive at `/etc/proxer/vault.key` and does not touch the file the variable names. If that file does not open the restored secret store, `proxer restore` ends with a warning: "this machine reads the key of the secret store from …". Before you start Proxer, copy the restored key there:
+
+```bash title="In the Proxer container"
+install -o proxer -g proxer -m 600 /etc/proxer/vault.key <file>
+```
+
+`<file>` is the value of the variable. The command overwrites the key that is there. If you still need that one for another secret store, copy it away first. Or remove the variable from `proxer.env`; Proxer then reads `/etc/proxer/vault.key`.
+
 ## Check that it worked
 
 ```bash title="In the Proxer container"
@@ -184,6 +194,7 @@ Then open <Ui path="Machines > Rollout" /> or run `proxer plan`, and read the pl
 | `wrong passphrase (or the start of the archive is damaged)` | The archive was made with another passphrase, for example before you changed it. | Try the older one. Nothing was changed. |
 | `is cut off` or `is damaged` | The file was not copied completely. | Copy it again, or take another archive. |
 | `is not an encrypted backup` with a share | Only the passphrase proves that a file on a share is yours. | Copy a plain archive into the container yourself, if you know where it is from. |
+| `this machine reads the key of the secret store from …` | The key this machine uses is not that of the backup. | [Copy the restored key](#a-key-of-the-secret-store-in-another-place) before you start Proxer. |
 | `is not the one the API token is bound to` | Proxmox has a new address. | `proxer trust --endpoint <URL>` |
 | **Git remote**: the remote branch has commits this workspace does not have | The mirror got commits after the backup was made. Proxer never overwrites them. | Set another branch or an empty repository under <Ui path="Settings > Git remote" />. The old branch shows what changed since the backup. |
 
