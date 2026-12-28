@@ -8,8 +8,11 @@ node scripts/shots/shots.mjs --proxer ../proxer
 ```
 
 The demo is the real program and the real web UI. Only the outside is a stand-in: the Proxmox API, the machines behind
-SSH, the DNS servers, the reverse proxy, the NAS and the backup server are the fakes of Proxer's own tests. Nothing is
-sent to the internet, and no real machine is needed.
+SSH, the DNS servers, the reverse proxy, the NAS and the backup server are the fakes of Proxer's own tests. The demo
+refuses every connection that leaves this machine, and no real machine is needed.
+
+The browser opens the demo as `https://proxer.home.arpa:8443`, the address an installed Proxer has, through a small TLS
+server inside `shots.mjs`. The web UI prints the address it was opened with, for example for the MCP server.
 
 ## What you need
 
@@ -30,7 +33,7 @@ sent to the internet, and no real machine is needed.
 
    With Playwright installed elsewhere, name the folder that holds its `node_modules` in `PLAYWRIGHT_DIR`.
 
-3. `tmux` and `whiptail` for the picture `installer-form`.
+3. `openssl`, and `tmux` and `whiptail` for the picture `installer-form`.
 
 `PROXER_SRC` can take the place of `--proxer`.
 
