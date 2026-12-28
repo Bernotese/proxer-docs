@@ -21,7 +21,7 @@ Every input has exactly one source:
 | `module default` | Nobody set it. The `default` of the input applies. | `modules/<id>/module.yaml` |
 | `baseline` | The module comes from the baseline, and the baseline sets this input. | `baseline.yaml` |
 | `machine` | The machine lists the module itself and sets this input. | `vms/<name>.yaml` or `hosts/<name>.yaml` |
-| `app` | An app on the machine brings the module and fills in the input. | `apps/<id>.yaml`, through its app set |
+| `app` | An app on the machine brings the module and fills in the input. | `apps/<id>.yaml`, through its template |
 | `unset` | No value and no default. If the input is required, it is flagged as **missing**. | |
 
 ## Which source wins

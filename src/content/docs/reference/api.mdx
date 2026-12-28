@@ -220,22 +220,22 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | GET | `/api/hub` | `read` | The whole catalog with what is installed and which updates exist. Reads the cache only. |
 | GET | `/api/hub/search` | `read` | The catalog in short form, filtered by words and kind. |
 | POST | `/api/hub/refresh` | `read` | Fetch the index of every source, then return the catalog. |
-| GET | `/api/hub/updates` | `read` | Installed modules, images and app sets with a newer version. |
+| GET | `/api/hub/updates` | `read` | Installed modules, images and apps with a newer version. |
 | GET | `/api/hub/modules/{module_id}` | `read` | A module version before it is installed, with the diff to the workspace. |
 | POST | `/api/hub/modules/{module_id}/install` | `write` | Install a module. |
 | POST | `/api/hub/modules/{module_id}/update` | `write` | Update a module. |
 | DELETE | `/api/hub/modules/{module_id}` | `write` | Remove a module that came from the hub. 409 while something uses it. |
 | POST | `/api/hub/sets/{set_id}/install` | `write` | Install a set of modules. |
-| GET | `/api/hub/app-sets/{set_id}` | `read` | An app set version before it is installed. |
-| POST | `/api/hub/app-sets/{set_id}/install` | `write` | Install a version of an app set next to the ones that are there. |
+| GET | `/api/hub/app-sets/{set_id}` | `read` | A version of an app of the hub before it is installed. |
+| POST | `/api/hub/app-sets/{set_id}/install` | `write` | Install a version of an app of the hub as a template, next to the ones that are there. |
 | GET | `/api/hub/images/{image_id}` | `read` | An image definition of the hub. |
 | POST | `/api/hub/images/{image_id}/add` | `write` | Add an image definition to the workspace. |
 | POST | `/api/hub/images/{image_id}/update` | `write` | Update an image definition. |
-| POST | `/api/hub/upload` | `write` | Install a module or an app set from a `.tar.gz`. `replace=true` overwrites. |
+| POST | `/api/hub/upload` | `write` | Install a module or an app from a `.tar.gz`. `replace=true` overwrites. |
 
 {/* end generated */}
 
-### Apps and app sets
+### Apps and their templates
 
 {/* generated: api:apps */}
 
@@ -247,10 +247,10 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | PUT | `/api/apps/{app_id}` | `write` | Change the answers, the name or the version of the set. |
 | DELETE | `/api/apps/{app_id}` | `write` | Take the app out of the workspace only. What it set up keeps running. |
 | POST | `/api/apps/preview` | `read` | What saving and installing this app means. |
-| POST | `/api/apps/offers` | `write` | Which databases, folders and Docker hosts that exist fit an app set. |
+| POST | `/api/apps/offers` | `write` | Which databases, folders and Docker hosts that exist fit an app. |
 | GET | `/api/survey` | `read` | What the last look at each machine found. |
 | POST | `/api/survey` | `write` | Look at the machines now, over SSH. Reads only. |
-| GET | `/api/app-sets` | `read` | Every app set in every version, with the apps made from it. |
+| GET | `/api/app-sets` | `read` | Every template in every version, with the apps made from it. |
 | GET | `/api/app-sets/{set_id}` | `read` | One version of a set with its questions, modules and files. |
 | PUT | `/api/app-sets/{set_id}` | `write` | Write a version of a set. |
 | DELETE | `/api/app-sets/{set_id}` | `write` | Remove one version of a set. Refused while an app uses it. |

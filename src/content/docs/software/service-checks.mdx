@@ -179,7 +179,7 @@ What makes a good check:
 - **Raise `wait` for slow starters.** A database or a Java application can need minutes after its unit is active. `wait` goes up to 900 s.
 - **Mark what needs the outside world.** A check that asks another machine or the internet gets `isolated: false`, so a restore test leaves it out.
 
-Every option with its default and limits is in the [module.yaml reference](/reference/module-yaml/#service-checks). An [app set](/software/write-an-app-set/) can bring checks in the same format.
+Every option with its default and limits is in the [module.yaml reference](/reference/module-yaml/#service-checks). An [app of your own](/software/write-an-app-set/) can bring checks in the same format.
 
 ## Limits
 

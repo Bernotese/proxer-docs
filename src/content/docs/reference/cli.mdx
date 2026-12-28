@@ -503,7 +503,7 @@ Lists what the hub offers and what is installed.
 
 ### `proxer hub install`
 
-Installs modules, a set of modules or an app set into the workspace. Nothing changes on a machine.
+Installs modules, several modules that belong together (such as the base setup) or an app into the workspace. Nothing changes on a machine.
 
 {/* generated: cli:hub.install */}
 
@@ -511,7 +511,7 @@ Installs modules, a set of modules or an app set into the workspace. Nothing cha
 |---|---|
 | `IDS` | Modules to install, with the modules they require. |
 | `--set ID` | Install the modules of a set that are missing. |
-| `--app-set ID[@VERSION]` | Put an app set into the workspace. |
+| `--app-set ID[@VERSION]` | Put an app from the hub into the workspace, as a template under `sets/`. |
 | `--images` | With `--set`, also add the images of the set. |
 
 {/* end generated */}

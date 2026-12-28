@@ -11,9 +11,9 @@ The API and the files use the names of the engine. Where the web UI says it diff
 
 **Adopt**: Resolve drift by writing the value of Proxmox into the workspace. The opposite is *revert*. See [Drift](/machines/drift/).
 
-**App**: One installation of an app set on a machine, with its answers, its database and its address. File `apps/<id>.yaml`. See [Apps](/software/apps/).
+**App**: A finished application on a machine, made of modules, with its answers, its database and its address. File `apps/<id>.yaml`. What it is made from is its template. See [Apps](/software/apps/).
 
-**App set**: A template for an application: questions, modules and files. One set can become several apps. See [Write an app set](/software/write-an-app-set/).
+**App set**: The name that files, routes and tools use for the template of an app: questions, modules and files in `sets/<id>/<version>/`. The web UI says app for both. One template can become several apps. See [Write an app of your own](/software/write-an-app-set/).
 
 **Appliance**: A finished system, such as Home Assistant OS, that Proxer creates, starts and backs up and does not configure. See [Images](/machines/images/).
 
@@ -59,7 +59,7 @@ The API and the files use the names of the engine. Where the web UI says it diff
 
 **Host scope**: The machines a job step works on: all, by name or by tag, minus exceptions. See [Jobs](/automation/jobs/).
 
-**Hub**: The public collection of modules, images and app sets that Proxer installs from. See [Hub](/software/hub/).
+**Hub**: The public collection of modules, apps and images that Proxer installs from. See [Hub](/software/hub/).
 
 ## I
 

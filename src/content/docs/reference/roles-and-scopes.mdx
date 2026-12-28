@@ -38,7 +38,7 @@ import Ui from '../../../components/Ui.astro';
 | Start an update of Proxer | no | no | yes, no token | no |
 | Configuration and certificate of the service | no | no | yes, no token | no |
 | Approve or reject a held deletion | no | yes, no token | yes, no token | no |
-| Submit an app set to the public hub | no | no | yes | no |
+| Submit an app of your own to the public hub | no | no | yes | no |
 | Change the own password | yes | yes | yes | no |
 
 "No token" means that a person has to be logged in. The route list in [REST API](/reference/api/#routes) has the exact answer for every request.
@@ -63,7 +63,7 @@ A token whose deletions wait gets the answer 202, and the request appears in <Ui
 
 | Waits | Condition |
 |---|---|
-| `DELETE` of a machine, host, module, image, app, app set, job, subnet, reservation, certificate, connection, secret or environment | always |
+| `DELETE` of a machine, host, module, image, app, version of an app, job, subnet, reservation, certificate, connection, secret or environment | always |
 | Run `destroy`, `vm-restore`, `module-remove`, `app-remove`, `pbs-apply` | always |
 | Run `apply`, `deploy` | with `allow_destroy` or `allow_replace` |
 | Run `dns-apply`, `proxy-apply`, `nas-apply` | unless `delete` is `false` |
