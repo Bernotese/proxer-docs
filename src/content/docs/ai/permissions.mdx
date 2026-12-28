@@ -34,7 +34,7 @@ A token has a name (letters, digits, `-`, `_`, `.`, at most 64 characters), a sc
 
 | Scope | Allows | Does not allow |
 |---|---|---|
-| `read` | Every `GET`, and the `POST` routes that change nothing: previews of a machine, a plan, an image, an app, an image update, a host scope and a cron expression, `POST /api/app-sets/check`, `POST /api/hub/refresh` and `POST /api/secrets/generate` | Starting a run, also one that only checks. Saving anything. The list of Proxmox VE VMs that can be imported and everything read live from a proxy connection (they need `write`). Validating a module draft (`POST /api/modules/validate` needs `write`). Everything in the `admin` row |
+| `read` | Every `GET`, and the `POST` routes that change nothing: previews of a machine, a plan, an image, an app, an image update, a host scope and a cron expression, `POST /api/app-sets/check`, `POST /api/hub/refresh`, `POST /api/secrets/generate` and `POST /api/secrets/<name>/reveal` | Starting a run, also one that only checks. Saving anything. Changing or deleting a secret, or approving its use, whatever its environments grant. The list of Proxmox VE VMs that can be imported and everything read live from a proxy connection (they need `write`). Validating a module draft (`POST /api/modules/validate` needs `write`). Everything in the `admin` row |
 | `write` | Everything in `read`, saving every workspace file (machines, hosts, images, modules, apps, jobs, connections, certificates, subnets, the baseline) and starting every run | Everything in the `admin` row |
 | `admin` | Everything, including: the settings (`PUT /api/settings`), users, tokens, machine groups, the login provider, the system log, the audit log, notification tests, who may reach a secret environment, the git remote (test, push, new key), handing an imported VM over to Proxer (`POST /api/vms/<name>/manage`), the backup target of Proxer itself, and submitting an app set to the public hub | Nothing by scope. The limits under [what no token can do](#what-no-token-can-do) still hold |
 | `secrets` | Only the secret store (`/api/secrets`, `/api/secret-envs`, `/api/secret-approvals`), `GET /api/auth/me` and its own waiting deletions | Everything else. No machine, no run, no file |
@@ -42,7 +42,7 @@ A token has a name (letters, digits, `-`, `_`, `.`, at most 64 characters), a sc
 Two things follow that surprise people:
 
 - **A `read` token cannot start a check.** A drift check, an update check or a plan run is a run, and runs need `write`. A `read` agent reads the *last* results. Let Proxer produce them on a schedule: [Checks](/automation/checks/).
-- **The secret store has its own rules.** The scope does not decide whether a token may read a secret. The environment of the secret does. See [secrets](#secrets-and-reveal).
+- **The secret store has its own rules.** The scope does not decide whether a token may read a secret. The environment of the secret does. To change one, a token needs both: the level `write` there and a scope other than `read`. See [secrets](#secrets-and-reveal).
 
 Over MCP, `tools/list` shows a token only the tools its scope can use: 107 of the 193 tools with `read`, 182 with `write`, 16 with `secrets`. Calling a hidden tool anyway is answered with `HTTP 403`. [MCP tools](/ai/mcp-tools/) has the scope of every tool.
 
@@ -109,14 +109,14 @@ The [secret store](/concepts/secrets/) keeps every entry in an environment. A to
 | none (the default) | Not see that the environment has entries |
 | `list` | See names, kinds and descriptions, and where an entry is used. Never values |
 | `read` | Also get values with `reveal_secret` (`POST /api/secrets/<name>/reveal`), and save a spec that refers to the secret |
-| `write` | Also create, change and delete entries |
+| `write` | Also create, change and delete entries. A token with the scope `read` stays at `read` |
 
 An agent rarely needs any of this. Installing an app generates its passwords inside Proxer, and a module gets its secrets from the run, not from the agent. Grant `list` when the agent should pick existing entries by name. Grant `read` only when a task needs the value itself, and know that the value then travels to the model provider. Every reveal is written to the access log of the secret store with the token's name.
 
 Two more rules protect secrets from an agent with `write`:
 
 - **A reference needs access.** Saving a machine or job that newly refers to a secret (`vault:<name>` or `${secret:name}`) needs `read` on that secret. Otherwise the save is refused with `403`.
-- **A run hands out a secret only while its use is approved.** The approval is per place, per secret and for one version of the module's files. A token can approve only what it may read. If the agent changes a module, its approval ends and the next run fails with "may not use the secret" until somebody approves it again on <Ui path="Secrets > Approvals" />.
+- **A run hands out a secret only while its use is approved.** The approval is per place, per secret and for one version of the module's files. A token can approve only what it may read, and not with the scope `read`. If the agent changes a module, its approval ends and the next run fails with "may not use the secret" until somebody approves it again on <Ui path="Secrets > Approvals" />.
 
 ## Limit a token to some machines
 
