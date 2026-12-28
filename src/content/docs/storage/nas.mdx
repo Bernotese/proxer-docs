@@ -29,14 +29,14 @@ You need TrueNAS 25.10 or newer, reachable over `https`. Proxer uses its WebSock
 
 2. Store the key under <Ui path="Building blocks > Secrets" />, for example as `truenas/api-key`.
 
-3. Open <Ui path="Settings > Connections" />, choose **New connection** and the type **TrueNAS**. Enter the address,
+3. Open **External services**, choose **Connect a service** and pick **TrueNAS**. Enter the address,
    for example `https://10.0.0.10`, the name of the TrueNAS user, and the secret.
 
 4. Decide how Proxer trusts the certificate. The one TrueNAS makes itself is issued for `localhost`, so the name does
    not match. Install a certificate with the right name and paste its CA into the connection, or switch the
    verification off.
 
-5. Choose **Test connection**, then **Create connection**.
+5. Choose **Test connection**, then **Connect**.
 
 </Steps>
 

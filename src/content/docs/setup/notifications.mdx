@@ -157,6 +157,7 @@ Open a channel with **Edit**. Under **Tell this channel about**, tick the events
 | Deletion waits for approval | An API token wants to delete something and may not do it alone. Once per request. | yes |
 | Login locked | Too many failed logins from one address. | yes |
 | Service does not answer | A service check of a module fails or its machine is not reachable, and once more when it answers again. | yes |
+| External service: outage, conflict or alert | A connection (DNS server, proxy, NAS, backup server) does not answer twice in a row, and once more when it answers again. Also a new conflict on it and a new alert of the NAS. Each once. | yes |
 | Disk almost full | A space check found a machine or a storage over its limit. Once, until there is space again. | yes |
 | New drift | A drift check found something the check before did not have. | yes |
 | New vulnerabilities | An update check found something new, from the severity set on this page. | yes |

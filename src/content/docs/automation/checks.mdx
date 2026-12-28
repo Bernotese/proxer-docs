@@ -7,14 +7,14 @@ import Shot from '../../../components/Shot.astro';
 import Ui from '../../../components/Ui.astro';
 
 <p class="lead">
-Proxer looks at some things again and again: drift, updates, services, disks, certificates, backups. One page shows for
+Proxer looks at some things again and again: drift, updates, services, external services, disks, certificates, backups. One page shows for
 each check whether it is on, what it found last, and who hears about it.
 </p>
 
 Open <Ui path="Activity > Checks" />. A check only looks. None of them changes a machine, with two exceptions that are
 jobs at the same time: **Certificates** renews what is due, and **Backups** makes backups.
 
-<Shot name="checks-page" alt="The Checks page with the checks for drift, updates, service checks, disk space, certificates, backups, restore tests and Proxer itself, their intervals, last results and notification channels" caption="The word nobody in the last column means that a finding stays on this page." />
+<Shot name="checks-page" alt="The Checks page with the checks for drift, updates, service checks, external services, disk space, certificates, backups, restore tests and Proxer itself, their intervals, last results and notification channels" caption="The word nobody in the last column means that a finding stays on this page." />
 
 ## The checks
 
@@ -23,6 +23,7 @@ jobs at the same time: **Certificates** renews what is due, and **Backups** make
 | **Drift** | Do Proxmox and the machines still match the workspace? See [Drift](/machines/drift/). | every 15 minutes |
 | **Updates and vulnerabilities** | Which packages and container images have updates, and which known vulnerabilities are there? See [Updates](/machines/updates/). | every day |
 | **Service checks** | Do the services of the modules answer? See [Service checks](/software/service-checks/). | every 5 minutes |
+| **External services** | Do the DNS servers, proxies, NAS and backup servers behind the connections answer, and has the NAS an alert? Once an hour: is there what Proxer wants on them? See [Connections](/setup/connections/#read-the-state-of-a-connection). | every 5 minutes |
 | **Disk space** | Is a disk or storage almost full? | off |
 | **Certificates** | Is a certificate due? See [Certificates](/network/certificates/). | every night, once there is a certificate that renews itself |
 | **Backups** | Were the machines backed up? See [Back up your machines](/storage/machine-backups/). | off until you set backups up |
