@@ -51,7 +51,7 @@ Add `"target": "web01"` for one machine. `"options": {"vulns": false}` leaves th
 </TabItem>
 </Tabs>
 
-Proxer repeats the check on its own when an interval is set. A fresh installation checks every 24 hours. The interval and the switch are on <Ui path="Activity > Checks" /> under **Updates and vulnerabilities**. With a [notification channel](/setup/notifications/), the event **New updates** reports what the last check did not have.
+Proxer repeats the check on its own when an interval is set. A fresh installation checks every 6 hours. While the check is off, an admin finds **Check every 6 hours** on the Updates page: it switches the check on and starts one. An open Updates page shows the result of a background check within seconds, without a reload. The interval and the switch are on <Ui path="Activity > Checks" /> under **Updates and vulnerabilities**. With a [notification channel](/setup/notifications/), the event **New updates** reports what the last check did not have.
 
 <Shot name="updates-list" alt="The Updates page with six machines: pending packages, one container with an update available, and one machine that needs a reboot" caption="One row per machine. The numbers are from the last check, whose time is in the last column." />
 

@@ -1,0 +1,60 @@
+---
+title: States and Continue
+description: The one state every machine and app has, what each state asks of you, how Continue finishes a run that broke off, and the page of a machine.
+---
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">Every machine and every app is in exactly one state, and the state names the next step. After this page you can read the list of machines at a glance and finish a rollout that broke off.</p>
+
+## The states
+
+The state is the same on every page: the list of machines, the page of a machine, the rollout, the map and the page of a run. Whether a machine is switched on stands beside it and is not part of the state.
+
+| State | What it means | Next step |
+|---|---|---|
+| **Not rolled out** | Saved, and not on Proxmox yet. For an app: not installed yet. | **Roll out** opens the plan. |
+| **Incomplete** | A run did not get to its end: something failed, somebody cancelled it, or Proxer stopped. The reason names the module and the step, and **see the run** opens its log. | **Continue** |
+| **No access** | The machine is on Proxmox and runs, and Proxer could not log in the last time. | **Try again** logs in and compares the software. It changes nothing. |
+| **Changes open** | Something is saved that is [not rolled out](/machines/rollout/#see-what-is-waiting). | **Roll out** |
+| **Restart needed** | Rolled out, and it takes effect with the next start: new cores or memory, or installed updates. | **Restart…** |
+| **Not handed over** | [Imported](/machines/import/), and Proxer leaves it alone so far. | **Hand over** |
+| **Only on Proxmox** | Removed from the workspace, and still there. | **Review** opens the rollout that removes it. |
+| **Ready** | Nothing to do. | |
+
+<Shot name="machines-states" alt="The list of machines with the states Ready, Changes open, Incomplete and Not rolled out, each with the button for its next step" caption="The state says what is to be done, the button beside it does it." />
+
+While a run works on a machine, its row says so instead, with a link to the run.
+
+The states come from what runs left behind and from the list of Proxmox. Showing them asks no machine, so the list is fast and is also there while a machine is switched off. Over the API, `GET /api/states` returns the same, and an agent uses the MCP tool `list_states`.
+
+## Continue after a run that broke off
+
+A rollout can stop halfway: a package server does not answer, you cancel, or Proxer is restarted. The machine is then **Incomplete**.
+
+**Continue** rolls it out again. The machine is not created again, and what is done already stays: every module first checks and only changes what differs. The run starts at the top of the list and passes quickly through what is already in place.
+
+If Proxer stops at the very moment it makes a VM, the VM may be on Proxmox without Proxer's tag. Proxer notes which one it was making, recognises it by a mark in its description and puts the tag on with the next start or rollout. A VM without that mark is never touched.
+
+## The page of a machine
+
+A machine that exists opens on **Overview**. On top are its state with the next step, its address and the links into Proxmox. Below:
+
+| Card | What it shows |
+|---|---|
+| **What runs here** | Its apps, then its modules in the order a rollout does them. Each names where it comes from (the baseline, an app or the machine itself) and whether it is not rolled out yet, and has **Change**. A module has no job of its own: change it, then roll out. |
+| **What happens when** | The jobs that work on the machine, its backup and the checks, each with the next time. It also says when nothing but you rolls it out. |
+| **Last runs** | The runs that worked on it, newest first. |
+| **Users** | The accounts of people on it, see [Users on machines](/machines/users/). |
+
+Below these are its services and the DNS records, proxy hosts and NAS folders that belong to it.
+
+<Shot name="machine-overview" alt="The Overview tab of the machine web01 with its state, the cards What runs here, What happens when, Last runs and Users" caption="One page answers what is on the machine, what touches it and when." />
+
+The other tabs are the settings, in the same four areas as for a [new machine](/machines/create/). A [physical host](/machines/physical-hosts/) has the same page. The page of an [app](/software/apps/) has **What happens when** and the last runs too.
+
+## Next
+
+- [Rollout](/machines/rollout/): what **Roll out** and **Continue** start
+- [Runs and history](/automation/runs-and-history/): read the result and the log of a run
+- [Drift](/machines/drift/): when a machine no longer matches the workspace

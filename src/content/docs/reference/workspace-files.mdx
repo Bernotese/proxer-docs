@@ -91,7 +91,8 @@ modules:
 | `disks` | list | empty | Data disks, see below. Left out means `default_layout.disks`; an empty list means none. Not for containers. |
 | `container` | map | empty | Options of a container, see below. Only with `type: container`. |
 | `networks` | list | see text | Network cards. The first one carries the default route, and Proxer connects to it. |
-| `user` | text | `proxer` | Login that cloud-init creates and Proxer uses over SSH. |
+| `user` | text | `proxer` | The account Proxer logs in with. Always `proxer` on a new machine. An older machine may have another name here until it is moved over. |
+| `users` | list | empty | Accounts of people on this machine, next to those of the baseline: `name`, `ssh_keys` and `sudo`. The same name here wins. |
 | `ssh_port` | number, 1 to 65535 | `22` | Port Proxer connects to. Change it after the machine listens there. |
 | `ssh_keys` | list of texts | empty | Public keys for `user`. Empty means `default_ssh_keys`. Proxer's own key is always added. |
 | `tags` | list of texts | empty | Tags for job scopes and for Proxmox. `proxer` is always added. |
@@ -102,6 +103,7 @@ modules:
 | `baseline` | boolean | `true` | Run the modules of `baseline.yaml` first. |
 | `imported` | boolean | `false` | Taken over from Proxmox. `image` is not used, and the machine is never replaced. |
 | `appliance` | boolean | empty | A finished system that Proxer does not configure. Follows the image; set by hand only together with `imported`. |
+| `web` | text | empty | Where the machine has its web interface, such as `http://{address}:8123`. Its page and the list link there. Empty means what its image says. |
 | `replace_backup` | `off`, `warn`, `block` | empty | **Backup before this VM is replaced**. `warn`, `block` or `off` for this machine, instead of the setting. Empty means the setting. |
 | `dns_names` | list of texts | empty | Further DNS names. A single label gets the zone of each connection, a full name goes to the connection of its zone. |
 
@@ -233,6 +235,7 @@ modules:
 | `address` | text | **required** | IP address or DNS name Proxer connects to. |
 | `ssh_port` | number, 1 to 65535 | `22` | SSH port. |
 | `user` | text | `proxer` | Login the bootstrap package sets up, with passwordless sudo and Proxer's key. |
+| `users` | list | empty | Accounts of people on this host, as on a machine. |
 | `tags` | list of texts | empty | Tags for job scopes. |
 | `enabled` | boolean | `true` | With `false`, runs leave the host out. |
 | `modules` | list | empty | Modules of this host, see [Modules of a machine](#modules-of-a-machine). |
@@ -340,6 +343,7 @@ exclude: [docs01]
 | `enabled` | boolean | `true` | Whether the baseline runs at all. |
 | `modules` | list | empty | Modules every machine gets, in the form shown in [Modules of a machine](#modules-of-a-machine). A machine that lists one of them itself uses its own inputs. |
 | `exclude` | list of texts | empty | Names of machines that do not get the baseline. |
+| `users` | list | empty | Accounts of people on every machine that gets the baseline: `name`, `ssh_keys` and `sudo`. |
 
 {/* end generated */}
 

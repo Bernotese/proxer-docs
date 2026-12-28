@@ -1,0 +1,77 @@
+---
+title: Users on machines
+description: Give people an account with SSH keys and sudo on every machine or on one, know what a rollout adds and removes, and how Proxer's own login proxer differs from them.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">After this page the people who work on your machines have an account there, with their SSH keys, and you know which account is Proxer's own and why you cannot change it.</p>
+
+These are accounts on the machines. The accounts of Proxer's web UI are a different thing, see [Users and login](/setup/users-and-login/).
+
+## Two kinds of accounts
+
+| | Users | Proxer's own login |
+|---|---|---|
+| Who | People, and programs that log in | Proxer |
+| Name | Yours to choose | Always `proxer` |
+| Where set | In the baseline for every machine, and on each machine | Nowhere. It is the same on every machine. |
+| Gets | Any number of SSH public keys, and `sudo` without a password if you tick it | Proxer's key and `sudo` |
+| Password | None. They log in with a key. | None |
+
+## Add a user
+
+<Steps>
+
+1. For every machine: open <Ui path="Building blocks > Modules" />, the baseline, and the card **Users**. For one machine: open the machine and the card **Users** on its **Overview**.
+
+2. Enter the **name** and paste one or more **SSH public keys**. Tick **sudo** if the account may become root without a password.
+
+3. Save. The card says on how many machines the change is not there yet.
+
+4. Choose **Roll out to N machines**, or roll out the one machine. The account is set up on the running machine, without a restart.
+
+</Steps>
+
+The same name on a machine wins over the one in the baseline, with its keys and its tick for `sudo`.
+
+<Shot name="users-card" alt="The card Users of the baseline with two accounts, their SSH keys, the tick for sudo and the button Roll out to 5 machines" caption="The list in the baseline reaches every machine that gets the baseline." />
+
+## What a rollout adds and removes
+
+- **A key you take out of the list** is taken off the machine with the next rollout. Proxer only removes keys it was given in this list. A key somebody added by hand stays, and so do accounts Proxer does not know.
+- **A user you remove** can no longer log in. An account Proxer made is deleted, and its home directory stays. An account that was there before only loses these keys and the right to use `sudo`.
+- When programs of a removed user are still running, the run fails and says so. End them and roll out again.
+- A machine that leaves the baseline keeps the accounts it has.
+
+A changed list of SSH keys does not reach these accounts through cloud-init. The rollout of the software sets them up, on VMs, containers and [physical hosts](/machines/physical-hosts/) alike.
+
+The hub module `users` still works, for example for extra groups or another shell. Do not list the same person in both places.
+
+## Proxer's own login
+
+Proxer logs in to every machine as `proxer`, with its own key, and uses `sudo` for the steps of the modules. The account cannot be changed, listed as a user or removed with one. It is created by:
+
+| Machine | Who creates `proxer` |
+|---|---|
+| A new VM | cloud-init, at the first boot |
+| A new container | The first run |
+| A physical host | The [bootstrap package](/machines/physical-hosts/#what-the-bootstrap-package-does) |
+| An imported VM without Proxer's key | The **Login script** on its page: download it and run it there once with `sudo bash`. It holds Proxer's public key and no secret. |
+
+### Machines from before 0.26
+
+Before 0.26 the name of the login could be set. A machine from then may still have another name, and it goes on working. **Move it to proxer** on its page logs in with the old account, creates `proxer`, tests the login and `sudo`, and only then switches. When that fails, everything stays as it was. The old account stays on the machine.
+
+:::caution
+Look first whether a module on the machine uses the name of the old login, for example in the group of Docker or for files in its home directory. With the next rollout those go to `proxer`.
+:::
+
+The setting **SSH user** under **Defaults for new machines** is gone with 0.26.
+
+## Next
+
+- [Modules](/software/modules/#give-every-machine-the-same-modules): the baseline
+- [Rollout](/machines/rollout/): roll the baseline out to the machines you pick
+- [Security](/operate/security/): what Proxer's key can reach

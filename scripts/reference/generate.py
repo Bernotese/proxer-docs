@@ -30,7 +30,7 @@ BLOCK = re.compile(r"(\{/\* generated: ([\w:.-]+) \*/\}\n).*?(\{/\* end generate
 # Fields of proxer.yaml in the order of the web UI; each group is one table of settings.mdx.
 SETTINGS = {
     "proxmox": ["proxmox_endpoint", "proxmox_insecure"],
-    "defaults": ["default_node", "default_storage", "default_bridge", "default_image", "default_layout", "ssh_user",
+    "defaults": ["default_node", "default_storage", "default_bridge", "default_image", "default_layout",
                  "default_ssh_keys"],
     "runs": ["parallel_machines", "parallel_runs", "replace_backup", "replace_backup_max_age_hours"],
     "proxer": ["public_url", "acme_email", "log_level"],

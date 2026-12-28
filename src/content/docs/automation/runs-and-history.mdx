@@ -25,43 +25,67 @@ There are three places to look, and they answer different questions:
 <Ui path="Activity > Runs" /> lists every run, whatever started it: a button, a job, a schedule or the API. Narrow the list
 to **Running**, **Waiting** or **Failed**, or search for an action, a machine, a job or a person.
 
-Open a run to see its log while it is written. For a job, the page shows the pipeline with a lamp for each stage, step and
-machine. Select a step or a machine to see only its part of the log.
+Open a run to follow it while it works.
 
-<Shot name="runs-failed-run" alt="The page of a failed run with the card What failed, the pipeline with one red step, and the log filtered to that step" caption="The card What failed names the machine, the step and the reason." />
+### The page of a run
 
-| State | Meaning |
+**Result** has one line per machine, connection or certificate: done with the number of changes, nothing to do, or failed with the step and the reason the run gave. Beside a machine that is not in order stands its [state](/machines/states/) now and the button for the next step, such as **Continue**. The failure of a step that may fail is marked *allowed to fail*. A job run has its pipeline below, with a lamp per stage, step and machine. Select one to see only its part of the log.
+
+**Log** lists every step by machine and module, with the time and how long it took. Steps where everything was as wanted are folded. A step that changed something opens to its **command**, everything it **printed** and its exit code. A step that is still going is open and shows what it has printed so far. **Text** is the log as plain lines with their time. The filter works on both.
+
+<Shot name="runs-failed-run" alt="The page of a failed run with the card Result, one line per machine with the failed step and its reason, and the log opened at that step with its command and output" caption="Result says what happened per machine. The log has the command and its full output." />
+
+| A run is | Meaning |
 |---|---|
 | <Lamp tone="busy">running</Lamp> | In progress |
 | <Lamp tone="off">waiting</Lamp> | In the queue, nothing has been done yet |
-| <Lamp tone="ok">succeeded</Lamp> | Everything in it worked |
-| <Lamp tone="bad">failed</Lamp> | At least one part did not work. Other parts may have. |
+
+A run ends in one of five ways:
+
+| It ended | Meaning |
+|---|---|
+| <Lamp tone="ok">succeeded</Lamp> | Everything in it worked and something changed. |
+| <Lamp tone="warn">with notes</Lamp> | It worked, and left something out or has something to look at: the lines of the log that begin with `!`. |
+| <Lamp tone="ok">nothing to do</Lamp> | Everything was as it should be already. |
 | <Lamp tone="off">cancelled</Lamp> | Somebody stopped it. What was done until then stays done. |
+| <Lamp tone="bad">failed</Lamp> | At least one part did not work. Other parts may have. |
 
-**Cancel** stops a run after the machine or step it is working on. It does not undo anything. **Rerun** starts a new
-run with the same action, target and parameters. For a job, the new run uses the steps as they are saved now.
+Over the API that is `outcome` (`succeeded`, `notes`, `nothing`, `cancelled`, `failed`). `status` is `succeeded` for the first three.
 
-When Proxer is restarted during a run, that run is shown as failed. Start it again: rollouts and modules look at
-the present state first and only do what is missing. An interrupted [restore](/storage/restore-a-machine/) continues by itself.
+**Rerun** starts a new run with the same action, target and parameters. For a job, the new run uses the steps as they are saved now.
+
+When Proxer is restarted during a run, that run is shown as failed and its machines are **Incomplete**. **Continue** finishes them: rollouts and modules look at the present state first and only do what is missing. An interrupted [restore](/storage/restore-a-machine/) continues by itself.
+
+### Cancel a run
+
+**Cancel** lets the step in work finish and stops before the next one. It does not undo anything. The machine is [Incomplete](/machines/states/) then, and **Continue** goes on from there.
+
+If the step takes too long, **End now…** ends it as well. What it was doing on the machine stops halfway, such as an installation of packages, and the next rollout repairs that first. A task on Proxmox itself, such as a clone, is still waited for: stopping it would leave half a disk behind.
+
+### What is kept, and what is masked
+
+- Secrets are replaced by `••••` before anything is saved or shown, also where a command prints them quoted, URL-encoded, in base64 or in hex. Of a step that writes a file, the content is not in the log. When a secret has fewer than 4 characters, the output of the steps that get it is not kept at all.
+- Of one step up to 256 KB are kept, of a longer output its beginning and its end. Of one run about 8 MB.
+- <Ui path="Settings > Settings > Runs" /> says how many runs are kept (**Runs kept**, `keep_runs`, 200 by default) and for how many days the output of their steps (**Days the output of steps is kept**, `keep_output_days`, 30 by default; `0` keeps it only while the run goes). All outputs together never take more than 512 MB, and the oldest go first.
+- The outputs are in `workspace/.proxer/run-output/` and are not part of [Proxer's own backup](/operate/backup/). The log of a run is.
+- Runs from before 0.26 have neither times nor outputs. The output of what Proxmox itself does, such as a clone, is in the task log of Proxmox.
 
 ## Find out why a run failed
 
 <Steps>
 
-1. Read the card **What failed** at the top. It has one row for each machine or connection, with the step and the reason.
-   The one that stopped the run comes first.
+1. Read **Result** at the top. The line of the machine names the step and the reason.
 
-2. Choose **log** in the row. The log below jumps to that part. For a module, the lines before the error show the step and the
-   output of the command.
+2. Choose **log** beside the failure. The log jumps to its steps. Open the step to see its command, everything it printed and its exit code.
 
 3. Look at which commit the run started from. The link **from commit …** below the title opens it in the history.
    If the same run worked yesterday, compare what changed since then.
 
-4. Fix the cause, then choose **Rerun**.
+4. Fix the cause, then choose **Continue** beside the machine, or **Rerun** for the whole run.
 
 </Steps>
 
-A row marked *failed (allowed)* belongs to a step that may fail. It did not stop the run.
+A line marked *allowed to fail* belongs to a step that may fail. It did not stop the run.
 
 If the reason is in Proxer and not in a machine, for example because Proxmox cannot be reached, look at
 <Ui path="Settings > System log" /> too.
@@ -83,6 +107,8 @@ DNS server. When Proxer cannot tell, a run goes alone.
 
 The order is first come, first served. A waiting run reads the workspace when it starts, not when you pressed the button. Only
 the steps of a job are fixed from the beginning. **Take back** removes a run from the queue. Up to 20 runs can wait.
+
+The drift check and the update check that Proxer starts by its own [interval](/automation/checks/) go in the background. They do not count towards the number of runs at the same time, and while one waits for a change to end, other runs may start before it. After 15 minutes of waiting it has its place in the queue like any other run. A check you start yourself, and one in a job, keep their place from the beginning.
 
 The queue does not survive a restart of Proxer. A waiting run is then shown as failed, with a line in its log that it had
 not started. Runs from a schedule [start again](/automation/triggers-and-schedules/#when-a-run-cannot-start-on-time).
@@ -162,7 +188,7 @@ for example of an [AI agent](/ai/permissions/), creates and changes on its own, 
 
 <Steps>
 
-1. Open <Ui path="Activity > Deletions" />. The tab exists from the first request on. A waiting request is also on the
+1. Open <Ui path="Machines > Rollout > Deletions" />. The tab exists from the first request on. A waiting request is also on the
    overview, and a channel with the event **Deletion waits for approval** tells you.
 
 2. Read what goes, which disks or data are lost, and which token asked.

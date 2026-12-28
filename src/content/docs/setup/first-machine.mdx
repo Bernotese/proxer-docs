@@ -30,7 +30,7 @@ The concept behind it is in [Plan and rollout](/concepts/plan-and-rollout/).
 
 ## Before you start
 
-- An image is [built](/setup/first-image/).
+- An image is in the workspace. If it is not [built](/setup/first-image/) yet, the rollout builds it first, which takes a few minutes longer.
 - <Ui path="Settings > Ready to roll out?" /> shows no failed check.
 - Optional, but useful: your own SSH public key is entered under <Ui path="Settings > Defaults for new machines > Default SSH public keys" />. Proxer always adds its own key to a machine. Without yours, only Proxer can log in.
 
@@ -210,7 +210,7 @@ A failed run leaves the saved file as it is. Fix the cause and roll out again: t
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| The plan shows an error: no template for the image | The image is not built. | [Build the image](/setup/first-image/), then open the Rollout page again. |
+| The plan shows an error: no template for the image | Proxer has no image and no static template of that ID. An image that is only not built yet is built by the rollout. | Pick another image, or add it under <Ui path="Machines > Images" />. |
 | `no address from the guest agent after 300s` | DHCP gave no address on the bridge or VLAN, or the template has no guest agent (a static template you made yourself). | Check DHCP on that network, or give the machine a static address. Use an image built by Proxer. |
 | The software part says the machine has no address yet | The same: Proxer does not know where to connect. | As above, then **Software only**. |
 | `Host key verification failed` | A VM with this name and ID was created again outside Proxer, so its host key changed. | In the container, delete `/var/lib/proxer/workspace/.proxer/ssh/known_hosts/<name>-<vmid>`. |

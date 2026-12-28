@@ -91,7 +91,8 @@ Every line can also be given as an environment variable. The form then starts wi
 | Gateway | from DHCP | `PROXER_GW` | Required with a fixed address. |
 | HTTPS port | `8443` | `PROXER_HTTPS_PORT` | The web UI and the API. `443` works. |
 | HTTP port | `8080` | `PROXER_PORT` | Only redirects to HTTPS. `80` works. |
-| VM pool | `proxer` | `PROXER_POOL` | The Proxmox pool for everything Proxer creates. Its token has rights only there. |
+| VM pool | `proxer` | `PROXER_POOL` | The Proxmox pool for everything Proxer creates. Its token may change things only there. |
+| Other machines | yes | `PROXER_READ_ALL` | Whether Proxer may read all VMs and containers on Proxmox, to list [what else is there](/machines/import/#machines-that-are-not-in-proxer). It can never change them. With `no` it sees its own pool only. |
 | VM storage | the first active storage with `images` | `PROXER_VM_STORAGE` | The default storage for the disks of new machines. |
 | API token | create `proxer@pve!proxer` | `PROXER_TOKEN` | `yes` or `no`. With `no` you add a token by hand later. |
 | Version | latest release | `PROXER_VERSION` | `latest` or a release such as `0.24.0`. The form lists the releases. A named release pins the installation to it. |
@@ -183,7 +184,9 @@ The role is granted to the user and to the token on these paths, not on `/`:
 | `/nodes/<node>` | `Sys.Audit`: read the bridges and the list of storages. |
 | `/sdn/zones/localnetwork` | `SDN.Use`: attach network cards to the bridges. |
 
-The result: Proxer cannot see or change a VM outside its pool. It has no `Sys.Modify`, no console and cannot run commands through the guest agent. A storage you add later is not covered until you run `proxer.sh --fix-permissions <ctid>` again.
+A second role `ProxerRead` that only reads (`VM.Audit`, `Pool.Audit`) is granted on `/vms` and `/pool`, unless you said no to **Other machines** in the form.
+
+The result: Proxer cannot change a VM outside its pool, and can read the others at most. It has no `Sys.Modify`, no console and cannot run commands through the guest agent. A storage you add later is not covered until you run `proxer.sh --fix-permissions <ctid>` again.
 
 The token is stored in the container in `/etc/proxer/secrets.env`, together with the address of the Proxmox API it is bound to. Proxer sends the token to no other address. The cluster CA of Proxmox is copied to `/etc/proxer/pve-ca.pem`, so the container verifies the certificate of the Proxmox API.
 

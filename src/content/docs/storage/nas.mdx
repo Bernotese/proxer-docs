@@ -41,7 +41,7 @@ You need TrueNAS 25.10 or newer, reachable over `https`. Proxer uses its WebSock
 </Steps>
 
 :::caution
-Never send the API key over plain `http`, not even for a test with `curl`. TrueNAS revokes a key it receives that way.
+Never send the API key over plain `http`, not even for a test with `curl`. TrueNAS revokes a key it receives that way. Proxer then reports that the key was revoked: enter the `https` address of TrueNAS itself in the connection, not one that redirects from `http`, and only then create a new key.
 :::
 
 ## The Storage page

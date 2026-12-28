@@ -14,7 +14,7 @@ Saving a machine writes `vms/<name>.yaml` and commits it. Nothing happens on Pro
 
 ## Create a machine
 
-A VM needs an [image](/machines/images/) that has been built once. A container needs nothing: Proxer downloads its system template when the first container uses it.
+A VM needs an [image](/machines/images/). One that is not built yet stops nothing: the form says so at the field, and the rollout builds it first. A container needs nothing: Proxer downloads its system template when the first container uses it.
 
 <Tabs>
 <TabItem label="Web UI">
@@ -26,7 +26,7 @@ A VM needs an [image](/machines/images/) that has been built once. A container n
 
 3. Choose **Next** (or <kbd>Ctrl</kbd> <kbd>Enter</kbd>) to go through **Network & access** and **Modules**. A step you have opened once can be opened again from the row of steps.
 
-4. On the last step, **Preview**, read **What happens on Proxmox** (the plan for this machine) and **On the guest** (the modules that will run, baseline first).
+4. On the last step, **Preview**, read **This will be created**: the image when it has to be built first, the machine with its size and disks, the network, the users, and what the baseline and the modules bring. **The plan from Proxmox** below is the plan for this machine.
 
 5. Choose **Save & review rollout**. Proxer writes the file, commits it and opens the **Rollout** page for this machine. **Save only** writes the file and stays out of the rollout.
 
@@ -87,7 +87,17 @@ After the first rollout the file also holds `vmid`: Proxer writes the ID Proxmox
 
 The card **Your machine** has the button **Show blueprint** (key <kbd>B</kbd>). It shows, live for the draft, the YAML file, the Proxmox settings and the module steps in run order. The last step shows the same together with the plan.
 
-While you type, the editor has the API check the draft. A field the API refuses, for example an address without its prefix length, is named in the preview and at the top of the page, and nothing is saved until it is fixed. The editor also asks before you leave with unsaved changes. The save button shows a dot while there are any.
+While you type, the editor has the API check the draft. A field the API refuses, for example an address without its prefix length, is named in the preview and at the top of the page, and nothing is saved until it is fixed. The save button shows a dot while there are unsaved changes.
+
+### Drafts
+
+What you type for a new machine is kept as a draft on the server a moment later. You can leave the page, reload it or go on in another browser. The list of machines has unfinished ones under **Drafts**. **Discard draft** throws one away, and saving the machine ends it. A new [app](/software/apps/) has the same.
+
+- A draft is no part of the workspace. It is not in git, no rollout sees it, and nothing of it exists on Proxmox.
+- **Passwords are not kept.** The form names the ones to type again. References to the secret store stay.
+- Every account that may write sees the drafts of the others. An account limited to some machines has none.
+
+Over the API, drafts are under `/api/drafts`.
 
 ## Basics
 
@@ -121,13 +131,14 @@ Image, storage and node behave differently once the machine exists on Proxmox: a
 
 ## Network and access
 
-The step **Network & access** holds the network cards, the DNS names and the login.
+The step **Network & access** holds the network cards, the DNS names, the users and Proxer's login.
 
 - **Network:** one to eight cards, each with a bridge, an optional VLAN tag and **DHCP** or **Static IP**. The details are on [Disks and network](/machines/disks-and-network/#network-cards).
 - **Further DNS names** (`dns_names`): names this machine gets on your DNS connections next to the one built from its name. See [DNS records](/network/dns/).
-- **User** (`user`): the account cloud-init creates in a VM. Proxer connects as this user over SSH.
+- **Users** (`users`): the accounts of people on this machine, next to those of the baseline. See [Users on machines](/machines/users/).
+- **Proxer's login**: always `proxer`. It cannot be changed.
 - **SSH port** (`ssh_port`): the port Proxer connects to. Change it only after a module has made the SSH server listen there.
-- **SSH public keys** (`ssh_keys`): one per line. Empty means the default keys from the settings. Proxer's own key is always added, otherwise it could not configure the guest.
+- **Further SSH keys for this login** (`ssh_keys`): keys that may log in as `proxer` next to Proxer's own. Usually none: list people under **Users**. Empty means the default keys from the settings.
 
 Proxer refuses to save two machines with the same static address or the same VM ID.
 
@@ -141,7 +152,7 @@ The step **Modules** lists the modules of the workspace. Tick the ones this mach
 
 A new machine is prefilled from three places. Each later one overrides the one before.
 
-1. **The settings.** <Ui path="Settings > Settings > Defaults for new machines" /> has **Node**, **Storage**, **Bridge**, **Default image**, **Default disk layout**, **SSH user** and **Default SSH public keys**.
+1. **The settings.** <Ui path="Settings > Settings > Defaults for new machines" /> has **Node**, **Storage**, **Bridge**, **Default image**, **Default disk layout** and **Default SSH public keys**.
 2. **The image.** An image can name the vCPUs, memory, disk size and modules a new machine starts with (tab **New machines** of the image editor, `vm_defaults`). Picking the image in the editor applies them.
 3. **What you set** in the editor.
 

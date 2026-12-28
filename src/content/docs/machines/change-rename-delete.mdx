@@ -40,7 +40,7 @@ The image, the storage of the boot disk and the node cannot be changed on an exi
 Two ways out:
 
 - Set the value back in the editor before or after saving.
-- On <Ui path="Machines > Drift" />, choose **Adopt** on the line of the image, storage or node. That writes the value the machine has into the file.
+- On <Ui path="Machines > Rollout > Drift" />, choose **Adopt** on the line of the image, storage or node. That writes the value the machine has into the file.
 
 To move a machine to another node without a rebuild, migrate it in Proxmox and then adopt the node.
 
@@ -129,7 +129,7 @@ curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -d '{"action": "apply", "options": {"allow_destroy": true, "destroy_vmids": [120]}}'
 ```
 
-`destroy_vmids` limits the run to the machines you name. A token created with deletion approval does not delete at once: the call waits under <Ui path="Activity > Deletions" /> until a person confirms it.
+`destroy_vmids` limits the run to the machines you name. A token created with deletion approval does not delete at once: the call waits under <Ui path="Machines > Rollout > Deletions" /> until a person confirms it.
 
 </TabItem>
 </Tabs>
@@ -156,7 +156,7 @@ Two places answer "what breaks if I change this".
 
 The card **References** on the page of a machine lists **Used by** (jobs that target it, apps placed on it, DNS records and proxy hosts that point to it, certificates deployed to it) and **Uses** (its image, modules, secrets, subnets). The same card is on the pages of modules and jobs. The question before a removal reads from it. From the API: `GET /api/usage/machine/web01`.
 
-<Ui path="Overview > What runs where" /> turns the view around: one row per machine, with everything the workspace sets for it.
+<Ui path="Overview > Map > What runs where" /> is the [map](/overview/map/) as a list and turns the view around: one row per machine, with everything the workspace sets for it.
 
 | Column | Shows |
 |---|---|

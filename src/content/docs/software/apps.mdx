@@ -60,7 +60,9 @@ You need a machine that Proxer manages and reaches over SSH. For an app with con
 
 2. On the card **Paperless-ngx**, choose **Choose**. Proxer downloads the template from the [hub](/software/hub/), checks its checksum and commits it to `sets/paperless-ngx/1.0.0/`. No machine is touched. For one that is in the workspace already, nothing is downloaded.
 
-3. Fill in the form (see [what the form asks](#what-the-form-asks)). The card **What will happen** on the right follows every change: errors, the modules and where they are set up, the containers with their ports, and the number of passwords Proxer generates. **The file apps/paperless.yaml** shows what is saved.
+3. Fill in the form (see [what the form asks](#what-the-form-asks)). The card **What will happen** on the right follows every change: errors, the modules and where they are set up, the containers with their ports, and the number of passwords Proxer generates. **The file apps/paperless.yaml** shows what is saved. What you type is kept as a [draft](/machines/create/#drafts) until you save.
+
+   No machine for it yet? **A new machine**, at the end of the list of machines, makes one for the app: name, image, size and address, the rest as in the settings. The button is then **Create and install**: both files go into one commit, and one run creates the machine, sets up its baseline and installs the app.
 
 4. Choose **Save and install**. Proxer installs the modules the app needs and the workspace lacks from the hub (here `docker` and `compose-app`), then makes one commit with `apps/paperless.yaml` and the changed module list of `docs01`. Then it starts the run `app-install` and opens its log.
 

@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.25.0 (081308f). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.26.0 (2296dae). Do not edit. */}
 
-Proxer 0.25.0 has **197 tools**. `tools/list` shows a token the tools its scope can use: 106 with `read`, 186 with `write`, 197 with `admin` and 16 with `secrets`.
+Proxer 0.26.0 has **207 tools**. `tools/list` shows a token the tools its scope can use: 111 with `read`, 192 with `write`, 207 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -95,13 +95,22 @@ Proxer 0.25.0 has **197 tools**. `tools/list` shows a token the tools its scope 
 | `import_preview` | `write` | reads | What importing these VM IDs would write: the spec per VM, what cannot be mapped or is missing (unmapped) and conflicts (name or VM ID taken, invalid name). |
 | `import_vms` | `write` | changes | Import VMs into the spec (`vms/<name>.yaml`, one commit), linked by VM ID. Needs `confirm: true`. |
 | `manage_imported_vm` | `admin` | removes or overwrites | Hand an imported VM over to Proxer: adds the 'proxer' tag to the VM on Proxmox. Needs `confirm: true`. |
+| `list_foreign_guests` | `read` | reads | VMs and containers on Proxmox that are not in the workspace, to look at only: Proxer never changes them. |
+| `link_appliance` | `write` | changes | Take a VM or container that is on Proxmox into the workspace as an appliance: a system set up in its own interface, which Proxer never logs in to. |
+| `get_login_script` | `read` | reads | The script that sets up Proxer's login on a VM Proxer cannot get into, such as an imported one: run it there as root. |
 
 ### The whole lab
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
 | `get_map` | `read` | reads | The lab as a map: parts (nodes, machines, apps, database servers, external services), connections between them (from needs to; kind runs-on, database, proxy, dns, nas; backup = where it is backed up) and the state of each part (ok, busy, warn, bad, off, none = not known or not there yet) from what was found last; no check is started. |
+| `list_states` | `read` | reads | The one state of every machine and app, as the web UI shows it. |
 | `get_documentation` | `read` | reads | The homelab as notes for Obsidian (Markdown), made from the workspace. |
+| `get_documentation_folder` | `read` | reads | Where Proxer writes these pages by itself. |
+| `test_documentation_folder` | `admin` | reads | Look at a folder on a machine and write nothing: does it exist, who owns it, is it a vault, is it empty. |
+| `set_documentation_folder` | `admin` | changes | Write the pages to a folder on a machine after every change, or stop that (`enabled=false`). |
+| `write_documentation` | `admin` | changes | Write the pages to the folder now and wait for the result. |
+| `choose_documentation_version` | `admin` | changes | For pages that wait: `keep=true` leaves the user's version alone from now on, `keep=false` writes Proxer's version and moves the other one to the archive folder. |
 
 ### Images
 
@@ -175,8 +184,9 @@ Proxer 0.25.0 has **197 tools**. `tools/list` shows a token the tools its scope 
 |---|---|---|---|
 | `start_job` | `write` | removes or overwrites | Start a run. |
 | `get_job` | `read` | reads | One run: status (queued, running, succeeded, failed, cancelled), stages, structured results and the last log lines. |
+| `get_job_output` | `read` | reads | What one step of a run did in full: its command, everything it printed (secrets are masked) and its exit code. |
 | `list_jobs` | `read` | reads | The most recent runs (newest first). |
-| `cancel_job` | `write` | changes | Ask a running job to stop after its current step. |
+| `cancel_job` | `write` | changes | Ask a running job to stop after its current step; a rollout of the machine goes on from there. |
 | `rerun_job` | `write` | removes or overwrites | Start the same run again: same action, target and options, or the job definition as it is now with the same params. |
 
 ### Deletions that wait for a person
@@ -379,14 +389,14 @@ Proxer 0.25.0 has **197 tools**. `tools/list` shows a token the tools its scope 
 | Limit | Value |
 |---|---|
 | Protocol versions | `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` |
-| Text of one tool result | 60 000 characters (`MAX_TEXT`) |
+| Text of one tool result | 80 000 characters (`MAX_TEXT`) |
 | `wait` of `get_job` and `get_deletion` | at most 55 s |
 | Requests in one JSON-RPC batch | 50 |
 | Log lines of `get_job` | 200 by default, `tail` up to 5000 |
 
 ## Routes without a tool
 
-50 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+54 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
 
 | Reason | Routes |
 |---|---|
@@ -396,6 +406,7 @@ Proxer 0.25.0 has **197 tools**. `tools/list` shows a token the tools its scope 
 | An update of Proxer itself is started and watched by a person in the web UI; `proxer_update_check` says whether there is one | `POST /api/update/start`<br />`GET /api/update/run` |
 | The configuration of Proxer itself is for a person in the web UI: it decides whom Proxer trusts | `GET /api/own-config`<br />`PUT /api/own-config`<br />`POST /api/own-config/certificate/check`<br />`POST /api/own-config/certificate`<br />`POST /api/own-config/restart` |
 | Notification channels are tested by a person in the UI (page Notifications) | `GET /api/notifications/status`<br />`POST /api/notifications/test` |
+| What a person's form holds before it is saved; an agent keeps its own draft and uses `save_vm` or `save_app` | `GET /api/drafts`<br />`GET /api/drafts/{draft_id}`<br />`PUT /api/drafts/{draft_id}`<br />`DELETE /api/drafts/{draft_id}` |
 | The liveness probe; `proxer_info` and doctor say more | `GET /api/health` |
 | A live stream; `get_job` with wait follows a run | `GET /api/jobs/{job_id}/stream` |
 | Called by other systems with a job's trigger token; `run_job_def` starts a job | `POST /api/hooks/jobs/{job_id}` |

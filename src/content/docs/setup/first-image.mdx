@@ -18,7 +18,7 @@ In Proxer an **image** is two things with one name:
 - **The definition**, a file `images/<id>.yaml` in the workspace. It names the cloud image to download, its checksum file, the packages to add and how the build VM looks.
 - **The template** on Proxmox, built from the definition. There is one template per image. A rebuild replaces it.
 
-Adding an image from the hub writes only the definition. Until the first build, the image is <Lamp tone="none">not built yet</Lamp> and no machine can be created from it.
+Adding an image from the hub writes only the definition. Until the first build, the image is <Lamp tone="none">not built yet</Lamp>. A rollout that creates a machine from it builds it first. When that build fails, the machine is not created and the run says why. Building it yourself, as on this page, does it beforehand.
 
 ```yaml title="images/ubuntu-26.04.yaml"
 id: ubuntu-26.04

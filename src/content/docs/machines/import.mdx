@@ -34,8 +34,62 @@ An imported machine stays different from one Proxer built in three ways:
 ## Before you start
 
 - You need the role operator or administrator for the import, and administrator for the hand-over.
-- The guest has to be visible to Proxer's API token. The token usually sees only its own pool. If a guest is missing from the list, add it to the pool in Proxmox under **Datacenter > Pools > proxer > Members**. That changes nothing on the guest.
+- The guest has to be visible to Proxer's API token. A new installation lets Proxer read every VM and container, see [machines that are not in Proxer](#machines-that-are-not-in-proxer). An older one sees its own pool only.
+- For the hand-over the guest has to be in Proxer's pool. Add it in Proxmox under **Datacenter > Pools > proxer > Members**. That changes nothing on the guest.
 - Templates are not offered. Proxer's own container is not offered either.
+
+## Machines that are not in Proxer
+
+**Not in Proxer**, at the end of the list on <Ui path="Machines > Machines" />, shows the other VMs and containers on Proxmox: name, state, ID, node and size. They are there to look at. Proxer has no code that changes, starts, stops, backs up or deletes one of them. The entry that is always there is **Open in Proxmox**. From the three dots you can also choose:
+
+- **Link as an appliance…**: Proxer knows the guest and leaves it alone, see [link a guest as an appliance](#link-a-guest-as-an-appliance).
+- **Import…**: the guest becomes a machine Proxer can set up, after a hand-over.
+
+The search and the switch between VMs and containers count for them too, the other filters do not. An account that is limited to machine groups does not see them.
+
+**Left on Proxmox** lists machines that were removed from Proxer and still exist there. Only the [rollout](/machines/rollout/#allow-a-destroy) removes them, after a question.
+
+### The right to read all guests
+
+The installer asks **Other machines (Proxer may read all VMs and containers)** (`PROXER_READ_ALL`, yes by default). With yes, it creates a second role `ProxerRead` that only reads (`VM.Audit`, `Pool.Audit`) and grants it on `/vms` and `/pool`. The role lets Proxer read the configuration and the state of a guest and which pool it is in, nothing else. What Proxer may do with the machines of its own pool stays as it was.
+
+An older installation sees its own pool only. The list then says so and shows an admin the command that changes it. Run it as root on the Proxmox host:
+
+```bash title="On the Proxmox host"
+pveum role add ProxerRead --privs VM.Audit,Pool.Audit 2>/dev/null || pveum role modify ProxerRead --privs VM.Audit,Pool.Audit
+pveum acl modify /vms --users proxer@pve --roles ProxerRead
+pveum acl modify /vms --tokens 'proxer@pve!proxer' --roles ProxerRead
+pveum acl modify /pool --users proxer@pve --roles ProxerRead
+pveum acl modify /pool --tokens 'proxer@pve!proxer' --roles ProxerRead
+```
+
+`PROXER_READ_ALL=yes bash proxer.sh --fix-permissions <ctid>` does the same. To take the right back:
+
+```bash title="On the Proxmox host"
+pveum acl delete /vms --users proxer@pve --roles ProxerRead
+pveum acl delete /vms --tokens 'proxer@pve!proxer' --roles ProxerRead
+pveum acl delete /pool --users proxer@pve --roles ProxerRead
+pveum acl delete /pool --tokens 'proxer@pve!proxer' --roles ProxerRead
+pveum role delete ProxerRead
+```
+
+Deleting only the role ends the right as well, but leaves entries without a role, and `pveum` warns about them.
+
+### Link a guest as an appliance
+
+Use this for a system you set up in its own interface, such as a NAS, a router or a Home Assistant that was there before Proxer. Operators and admins find **Link as an appliance…** under **Not in Proxer**. The dialog asks for:
+
+| Field | What it is for |
+|---|---|
+| **Name in Proxer** | How jobs, records and the map call it. |
+| **IP address** | For a VM, because Proxer cannot ask it before the hand-over. Of a container Proxmox tells the address. |
+| **Web interface** | A link on the list and on its page. `{address}` stands for its IP address. |
+| **Check that it answers** | Asks the web interface every few minutes, under [External services](/setup/connections/#watch-an-address). |
+| **DNS record**, **Proxy host** | Written into the jobs **DNS records** and **Proxy hosts**, and made with their next run. |
+
+This writes `vms/<name>.yaml` and changes nothing on Proxmox. Proxer never logs in to the machine: no modules, updates or scans. Until an admin hands it over, Proxer does not start, stop, back up or change it either. Backups by Proxer need the [hand-over](#let-proxer-manage-a-machine), and for it the machine has to be in Proxer's pool.
+
+Over the API it is `GET /api/guests` and `POST /api/guests/<vmid>/appliance`.
 
 ## Import machines
 
@@ -114,11 +168,11 @@ Until the hand-over, the editor of the machine shows a banner: **Imported from P
 
 3. Open <Ui path="Machines > Rollout" /> for the machine and read the plan. Now that the guest is managed, the plan lists what a rollout would change. For most guests that is two things: Proxer's SSH key is added to the cloud-init keys, and tags on the guest that are not in the file are removed.
 
-4. If the plan shows a change you do not want, make the file match first: edit the machine, or run a drift check and use **Adopt** on <Ui path="Machines > Drift" />.
+4. If the plan shows a change you do not want, make the file match first: edit the machine, or run a drift check and use **Adopt** on <Ui path="Machines > Rollout > Drift" />.
 
 5. Choose **Roll out**.
 
-6. Reboot a VM once, so cloud-init brings Proxer's SSH key into the guest. From then on modules, update checks and drift checks can log in.
+6. Reboot a VM once, so cloud-init brings Proxer's SSH key into the guest. Without a reboot, the **Login script** on the page of the machine does the same: download it and run it there once with `sudo bash`. From then on modules, update checks and drift checks can log in.
 
 </Steps>
 
@@ -130,11 +184,11 @@ To take the hand-over back, remove the tag `proxer` from the guest in Proxmox. T
 
 ### Guests without cloud-init
 
-A VM that was installed from an ISO has no cloud-init drive, and nothing Proxer writes there reaches the guest. Add Proxer's public key to the `authorized_keys` of the login user by hand; the key is on <Ui path="Settings > Settings" />, below **Default SSH public keys**. The same holds for an imported container: it needs an SSH server, and Proxer's key in `/root/.ssh/authorized_keys`. Proxer then creates its own user on the first rollout of the software.
+A VM that was installed from an ISO has no cloud-init drive, and nothing Proxer writes there reaches the guest. Run the **Login script** from the page of the machine there once with `sudo bash`: it creates the account `proxer` with Proxer's public key and `sudo`, and holds no secret. The same holds for an imported container: it needs an SSH server, and Proxer's key in `/root/.ssh/authorized_keys`. Proxer then creates its own user on the first rollout of the software.
 
 ### Appliances
 
-Some guests should never be logged in to: Home Assistant OS, a firewall, a router. On an imported VM the editor has the checkbox **Appliance**. With it, Proxer manages the hardware on Proxmox (cores, memory, disk size, power, tags) and stays out of the guest: no modules, no update checks, no drift check on the guest. See [Appliances](/machines/images/#appliances).
+Some guests should never be logged in to: Home Assistant OS, a firewall, a router. The short way is to [link the guest as an appliance](#link-a-guest-as-an-appliance) without importing it first. On an imported VM the editor has the checkbox **Appliance**. With it, Proxer manages the hardware on Proxmox (cores, memory, disk size, power, tags) and stays out of the guest: no modules, no update checks, no drift check on the guest. See [Appliances](/machines/images/#appliances).
 
 ## After the import
 
