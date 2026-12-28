@@ -173,6 +173,7 @@ A list. The order does not decide the order of a run: that follows `requires` an
 | `id` | string | required | The ID of a module. Each ID at most once in a set. |
 | `shared` | bool | `false` | The module belongs to the machine. Saving an app adds it to the module list of the machine when it is missing, with these inputs. One that is there keeps its inputs, and nothing of the app changes or removes it later. |
 | `once` | bool | `false` | For a module of the app that has no `instances` and so cannot be on a machine several times. It runs under its plain ID. |
+| `when` | bool or string | `true` | An expression over the answers, such as `values.dhcp`. The module is part of the app only while it is true. It cannot depend on a secret, and one module of the app has to be there always. When an answer switches it off, the next install runs its `remove` steps, see [parts that can be switched off](/software/apps/#parts-that-can-be-switched-off). |
 | `inputs` | mapping | empty | The inputs of the module, see below. |
 
 At least one module has to belong to the app (not `shared`). A module of the app that is neither `shared` nor `once` runs as the copy `<id>@<app id>`, and the input the module names in `instances` gets the app's ID as its default. The module therefore has to have `instances`.

@@ -175,6 +175,8 @@ Under <Ui path="Settings > Settings" />, the card **Runs** has **Backup before a
 | **Do not replace without a current backup** | The run refuses to replace a machine whose newest backup is older than **Current means at most (hours)** (24 by default). |
 | **Do not check** | No look at the backups. |
 
+A machine can have a rule of its own: **Backup before this VM is replaced** (or **container**) under **Basics** in its editor, `replace_backup` in its file. It holds for that machine instead of the setting. So the one machine whose data must not be lost is never replaced without a current backup while the rest only warn, and a test machine can be let through. The plan says which rule holds.
+
 An [imported machine](/machines/import/) is never replaced. Proxer has no image to build it from, so a differing node is an error that asks you to migrate the machine in Proxmox or adopt the node.
 
 To get out of a replace you did not intend, set the field back. The [Drift](/machines/drift/) page does that with **Adopt** on the line of the image, storage or node.

@@ -102,6 +102,7 @@ modules:
 | `baseline` | boolean | `true` | Run the modules of `baseline.yaml` first. |
 | `imported` | boolean | `false` | Taken over from Proxmox. `image` is not used, and the machine is never replaced. |
 | `appliance` | boolean | empty | A finished system that Proxer does not configure. Follows the image; set by hand only together with `imported`. |
+| `replace_backup` | `off`, `warn`, `block` | empty | **Backup before this VM is replaced**. `warn`, `block` or `off` for this machine, instead of the setting. Empty means the setting. |
 | `dns_names` | list of texts | empty | Further DNS names. A single label gets the zone of each connection, a full name goes to the connection of its zone. |
 
 {/* end generated */}

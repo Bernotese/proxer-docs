@@ -104,7 +104,7 @@ A machine has one to eight network cards (`networks`). Card 0 is `net0` on Proxm
 | **VLAN tag** | `vlan` | 1 to 4094, or empty. |
 | **DHCP** or **Static IP** | `mode` | `dhcp` or `static`. |
 | **Address (CIDR)** | `address` | With prefix length, for example `10.0.0.50/24`. IPv4 only. |
-| **Gateway** | `gateway` | Give one only to the card that carries the default route, usually the first. |
+| **Gateway** | `gateway` | Give one only to the card that carries the default route, usually the first. It is the address of your router. Proxer refuses the machine's own address and the network and broadcast address of the subnet here. |
 | **MAC address** (Advanced) | `mac` | Empty keeps the address Proxmox generated. |
 | **Proxmox firewall** (Advanced) | `firewall` | **on**, **off**, or **leave as it is**. |
 

@@ -230,6 +230,20 @@ An app that does not work out has no modules. The other modules of its machine r
 
 **Change** opens the form again. You can change the name, the answers and the address. Saving changes the workspace; the machine follows with the next install. For new answers alone, **Set up again** in the menu of the app starts it: it checks every part and repairs what differs.
 
+## Parts that can be switched off
+
+A template can make a module depend on an answer, for example a router with or without its DHCP server. Change the answer under **Change** and install the app again:
+
+- **Switched on**, the module is set up like the others.
+- **Switched off**, its removal steps run first, with the inputs it was set up with. Then the modules of the app run. What the removal steps leave, usually the data, stays.
+- **What will happen** says so before you save. A module without removal steps is only no longer looked after: what it set up stays on the machine, and the preview says that too.
+- The change is refused while another module on the machine needs the one that would go.
+- A module that the machine or the baseline lists itself stays. Shared modules are never taken off.
+
+What is switched off and still on the machine is remembered until an install has taken it off, also when a run breaks off. A rollout of the machine leaves it there and says so in the log. Removing the app takes it along.
+
+For an API token whose [deletions need approval](/automation/runs-and-history/#approve-a-deletion), such an install waits for it. With the option `delete: false` of `app-install`, what is switched off stays on the machine and nothing waits.
+
 ## Update an app
 
 There are three ways an app gets something newer.

@@ -104,13 +104,30 @@ Choose the hash of a commit to see its files and what changed in each. A commit 
 The author tells you where a change came from: `user-<name>` for a person, `token-<name>` for an API token, and `Proxer` for
 what Proxer does itself.
 
-The view is read-only. To go back to an older value, enter it again and save, or use git in the workspace:
+### Bring an older version back
+
+The file of a machine, a physical host, a job or the baseline can go back to the version a commit left. Open the commit and choose **Restore this version…** under the file. The dialog shows what would change and what stops it. After the save it leads to the rollout.
+
+A restore is a save of today with the older content:
+
+- **The history only grows.** The result is one new commit, "proxer: restore vms/web01.yaml as of 1a2b3c4", under your name. No commit is changed or removed, so you can go back to the version from before in the same way.
+- **Every check of a save holds.** A name or address that is taken by now, or a module that is no longer in the workspace, stops the restore, and the dialog names it. A version that no longer loads with today's format is refused.
+- **Nothing is rolled out.** The bar with the open changes leads to the [rollout](/machines/rollout/), where you see what Proxmox and the machines would get.
+- **Nothing is removed.** A file the commit did not have stays. Remove the machine or the job on its page.
+- **The VM ID of today stays.** An older version never points the file at another VM. A machine that is not in the workspace today comes back without an ID.
+- **No stored secret is deleted.** If a secret input has a value of its own today and the older version names another secret for it, the restore stops and says so. Change the input on the page of the machine.
+
+The history holds no secrets and no data. The file of a machine that was destroyed brings back its definition, not its disks: the next rollout builds a new machine. For the data, [restore a backup](/storage/restore-a-machine/).
+
+Other files (settings, modules, apps, connections) are not offered. The page **Code** shows any file as it is now, and the commit shows what changed, so a value can be copied back by hand, or with git in the workspace:
 
 ```bash title="In the Proxer container"
 cd /var/lib/proxer/workspace
-git log --oneline -- vms/web01.yaml
-git show <hash> -- vms/web01.yaml
+git log --oneline -- modules/nginx/module.yaml
+git show <hash> -- modules/nginx/module.yaml
 ```
+
+Over the API, `GET /api/history/<hash>/restore?path=vms/web01.yaml` is the preview and `POST /api/history/<hash>/restore` with `{"path": "vms/web01.yaml"}` saves. The MCP tools are `preview_restore` and `restore_file`.
 
 Values that look like credentials, and every value that is in the secret store, are masked in the view.
 

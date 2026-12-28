@@ -21,6 +21,7 @@ VM:
   on_boot: Start with the node.
   modules: Modules of this machine. They run after the baseline.
   guest_drift: Also check the modules during drift checks.
+  replace_backup: "**Backup before this VM is replaced**. `warn`, `block` or `off` for this machine, instead of the setting. Empty means the setting."
   baseline: Run the modules of `baseline.yaml` first.
   imported: Taken over from Proxmox. `image` is not used, and the machine is never replaced.
   appliance: A finished system that Proxer does not configure. Follows the image; set by hand only together with `imported`.
@@ -417,6 +418,7 @@ ModuleRemoveOpts:
   module: Module on the target, `<id>` or `<id>@<instance>`.
 AppInstallOpts:
   backup: Back up the machines of an app that runs before it is updated.
+  delete: Run the removal steps of parts an answer switched off. `false` leaves them on the machine.
 RenameOpts:
   old: The name before. Its DNS record goes.
 VmRestoreOpts:

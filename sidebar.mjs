@@ -13,6 +13,7 @@ export const sidebar = [
 		'write-an-app-set') },
 	{ label: 'Network and storage', items: [...p('network', 'addresses', 'dns', 'proxy', 'certificates'),
 		...p('storage', 'nas', 'machine-backups', 'restore-a-machine', 'restore-tests')] },
+	{ label: 'The whole lab', items: ['overview/map', 'overview/documentation'] },
 	{ label: 'Automation', items: p('automation', 'jobs', 'triggers-and-schedules', 'checks', 'runs-and-history') },
 	{ label: 'AI agents', items: p('ai', 'overview', 'permissions', 'connect-mcp', 'hermes', 'working-with-agents', 'api-and-cli', 'mcp-tools') },
 	{ label: 'Operate Proxer', items: p('operate', 'backup', 'restore', 'update', 'rollback', 'service', 'security', 'troubleshooting') },

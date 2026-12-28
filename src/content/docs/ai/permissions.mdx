@@ -44,7 +44,7 @@ Two things follow that surprise people:
 - **A `read` token cannot start a check.** A drift check, an update check or a plan run is a run, and runs need `write`. A `read` agent reads the *last* results. Let Proxer produce them on a schedule: [Checks](/automation/checks/).
 - **The secret store has its own rules.** The scope does not decide whether a token may read a secret. The environment of the secret does. To change one, a token needs both: the level `write` there and a scope other than `read`. See [secrets](#secrets-and-reveal).
 
-Over MCP, `tools/list` shows a token only the tools its scope can use: 107 of the 193 tools with `read`, 182 with `write`, 16 with `secrets`. Calling a hidden tool anyway is answered with `HTTP 403`. [MCP tools](/ai/mcp-tools/) has the scope of every tool.
+Over MCP, `tools/list` shows a token only the tools its scope can use: 106 of the 197 tools with `read`, 186 with `write`, 16 with `secrets`. Calling a hidden tool anyway is answered with `HTTP 403`. [MCP tools](/ai/mcp-tools/) has the scope of every tool.
 
 ## Deletions that need approval
 
