@@ -30,7 +30,8 @@ import Ui from '../../../components/Ui.astro';
 | Install from the hub, upload an archive | no | yes | yes | no |
 | Read the settings | yes | yes | yes | no |
 | Change the settings, notifications, git remote | no | no | yes | no |
-| List, read and write secrets | per environment | per environment | yes | per environment |
+| List and read secrets | per environment | per environment | yes | per environment |
+| Create, change and delete secrets, approve their use | per environment, no token | per environment | yes | per environment |
 | Create environments and grant access to them | no | no | yes | no |
 | Users, API tokens, machine groups, login provider | no | no | yes | no |
 | System log and audit log | no | no | yes | no |
@@ -90,7 +91,7 @@ Every secret is in an environment. An admin grants users, roles and tokens one o
 | `read` | Also read values. Needed to use a secret in a file you save. |
 | `write` | Also create, change and delete. |
 
-Admins have `write` everywhere. Runs can use an environment when jobs are allowed there. More in [Secrets](/concepts/secrets/).
+Admins have `write` everywhere. A token with the scope `read` never gets more than `read`, and it cannot approve the use of a secret. Runs can use an environment when jobs are allowed there. More in [Secrets](/concepts/secrets/).
 
 ## Machine groups
 
