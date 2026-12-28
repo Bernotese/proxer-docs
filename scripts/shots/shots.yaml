@@ -1,0 +1,244 @@
+# One entry per picture of the documentation: <Shot name="…"/> shows public/shots/<name>-light.png and -dark.png.
+# The fields are explained in README.md.
+
+# --- first steps ---------------------------------------------------------------------------------------------------
+- name: first-login-setup
+  scene: empty
+  route: "#/"
+  setup: true
+  height: 1300
+  dialog: true
+  element: .modal
+- name: hub-preview
+  scene: empty
+  route: "#/modules/~hub"
+  height: 1100
+  dialog: true
+  steps:
+    - click: '.hub-card:has-text("Nginx web server") button'
+    - wait: 600
+    - click: {css: ".modal button", has: "Commands on guests"}
+    - wait: 300
+  element: .modal
+- name: settings-ready
+  scene: fresh
+  route: "#/settings/ready"
+  element: {css: section.card, has: "Ready to roll out?"}
+- name: images-built
+  scene: image
+  route: "#/images"
+  element: {css: section.card, has: "Ubuntu 26.04"}
+- name: machine-editor-preview
+  scene: image
+  route: "#/vms/new"
+  steps:
+    - fill: {label: Name, exact: false, value: web01}
+    - click: {role: button, name: "Preview", exact: false}
+    - wait: 1500
+- name: rollout-first-machine
+  scene: first
+  route: "#/rollout/web01"
+  settle: 1500
+- name: host-connection
+  scene: first
+  route: "#/hosts/pi01"
+  element: {css: section.card, has: "Connection: not connected"}
+- name: connection-new
+  scene: first
+  route: "#/integrations/new"
+  steps:
+    - select: {label: Type, exact: false, value: technitium}
+    - fill: {label: ID, exact: false, value: dns}
+    - fill: {label: Name, exact: false, value: Technitium}
+    - fill: {label: Endpoint, exact: false, value: "http://10.0.0.53:5380"}
+    - fill: {css: "input[placeholder='lab.example']", value: home.arpa}
+    - fill: {css: "input[placeholder='dns/token']", value: dns/technitium}
+    - click: {role: button, name: Test connection}
+    - wait: .integ-test
+    - wait: 300
+- name: installer-form
+  terminal: installer-form.sh
+
+# --- overview --------------------------------------------------------------------------------------------------------
+- {name: overview, route: "#/", until: {css: section.card, has: "All machines"}}
+- {name: overview-needs, route: "#/"}
+- {name: tour-layout, route: "#/machines"}
+- {name: requirements-groups, scene: guide, route: "#/requirements"}
+- {name: open-changes-bar, scene: changes, route: "#/machines", element: .open-changes}
+
+# --- machines --------------------------------------------------------------------------------------------------------
+- name: machines-bulk
+  route: "#/machines"
+  steps:
+    - check: {css: "input[aria-label*='db01']"}
+    - check: {css: "input[aria-label*='docs01']"}
+    - check: {css: "input[aria-label*='web01']"}
+    - wait: 400
+  main: true
+- name: machine-rename
+  route: "#/machines"
+  dialog: true
+  steps:
+    - click: {role: button, name: "Actions for web01"}
+    - click: {role: menuitem, name: "Rename", exact: false}
+    - fill: {label: New name, exact: false, value: web02}
+  element: .modal
+- name: vm-editor-basics
+  route: "#/vms/new"
+  main: true
+  steps:
+    - fill: {label: Name, exact: false, value: web02}
+    - wait: 600
+- name: vm-editor-container
+  route: "#/vms/new"
+  steps:
+    - click: {role: radio, name: "Container (LXC)"}
+    - fill: {label: Name, exact: false, value: files01}
+    - click: {role: button, name: "Add volume", exact: false}
+    - fill: {css: "input[placeholder='/srv/data']", value: /srv}
+    - fill: {label: Size of volume 1 in GB, value: "20"}
+    - wait: 600
+  element: ".wizard > section.card"
+- name: vm-editor-disks
+  width: 1720
+  route: "#/vms/db01"
+  element: {css: ".field", has: "Data disks"}
+- {name: rollout-plan, scene: changes, route: "#/rollout", settle: 1500, until: "#ro-proxmox"}
+- {name: what-runs, route: "#/what-runs", main: true}
+- name: import-review
+  route: "#/import"
+  steps:
+    - check: {css: "main input[type=checkbox]", nth: 0}
+    - check: {css: "main input[type=checkbox]", nth: 1}
+    - click: button.primary
+    - wait: 800
+  element: {css: section.card, has: "2. Review what"}
+- {name: images-list, route: "#/images", main: true}
+- {name: host-analysis, route: "#/hosts/pi01", element: {css: section.card, has: "Applications on this host"}}
+- {name: drift-list, route: "#/drift", main: true}
+- {name: updates-list, route: "#/updates", before: {css: section.card, has: "Known vulnerabilities"}}
+- name: updates-vulns
+  route: "#/updates"
+  main: true
+  from: {css: section.card, has: "Known vulnerabilities"}
+  until: {css: section.card, has: "Findings ("}
+
+# --- software --------------------------------------------------------------------------------------------------------
+- name: machine-modules
+  scene: first
+  route: "#/vms/web01"
+  steps:
+    - click: {role: tab, name: "Modules", exact: false}
+    - wait: 500
+  element: ".wizard > section.card"
+- name: machine-services-card
+  route: "#/vms/web01"
+  element: {css: section.card, has: "Answer time"}
+- name: module-page
+  route: "#/modules/nginx"
+  steps:
+    - click: {css: "#mod-steps button, #mod-steps summary", has: "Default site"}
+    - wait: 300
+  until: "#mod-steps"
+- {name: modules-hub, route: "#/modules/~hub", before: {css: .mod-group-head, has: "Backup"}}
+- name: hub-update-modified
+  route: "#/modules/postgresql"
+  height: 1100
+  dialog: true
+  steps:
+    - click: {role: button, name: "Update to", exact: false}
+    - wait: 600
+    - click: {css: ".modal .tab", has: "Changes"}
+    - wait: 300
+  element: .modal
+- name: variables-by-machine
+  route: "#/variables/machine"
+  steps:
+    - check: {label: Only values set somewhere, exact: false}
+    - click: {label: Values of db01}
+    - click: {label: Values of dns01}
+    - click: {label: Values of docs01}
+    - click: {label: Values of lab01}
+    - wait: 400
+- {name: secrets-entry, route: "#/secrets/db/main"}
+- name: secrets-approvals
+  route: "#/secrets"
+  steps:
+    - click: {css: "button", has: "Approvals"}
+    - wait: 400
+    - click: {css: "main .segmented button", has: "All"}
+    - wait: 300
+- name: module-editor-steps
+  route: "#/modules/mosquitto/edit"
+  steps:
+    - click: {css: "button", has: "Steps"}
+    - wait: 200
+    - click: {css: ".step-head", has: "Configuration"}
+    - wait: 300
+- {name: run-software-rollout, route: "#/jobs/{run:configure web01}"}
+- name: apps-form
+  scene: replace
+  route: "#/apps/new/paperless-ngx"
+  main: true
+  steps:
+    - fill: {label: ID, exact: false, value: paperless}
+    - click: {role: button, name: Look at the machines}
+    - wait: 1500
+    - fill: {label: DNS name, exact: false, value: docs.home.arpa}
+    - wait: 800
+    - select: {label: DNS record, exact: false, value: dns}
+    - select: {label: Reverse proxy, exact: false, value: npm}
+    - wait: 300
+    - select: {label: Certificate, exact: false, value: certs/home}
+    - wait: 1500
+  from: main .page-head
+- {name: apps-page, route: "#/apps/paperless"}
+- {name: apps-pick-set, route: "#/apps/new"}
+
+# --- network ----------------------------------------------------------------------------------------------------------
+- {name: addresses-subnet, route: "#/subnets"}
+- name: dns-records-states
+  route: "#/dns"
+  steps:
+    - click: {css: "main button", has: "Technitium"}
+    - wait: 300
+- {name: proxy-hosts-states, route: "#/proxy"}
+- {name: certificates-list, route: "#/certificates"}
+
+# --- storage and backups ------------------------------------------------------------------------------------------------
+- {name: storage-nas, route: "#/storage/nas"}
+- {name: backups-machines, route: "#/backups"}
+- name: backups-restore-dialog
+  route: "#/backups"
+  dialog: true
+  steps:
+    - click: {role: button, name: "Actions for docs01"}
+    - click: {role: menuitem, name: "Restore", exact: false}
+    - wait: 300
+  element: .modal
+- {name: backups-setup-guide, scene: guide, route: "#/backups", settle: 1500, element: {css: section.card, has: "Setup of"}}
+- {name: restore-test-report, route: "#/backups/test/{test}"}
+- {name: backups-proxer-itself, route: "#/backups", element: {css: section.card, has: "Proxer itself"}}
+
+# --- automation ---------------------------------------------------------------------------------------------------------
+- {name: jobs-editor, route: "#/jobs/def/weekly-upgrade/edit", until: {css: section.card, has: "Stage name"}}
+- {name: schedules-list, route: "#/schedules"}
+- {name: checks-page, route: "#/checks"}
+- name: runs-failed-run
+  route: "#/jobs/{run:pipeline weekly-upgrade}"
+  steps:
+    - click: {css: ".pl-box", has: "Upgrade packages"}
+    - wait: 300
+- {name: deletions-waiting, route: "#/deletions"}
+
+# --- operate -------------------------------------------------------------------------------------------------------------
+- {name: users-list, route: "#/users"}
+- {name: users-api-tokens, route: "#/users", element: {css: section.card, has: "API tokens"}}
+- name: notifications-channels
+  route: "#/notifications"
+  steps:
+    - click: {role: button, name: "Edit", exact: false}
+    - wait: 300
+- {name: settings-git-remote, route: "#/settings/git", element: {css: section.card, has: "Git remote"}}
+- {name: proxer-service, route: "#/service", main: true, until: {css: section.card, has: "Certificate of the web UI"}}
+- {name: proxer-update-available, route: "#/proxer-update", until: {css: section.card, has: "This installation"}}
