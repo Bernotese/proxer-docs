@@ -66,7 +66,7 @@ With a `write` token the agent also acts. These tasks exercise the whole cycle o
 | Update one machine | "What needs updating? Back up web01, update it, then stop." | `start_job` (`updates`), `get_updates`, `start_job` (`vm-backup`), `start_job` (`upgrade`), `get_service_checks` |
 | Clean up | "What is on web01 that nothing needs any more?" | `get_what_runs`, `get_usage`, then `start_job` (`module-remove` or `app-remove`) |
 
-Only the last row deletes. With a token whose deletions need approval, the agent's call there answers that it waits, and you decide on <Ui path="Activity > Deletions" />.
+Only the last row deletes. With a token whose deletions need approval, the agent's call there answers that it waits, and you decide on <Ui path="Machines > Rollout > Deletions" />.
 
 ## Instructions to give the agent
 
@@ -187,7 +187,7 @@ A refusal is information for you, not a problem for the agent to solve. The guid
 |---|---|---|
 | `401` | The token is wrong, expired or revoked | Create a new token and enter it in the client |
 | `403` | The scope, a machine group or a secret environment does not allow the call | Decide whether the agent should have the right. If so, change the token or the grant. If not, do the step yourself |
-| `status: waiting_for_approval` | The call deletes, and the token has to ask. Nothing was deleted | Decide on <Ui path="Activity > Deletions" />. The agent waits with `get_deletion` |
+| `status: waiting_for_approval` | The call deletes, and the token has to ask. Nothing was deleted | Decide on <Ui path="Machines > Rollout > Deletions" />. The agent waits with `get_deletion` |
 | `409` | Another run is in the way, a name exists already, or a value changed since the agent read it | The agent waits or reads again. Nothing for you to do |
 | `422` | The input does not fit. The message names the field | The agent reads `get_schema` and corrects it |
 | `invalid arguments` or `unknown tool` | The agent called a tool wrongly, or one that does not exist | Usually corrects itself. If not, tell it to read `guide` |

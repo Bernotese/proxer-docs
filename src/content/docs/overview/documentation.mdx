@@ -24,7 +24,76 @@ Open <Ui path="Overview > Documentation" />. The page shows every note as it wil
 
 </Steps>
 
-For a newer version, delete the folder `Homelab` in your vault and put the new one in its place.
+For a newer version, delete the folder `Homelab` in your vault and put the new one in its place. To skip that step for good, [let Proxer write into the vault](#keep-the-notes-in-a-vault-on-a-machine).
+
+## Keep the notes in a vault on a machine
+
+Instead of downloading a ZIP after each change, let Proxer write the pages into a folder on one of your machines (a VM, a container or a physical host) and keep them up to date. Something else brings that folder to your own devices: Syncthing, a share of your NAS or Obsidian Sync.
+
+<Steps>
+
+1. Make the folder of the vault on the machine, owned by the account that works with it. Proxer does not create it.
+
+   ```bash title="On the machine"
+   sudo install -d -o sam -g sam /srv/notes/vault
+   ```
+
+2. Open <Ui path="Overview > Documentation" /> and choose **Choose a folder**. Pick the machine and enter the full path.
+
+3. Choose **Test**. It looks at the folder and writes nothing.
+
+4. Choose **Switch on**. It tests the folder again and then writes the pages into `Homelab` inside it.
+
+</Steps>
+
+Only an admin can set the folder. The machine needs `python3`, which most images of Debian and Ubuntu have.
+
+### When Proxer writes
+
+A few seconds after a saved change, a changed secret or the end of a run. Several changes are written together. Without a difference the machine is not asked at all. **Write now** compares every page.
+
+While a run works on the machine, Proxer waits. When the machine cannot be reached, it tries again after 1, 5 and 15 minutes and then every hour, sooner after a change or a run. It tells the [channels](/setup/notifications/) once, with the event **Documentation not written**.
+
+### What Proxer leaves alone
+
+Proxer writes only in `Homelab`, as the owner of the vault folder and with the rights that folder has. It follows no links. A folder of `root` is used only when no other account can change it or a folder above it.
+
+| In the vault | What Proxer does |
+|---|---|
+| A page you changed, or a file that was there before | Leaves it as it is and lists it on the page **Documentation**. **Use Proxer's version** writes Proxer's page and moves yours to `Homelab/Archive`. **Keep mine** leaves it alone until you take that back. |
+| A page you deleted | Leaves it away and lists it. **Use Proxer's version** brings it back, **Leave it out** settles it. |
+| The page of a machine or app you removed from Proxer | Moves it to `Homelab/Archive`. One you changed stays and is listed, with **Move it to the archive** and **Keep mine**. Proxer deletes nothing there and never touches a page in the archive again. |
+| A page that is [held back](#when-a-page-is-held-back) | Does not write it. An older version in the vault stays and may hold the value. Proxer says so; delete it yourself. Syncthing and Obsidian may keep further versions. |
+| The folder is missing, or none of the pages is there any more | Writes nothing, because a share is probably not mounted. If you emptied the folder on purpose, **Write all pages again** starts over. |
+
+Another machine or another path starts afresh there. The old folder stays as it is. While a file of the workspace does not load, nothing is moved to the archive.
+
+### Bring the folder to your devices
+
+**Syncthing.** Install it on the machine and on your devices as [its documentation](https://docs.syncthing.net/intro/getting-started.html) says, and run it on the machine as the account that owns the vault:
+
+```bash title="On the machine"
+sudo systemctl enable --now syncthing@sam.service
+```
+
+Its web page answers only on the machine itself. From a Linux or macOS computer, open a tunnel with `ssh -N -L 9090:127.0.0.1:8384 sam@machine` and go to `http://localhost:9090`. Share the folder `/srv/notes/vault` with your devices and open it there as a vault in Obsidian. Leave the folder type at **Send & Receive** if you also want your own notes on the machine. The files Proxer writes for a moment begin with `.syncthing.`, which Syncthing never syncs.
+
+**A share of the NAS.** Mount the share on a machine, for example with the module `nfs`, and give Proxer a folder below the mount point, not the mount point itself. When the share is not mounted, that folder is missing and Proxer stops instead of writing to the local disk. On an NFS share, the owner of the folder on the NAS has to be allowed to write from this machine. Your devices open the same folder over SMB or NFS.
+
+**Obsidian Sync.** [Obsidian Headless](https://obsidian.md/help/headless) is a command line program of Obsidian (open beta) that keeps a folder in step with Obsidian Sync, without the app. It needs a subscription to Obsidian Sync and Node.js 22 or later. Proxer does not set it up. Make a backup of the vault first, and do not use the Sync of the desktop app on the same machine. As the owner of the folder:
+
+```bash title="On the machine"
+npm install -g obsidian-headless
+ob login
+cd /srv/notes/vault
+ob sync-list-remote                 # the names of your vaults
+ob sync-setup --vault "My Vault"
+ob sync                             # once; `ob sync --continuous` keeps running
+```
+
+To keep it running, start `ob sync --continuous` from a systemd service of that account.
+
+Over the API the folder is `GET` and `PUT /api/documentation/folder`, with `POST` to `.../test`, `.../write` and `.../choice`. The setting is `documentation` in `proxer.yaml`.
 
 ## Keep your own notes
 
@@ -43,7 +112,7 @@ Left out on purpose: secrets, the inputs of modules, the answers given to an app
 
 ## When a page is held back
 
-A page is held back when a text on it, such as a description, holds a value of the [secret store](/software/secrets/). It is then missing in the ZIP too. The page **Documentation** lists it with the name of the secret. Take the value out of the text, and the page is written again.
+A page is held back when a text on it, such as a description, holds a value of the [secret store](/software/secrets/). It is then missing in the ZIP and in the vault too. The page **Documentation** lists it with the name of the secret. Take the value out of the text, and the page is written again.
 
 :::caution
 Proxer can only find values it knows. A password that is not in the secret store and stands in a description goes into the notes. Read the pages before you share them.

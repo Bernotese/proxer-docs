@@ -70,7 +70,7 @@ sequenceDiagram
   participant Y as You
   A->>P: Destroy web01
   P-->>A: 202 waiting_for_approval
-  P->>Y: Entry under Activity > Deletions, and a notification if a channel is set
+  P->>Y: Entry under Machines > Rollout > Deletions, and a notification if a channel is set
   Y->>P: Approve and delete
   P->>P: Look again: is it still exactly what was asked?
   P-->>A: get_deletion: done, with the run

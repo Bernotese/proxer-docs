@@ -161,7 +161,7 @@ flowchart TD
 
 The build VM powers off only when every package was installed and every command worked. Otherwise it stays up, and the build fails with "did not power off" once the wait is over. The build VM is left on Proxmox so you can open its console and look. The template before stays in use, and the next build removes the leftover. The usual causes are a download address that no longer exists (the publisher moved the release), a command that returns an error, and a build disk that is too small for the upgrade.
 
-With a **Rebuild schedule**, Proxer starts the build by itself. A weekly rebuild keeps the first rollout of a new machine short, because the template already has last week's package upgrades. Every schedule is listed on <Ui path="Activity > Schedules" />, and the event **Image build failed** tells a [notification channel](/setup/notifications/) when a build did not end well.
+With a **Rebuild schedule**, Proxer starts the build by itself. A weekly rebuild keeps the first rollout of a new machine short, because the template already has last week's package upgrades. Every schedule is listed on <Ui path="Activity > Checks > Schedules" />, and the event **Image build failed** tells a [notification channel](/setup/notifications/) when a build did not end well.
 
 ## Change or remove an image
 

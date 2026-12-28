@@ -107,7 +107,7 @@ What changes is the plan. The spec still names the old node, so the plan shows t
 
 <Steps>
 
-1. Open <Ui path="Machines > Drift" />.
+1. Open <Ui path="Machines > Rollout > Drift" />.
 2. On the row of the machine with the field `node`, select **Adopt**. Proxer writes the node Proxmox reports into the spec, as one commit.
 3. Open the rollout page of the machine. The plan no longer shows a change of the node.
 
@@ -135,7 +135,7 @@ It sets the role to the privileges of the running version, grants user and token
 ## Check that it worked
 
 - On the rollout page of the machine, every stage is green and the machine is listed in Proxmox under `pve2`.
-- <Ui path="Machines > Drift" /> shows no row with the field `node`.
+- <Ui path="Machines > Rollout > Drift" /> shows no row with the field `node`.
 - After `--fix-permissions`, the check reports the token and the storages as usable:
 
   ```bash title="Proxmox host pve"

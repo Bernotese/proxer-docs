@@ -78,6 +78,7 @@ Creates and changes the machines on Proxmox. Target: a machine, or none for ever
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
+| `machines` | list of texts | empty | Several machines instead of a target. Not in a job, where `hosts` picks them. |
 | `allow_destroy` | boolean | `false` | Destroy machines on Proxmox that are gone from the workspace. |
 | `allow_replace` | boolean | `false` | Destroy and rebuild machines whose plan says "replace". Their disks are lost. |
 | `destroy_vmids` | list of numbers | empty | Only these VM IDs, from the plan you reviewed. |
@@ -88,7 +89,7 @@ Creates and changes the machines on Proxmox. Target: a machine, or none for ever
 
 ### `deploy`
 
-`apply`, then `configure`. The same target and options as `apply`.
+`apply`, then `configure`. The same target and options as `apply`, and `part`, `only` and `app` of [`configure`](#configure) for the software.
 
 ### `drift`
 
@@ -143,6 +144,18 @@ Brings the new name of a renamed machine to Proxmox and to the DNS servers. Rena
 
 {/* end generated */}
 
+### `service-user`
+
+Moves Proxer's login on a machine that was set up with another user name to `proxer`: logs in with the old account, creates `proxer`, tests the login and `sudo`, and only then switches. The old account stays. In the web UI this is **Move it to proxer**, see [Users on machines](/machines/users/#machines-from-before-026). Target: one machine.
+
+{/* generated: options:ServiceUserOpts */}
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `machines` | list of texts | empty | Several machines instead of a target. Not in a job, where `hosts` picks them. |
+
+{/* end generated */}
+
 ## Software
 
 ### `configure`
@@ -154,12 +167,15 @@ Runs the modules inside the machines: checks every step, and fixes what differs.
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `machines` | list of texts | empty | Several machines instead of a target. Not in a job, where `hosts` picks them. |
+| `part` | `baseline`, `own` | empty | `baseline` sets up only what the baseline puts on the machine, `own` everything else with its apps. Give at most one of `part`, `only` and `app`. |
+| `only` | list of texts | empty | Only these modules, where a machine has them, with the values it has, and what they need. |
+| `app` | text | empty | Only the modules of this app, by its ID. |
 
 {/* end generated */}
 
 ### `check`
 
-The same as `configure`, without the fixing. The same option.
+The same as `configure`, without the fixing. The same options.
 
 ### `service-check`
 

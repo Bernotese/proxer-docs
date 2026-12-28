@@ -16,7 +16,7 @@ Proxer is built for a home network you trust. It is not built to be reachable fr
 | An API token | What its scope allows, on the machines of its groups |
 | A backup of Proxer without encryption, or a snapshot of the container | The same as root in the container |
 | The workspace repository | Read how your homelab is built: names, addresses, software. No secrets |
-| The Proxmox token alone | Manage the machines in the pool of Proxer. Nothing else on Proxmox |
+| The Proxmox token alone | Manage the machines in the pool of Proxer, and read the configuration and state of the other guests. Nothing else on Proxmox |
 
 ```mermaid
 flowchart LR
@@ -37,7 +37,7 @@ The installer creates the user `proxer@pve`, a token and the role `Proxer`. The 
 - the bridges, to connect machines to the network,
 - the node, to read its state.
 
-It is not granted on `/`. Proxer cannot change the configuration of the host, and it cannot change machines outside its pool. The role lets it ask the guest agent for addresses, not run commands through it.
+It is not granted on `/`. Proxer cannot change the configuration of the host, and it cannot change machines outside its pool. A second role, `ProxerRead` (`VM.Audit`, `Pool.Audit` on `/vms` and `/pool`), lets it read the other guests so that the list of machines can show them. [Take it back](/machines/import/#the-right-to-read-all-guests) if Proxer should see its own pool only. The role lets it ask the guest agent for addresses, not run commands through it.
 
 Within the pool, Proxer adds a rule of its own: it changes only machines that carry its tag. That rule is in Proxer, not in Proxmox. The right of the token is the outer wall, the tag the inner one.
 
@@ -84,7 +84,7 @@ A module writes secrets to the machine that needs them, for example into the con
 
 ## API tokens and AI agents
 
-A token starts with `pxr_` and is shown once. It has a scope, can have an end date, and can be limited to groups of machines. By default, a deletion that a token asks for waits until a person approves it under <Ui path="Activity > Deletions" />.
+A token starts with `pxr_` and is shown once. It has a scope, can have an end date, and can be limited to groups of machines. By default, a deletion that a token asks for waits until a person approves it under <Ui path="Machines > Rollout > Deletions" />.
 
 Some things need a person at the web UI, whatever the scope of the token: the page **Proxer service**, the certificate of the web UI, and an update of Proxer.
 

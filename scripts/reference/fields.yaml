@@ -13,7 +13,9 @@ VM:
   disks: Data disks, see below. Left out means `default_layout.disks`; an empty list means none. Not for containers.
   container: "Options of a container, see below. Only with `type: container`."
   networks: Network cards. The first one carries the default route, and Proxer connects to it.
-  user: Login that cloud-init creates and Proxer uses over SSH.
+  user: "The account Proxer logs in with. Always `proxer` on a new machine. An older machine may have another name here until it is moved over."
+  users: "Accounts of people on this machine, next to those of the baseline: `name`, `ssh_keys` and `sudo`. The same name here wins."
+  web: "Where the machine has its web interface, such as `http://{address}:8123`. Its page and the list link there. Empty means what its image says."
   ssh_port: Port Proxer connects to. Change it after the machine listens there.
   ssh_keys: Public keys for `user`. Empty means `default_ssh_keys`. Proxer's own key is always added.
   tags: Tags for job scopes and for Proxmox. `proxer` is always added.
@@ -67,6 +69,7 @@ Host:
   address: IP address or DNS name Proxer connects to.
   ssh_port: SSH port.
   user: Login the bootstrap package sets up, with passwordless sudo and Proxer's key.
+  users: "Accounts of people on this host, as on a machine."
   tags: Tags for job scopes.
   enabled: With `false`, runs leave the host out.
   modules: Modules of this host, see [Modules of a machine](#modules-of-a-machine).
@@ -113,6 +116,7 @@ ImageVMDefaults:
   disk_gb: Size of the boot disk.
   modules: Module ids.
 Baseline:
+  users: "Accounts of people on every machine that gets the baseline: `name`, `ssh_keys` and `sudo`."
   enabled: Whether the baseline runs at all.
   modules: Modules every machine gets, in the form shown in [Modules of a machine](#modules-of-a-machine). A machine that lists one of them itself uses its own inputs.
   exclude: Names of machines that do not get the baseline.
@@ -278,7 +282,6 @@ Settings:
   default_bridge: Bridge of a network card that names none.
   default_image: Image of a machine that names none. Empty means none.
   default_layout: "Boot disk and data disks of a machine that names none: `root_gb` and `disks`. Existing machines keep theirs."
-  ssh_user: Login of a new machine.
   default_ssh_keys: Public keys of a machine that lists none. Proxer's own key is always added.
   proxer_storage: Directory storage on the Proxmox host for image files and cloud-init data.
   storage_mount: Where that storage is mounted in the container.
@@ -287,9 +290,12 @@ Settings:
   template_vmid_max: Last VM ID for templates.
   templates: "**Static templates**: templates that exist already. Key to `label`, `vmid` and `node`; a machine names the key as its `image`."
   drift_interval_min: Minutes between drift checks. 0 is off.
+  keep_runs: "**Runs kept**. How many runs are kept with their log."
+  keep_output_days: "**Days the output of steps is kept**. 0 keeps it only while the run goes."
+  documentation: "The folder of an Obsidian vault on a machine that Proxer keeps the notes in: `enabled`, `machine` and `path`."
   service_check_interval_min: Minutes between service checks. 0 asks only during runs.
   connection_check_interval_min: Minutes between two questions to each external service. 0 is off. Once an hour the same look compares what is on the service with what is wanted.
-  updates_interval_hours: Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 24.
+  updates_interval_hours: Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 6.
   release_check_hours: Hours between looks for a new release of Proxer. 0 is off.
   parallel_machines: "**Machines checked at once**. How many machines a reading run works on. Changes go one machine at a time."
   parallel_runs: "**Runs at the same time**. Only runs that cannot meet go together."
@@ -344,7 +350,8 @@ WebhookChannel:
   token_header: Header of the token. In `Authorization` it is sent as `Bearer <token>`, in any other header alone.
   tls: "`verify` and `ca`, as in a connection."
 # --- options of the actions -------------------------------------------------------------------------
-ApplyOpts:
+ApplyOpts: &apply
+  machines: Several machines instead of a target. Not in a job, where `hosts` picks them.
   allow_destroy: Destroy machines on Proxmox that are gone from the workspace.
   destroy_vmids: Only these VM IDs, from the plan you reviewed.
   destroy_vms: "The destroys of the plan you reviewed, as `vmid` and `loses` (the disks the plan showed). A machine that has another disk by then is kept, and the run fails."
@@ -354,7 +361,14 @@ DestroyOpts:
   all: Every machine of the workspace, instead of a target.
 DriftOpts:
   guests: Also check the machines that have `guest_drift` on.
-ConfigureOpts: &several
+ConfigureOpts: &parts
+  machines: Several machines instead of a target. Not in a job, where `hosts` picks them.
+  part: "`baseline` sets up only what the baseline puts on the machine, `own` everything else with its apps. Give at most one of `part`, `only` and `app`."
+  only: Only these modules, where a machine has them, with the values it has, and what they need.
+  app: Only the modules of this app, by its ID.
+DeployOpts:
+  <<: [*apply, *parts]
+ServiceUserOpts: &several
   machines: Several machines instead of a target. Not in a job, where `hosts` picks them.
 PowerOpts:
   <<: *several

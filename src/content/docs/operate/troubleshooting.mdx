@@ -56,7 +56,7 @@ bash proxer.sh --fix-permissions <CTID>
 
 | Message | Cause | Fix |
 |---|---|---|
-| "no template for image … yet" | The image was never built. | Build it under <Ui path="Machines > Images" />. |
+| "no template for image …" | Proxer has no image and no static template of that ID. An image that is only not built yet is built by the rollout. | Pick another image, or add it under <Ui path="Machines > Images" />. |
 | "exists but is not managed by Proxer" | The ID belongs to a machine without the tag `proxer`. | Choose another ID, or [import the machine](/machines/import/). |
 | "not managed: tag missing" | The machine is imported and not handed over yet. | Open it and choose **Let Proxer manage this VM…**, or leave it as it is. |
 | "disks can only grow" | The size in the workspace is smaller than the disk. | Set the old size again. For a smaller disk, create the machine anew. |
@@ -75,7 +75,7 @@ bash proxer.sh --fix-permissions <CTID>
 | Message | Cause | Fix |
 |---|---|---|
 | "no address yet" | The machine has no fixed address, and no guest agent reports one. | Use an image Proxer built, or set a [fixed address](/machines/disks-and-network/). Look at the console: DHCP may have failed. |
-| "cannot reach …" | SSH does not work: firewall, wrong login user, missing key. | [Test the login](#test-the-login-to-a-machine). |
+| "cannot reach …" | SSH does not work: firewall, missing key, or the account `proxer` is not on the machine. | [Test the login](#test-the-login-to-a-machine). |
 | "its SSH host key is not the one Proxer remembers" | The machine was built again outside Proxer, or another machine has its address. | Find out which. If it was built again, [forget the old key](#forget-an-old-host-key). |
 
 ### Test the login to a machine
@@ -84,7 +84,7 @@ bash proxer.sh --fix-permissions <CTID>
 sudo -u proxer ssh -i /etc/proxer/ssh/id_ed25519 proxer@10.0.0.21 sudo -n true
 ```
 
-No output means that login and `sudo` work. `Permission denied` means that the key of Proxer is not on the machine, or that the user is another one. A timeout means network or firewall.
+No output means that login and `sudo` work. `Permission denied` means that the key of Proxer is not on the machine, or that the account `proxer` is not there. See [Proxer's own login](/machines/users/#proxers-own-login). A timeout means network or firewall.
 
 ### Forget an old host key
 

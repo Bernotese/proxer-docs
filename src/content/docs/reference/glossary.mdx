@@ -39,6 +39,8 @@ The API and the files use the names of the engine. Where the web UI says it diff
 
 ## D
 
+**Draft**: A new machine or app that is begun and not saved. Kept on the server, not in git. See [Create a machine](/machines/create/#drafts).
+
 **Deploy**: Apply, then configure. In the web UI the button **Roll out**. See [Plan and rollout](/concepts/plan-and-rollout/).
 
 **Drift**: A difference between the workspace and reality, on Proxmox or inside a machine. A drift check finds it and changes nothing. See [Drift](/machines/drift/).
@@ -97,6 +99,8 @@ The API and the files use the names of the engine. Where the web UI says it diff
 
 **Proxy host**: One entry of Nginx Proxy Manager: domain names that lead to a target. See [Proxy hosts](/network/proxy/).
 
+**Proxer's login**: The account `proxer` on every machine, through which Proxer logs in over SSH and becomes root. See [Users on machines](/machines/users/#proxers-own-login).
+
 ## R
 
 **Replace**: Destroy a machine and build it again, because the change is not possible otherwise. Its disks are lost, so it has to be allowed each time. See [Safety nets](/concepts/safety-nets/).
@@ -118,6 +122,8 @@ The API and the files use the names of the engine. Where the web UI says it diff
 **Secret**: A value in the encrypted secret store. Files hold only its name. See [Manage secrets](/software/secrets/).
 
 **Service check**: A question of a module whether its service answers, over HTTP, TCP, systemd or a command. See [Service checks](/software/service-checks/).
+
+**State**: The one word the list of machines shows per machine, such as **Ready** or **Incomplete**, with the next step. See [States and Continue](/machines/states/).
 
 **Stage**: A named group of steps in a job. Stages run one after the other. See [Jobs](/automation/jobs/).
 

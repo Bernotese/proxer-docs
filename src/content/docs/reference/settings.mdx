@@ -53,7 +53,6 @@ The API token is not a setting. It is in `/etc/proxer/secrets.env` and is bound 
 | `default_bridge` | text | `vmbr0` | Bridge of a network card that names none. |
 | `default_image` | text | empty | Image of a machine that names none. Empty means none. |
 | `default_layout` | map | see text | Boot disk and data disks of a machine that names none: `root_gb` and `disks`. Existing machines keep theirs. |
-| `ssh_user` | text | `proxer` | Login of a new machine. |
 | `default_ssh_keys` | list of texts | empty | Public keys of a machine that lists none. Proxer's own key is always added. |
 
 {/* end generated */}
@@ -151,7 +150,7 @@ The installer sets these. Change them only when you changed the same thing on Pr
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `drift_interval_min` | number, from 0 | `15` | Minutes between drift checks. 0 is off. |
-| `updates_interval_hours` | number, 0 to 720 | `0` | Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 24. |
+| `updates_interval_hours` | number, 0 to 720 | `0` | Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 6. |
 | `service_check_interval_min` | number, 0 to 1440 | `5` | Minutes between service checks. 0 asks only during runs. |
 | `release_check_hours` | number, 0 to 720 | `24` | Hours between looks for a new release of Proxer. 0 is off. |
 

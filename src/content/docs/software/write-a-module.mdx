@@ -240,7 +240,7 @@ Choose **Save & commit**. Proxer writes `modules/mosquitto/module.yaml` and `mod
    … web01: 2 service check(s)
    ```
 
-   Steps that are `ok` are not written to the log. On the page of the run, the card **Results** counts them under **Module steps** as "already as wanted" and lists only the steps that changed, differ or failed. A step that reports `changed` again in the second run is not idempotent: its check does not see what its fix did.
+   On the page of the run, **Result** has one line per machine, such as "4 changed, 29 as wanted". The steps are under **Log**: the view **Steps** lists each one, the view **Text** leaves out those that are `ok`. A step that reports `changed` again in the second run is not idempotent: its check does not see what its fix did.
 
 </Steps>
 
@@ -248,7 +248,7 @@ Both runs include the machine's other modules, such as those of the baseline. Th
 
 On the command line of the Proxer container, the same two runs are `proxer configure web01 --check` and `proxer configure web01`.
 
-<Shot name="run-software-rollout" alt="The page of a run Roll out software on web01: the log with the lines of the module mosquitto, and the card Results with the three steps and the handler as changed" caption="The first rollout: every step and the handler changed something. The two service checks answered and are counted as already as wanted." />
+<Shot name="run-software-rollout" alt="The page of a run Roll out software on web01: the log with the lines of the module mosquitto, and Result with the line of web01" caption="The first rollout: every step and the handler changed something. The two service checks answered and are counted as wanted." />
 
 ### When a run fails
 
@@ -283,7 +283,7 @@ A change to a module reaches a machine with the next rollout, not before. To see
 
 4. Set **Version** to `1.1.0` and choose **Save & commit**.
 
-5. Run **Check software** on `web01`. One step differs, and the card **Results** of the run shows the diff of the file:
+5. Run **Check software** on `web01`. One step differs, and the **Log** of the run shows the diff of the file:
 
    ```text
    ≠ web01 · mosquitto · Configuration: content differs

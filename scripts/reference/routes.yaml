@@ -7,6 +7,12 @@ service:
   GET /api/map: The lab as a map, with `parts`, `connections` between them and `states`. Starts no check.
   GET /api/documentation: The homelab as notes for Obsidian. `text=true` adds the texts, `page=` gives one page. Not for accounts limited to machines.
   GET /api/documentation/zip: The same notes as a ZIP.
+  GET /api/documentation/folder: "The folder on a machine the notes are kept in, and what is open there."
+  PUT /api/documentation/folder: Set the machine and the path, switch it on or off.
+  POST /api/documentation/folder/test: Look at a folder. Writes nothing.
+  POST /api/documentation/folder/write: Compare every page now and write what differs.
+  POST /api/documentation/folder/choice: Decide about a page you changed or deleted in the folder.
+  GET /api/states: "The one state of every machine and app, with the reason and the next step."
   GET /api/needs: What each function needs before it works, and what is missing. The page **Requirements**.
   GET /api/proxmox/check: Connection test against Proxmox.
   GET /api/nodes: Usage of the nodes, with the storages and bridges of the default node.
@@ -45,6 +51,13 @@ accounts:
 machines:
   GET /api/vms: Every VM and container.
   POST /api/vms: Create a machine file. 409 when the name exists.
+  GET /api/vms/{name}/login-script: The script that sets up Proxer's login on a VM that Proxer cannot get into.
+  GET /api/drafts: The drafts of new machines and apps.
+  GET /api/drafts/{draft_id}: "One draft. `left_out` names the passwords that were not kept."
+  PUT /api/drafts/{draft_id}: Keep a draft.
+  DELETE /api/drafts/{draft_id}: Discard a draft.
+  GET /api/guests: "VMs and containers on Proxmox that are not in Proxer, to look at. `sees_all` says whether Proxmox shows Proxer all of them."
+  POST /api/guests/{vmid}/appliance: Link one of them as an appliance. Nothing on Proxmox changes.
   GET /api/vms/{name}: One machine. `live=true` asks Proxmox for the address first.
   PUT /api/vms/{name}: Create or replace a machine file.
   DELETE /api/vms/{name}: Remove a machine from the workspace. On Proxmox it stays until a run with `allow_destroy`.
@@ -85,6 +98,7 @@ runs:
   GET /api/jobs: The runs, newest first.
   POST /api/jobs: "Start a run: `action`, `target`, `options`, `queue`."
   GET /api/jobs/{job_id}: One run with its log and events.
+  GET /api/jobs/{job_id}/output/{n}: "What one step of a run did in full: command, output and exit code. `n` is in the event of the step."
   GET /api/jobs/{job_id}/stream: The log and events of a run as Server-Sent Events.
   POST /api/jobs/{job_id}/cancel: Stop at the next machine or step boundary, or take a waiting run out of the queue.
   POST /api/jobs/{job_id}/rerun: Start the same run again.

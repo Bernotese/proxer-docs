@@ -7,7 +7,7 @@ export const sidebar = [
 	{ label: 'How Proxer works', items: p('concepts', 'architecture', 'workspace', 'plan-and-rollout', 'modules-and-hub', 'secrets', 'safety-nets') },
 	{ label: 'Set up', items: p('setup', 'requirements', 'install', 'first-login', 'first-image', 'first-machine', 'users-and-login',
 		'connections', 'notifications', 'git-remote', 'proxmox-cluster') },
-	{ label: 'Machines', items: p('machines', 'create', 'disks-and-network', 'containers', 'rollout', 'change-rename-delete', 'import',
+	{ label: 'Machines', items: p('machines', 'create', 'states', 'disks-and-network', 'containers', 'users', 'rollout', 'change-rename-delete', 'import',
 		'images', 'physical-hosts', 'drift', 'updates') },
 	{ label: 'Software', items: p('software', 'modules', 'hub', 'variables', 'secrets', 'apps', 'service-checks', 'write-a-module',
 		'write-an-app-set') },

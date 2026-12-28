@@ -208,7 +208,7 @@ Some commands work on files directly and have no route: `proxer passwd`, `proxer
 | `401` on every call | The token is mistyped, expired or revoked | Create a new one. A token is shown only once |
 | `401` at the trigger URL | Wrong trigger token, the job is disabled, or its API trigger is off | Check the card **API trigger** of the job |
 | `403` | The scope of the token does not allow the call, or the token is limited to machines the call goes beyond | [What each scope allows](/ai/permissions/#what-each-scope-allows) |
-| `202` with `"status": "waiting_for_approval"` | The call deletes, and this token has to ask | Approve it under <Ui path="Activity > Deletions" />, then read `GET /api/deletions/<id>` ([Deletions that need approval](/ai/permissions/#deletions-that-need-approval)) |
+| `202` with `"status": "waiting_for_approval"` | The call deletes, and this token has to ask | Approve it under <Ui path="Machines > Rollout > Deletions" />, then read `GET /api/deletions/<id>` ([Deletions that need approval](/ai/permissions/#deletions-that-need-approval)) |
 | `409` at `POST /api/jobs` | Another run is in the way | Wait for the run named in `job`, or send `"queue": true` |
 | `422` | A field is missing or has the wrong form | `detail` names it. Compare with `GET /api/schema/<kind>` |
 | `429` at the trigger URL | More than 20 calls a minute, or too many wrong trigger tokens from your address | Wait for the seconds in `Retry-After` |

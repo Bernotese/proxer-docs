@@ -68,6 +68,16 @@
 - {name: open-changes-bar, scene: changes, route: "#/machines", element: .open-changes}
 
 # --- machines --------------------------------------------------------------------------------------------------------
+- {name: machines-states, scene: states, route: "#/machines", main: true}
+- {name: machine-overview, scene: states, route: "#/vms/web01", before: {css: section.card, has: "Answer time"}}
+- name: users-card
+  scene: states
+  route: "#/vms/web01"
+  steps:
+    - click: {role: tab, name: "Network", exact: false}
+    - wait: 400
+  element: [{css: h2, has: "Users"}, .users, {css: p, has: "Proxer logs in as"}]
+- {name: rollout-parts, scene: states, route: "#/rollout", settle: 1500, element: section.rp}
 - name: machines-bulk
   route: "#/machines"
   steps:
@@ -103,6 +113,9 @@
 - name: vm-editor-disks
   width: 1720
   route: "#/vms/db01"
+  steps:
+    - click: {role: tab, name: "Basics", exact: false}
+    - wait: 400
   element: {css: ".field", has: "Data disks"}
 - {name: rollout-plan, scene: changes, route: "#/rollout", settle: 1500, until: "#ro-proxmox"}
 - name: rollout-replace
@@ -115,7 +128,7 @@
     - click: {role: button, name: "Roll out"}
     - wait: 500
   element: .modal
-- {name: what-runs, route: "#/what-runs", main: true}
+- {name: what-runs, route: "#/map/list", main: true}
 - name: import-review
   route: "#/import"
   steps:
@@ -126,7 +139,7 @@
   element: {css: section.card, has: "2. Review what"}
 - {name: images-list, route: "#/images", main: true}
 - {name: host-analysis, route: "#/hosts/pi01", element: {css: section.card, has: "Applications on this host"}}
-- {name: drift-list, route: "#/drift", main: true}
+- {name: drift-list, route: "#/rollout/~drift", main: true}
 - {name: updates-list, route: "#/updates", before: {css: section.card, has: "Known vulnerabilities"}}
 - name: updates-vulns
   route: "#/updates"
@@ -143,6 +156,7 @@
     - wait: 500
   element: ".wizard > section.card"
 - name: machine-services-card
+  width: 1000
   route: "#/vms/web01"
   element: {css: section.card, has: "Answer time"}
 - name: module-page
@@ -233,14 +247,14 @@
 
 # --- automation ---------------------------------------------------------------------------------------------------------
 - {name: jobs-editor, route: "#/jobs/def/weekly-upgrade/edit", until: {css: section.card, has: "Stage name"}}
-- {name: schedules-list, route: "#/schedules"}
+- {name: schedules-list, route: "#/checks/schedules"}
 - {name: checks-page, route: "#/checks"}
 - name: runs-failed-run
   route: "#/jobs/{run:pipeline weekly-upgrade}"
   steps:
     - click: {css: ".pl-box", has: "Upgrade packages"}
     - wait: 300
-- {name: deletions-waiting, route: "#/deletions"}
+- {name: deletions-waiting, route: "#/rollout/~deletions"}
 
 # --- operate -------------------------------------------------------------------------------------------------------------
 - {name: users-list, route: "#/users"}

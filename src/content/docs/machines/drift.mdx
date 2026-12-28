@@ -17,7 +17,7 @@ Both mean "the machine and the workspace differ". The cause is on opposite sides
 |---|---|---|
 | What changed | The file | The machine |
 | Found by | Comparing the workspace with the last rollout. No look at Proxmox. | A drift check that reads Proxmox and, where switched on, the guests |
-| Shown | In the bar at the top of every page | On <Ui path="Machines > Drift" />, and as a badge on the machine |
+| Shown | In the bar at the top of every page | On <Ui path="Machines > Rollout > Drift" />, and as a badge on the machine |
 | Settled by | A [rollout](/machines/rollout/) | **Adopt**, **Revert…** or **Fix** |
 
 A drift check cannot tell the two apart by itself: a field you changed and have not rolled out also shows in its list. Roll out first when the bar shows open changes, and what remains is drift.
@@ -39,7 +39,7 @@ Software that nobody described is not drift. A package you install by hand on a 
 <Tabs>
 <TabItem label="Web UI">
 
-Open <Ui path="Machines > Drift" /> and choose **Check drift**. The page of the run opens; when it ends, the list is on the Drift page.
+Drift is the second side of the Rollout page: the switch at its top changes between **Rollout**, **Drift** and, once a token asked for one, **Deletions**. Open <Ui path="Machines > Rollout > Drift" /> and choose **Check drift**. The page of the run opens; when it ends, the list is on the Drift page.
 
 </TabItem>
 <TabItem label="CLI">
