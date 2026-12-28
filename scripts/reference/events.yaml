@@ -9,6 +9,7 @@ git_failed: ["A push to the git remote failed. Told once, until a push works aga
 deletion_waiting: ["An API token asked to delete something, and a person has to decide.", "`id`, `token`, `title`"]
 login_locked: ["Too many failed logins from one address. Further addresses within 15 minutes are only in the log.", "`address`, `failures`"]
 service: ["A service check fails or answers again, or its machine cannot be reached.", "`status`, `services`"]
+connection: ["An external service does not answer twice in a row, or answers again; a new conflict on it; a new alert of the NAS. Each is told once.", "`status`, `connections`"]
 space_low: ["A space check found a machine or storage over its limit that was below it before.", "`run`, `events`"]
 drift: ["A drift check found something the last one did not have.", "`machines`, `new`, `total`"]
 vulns: ["An update check found a vulnerability the last one did not have, from `alerts.min_severity` on.", "`machines`, `worst`"]
