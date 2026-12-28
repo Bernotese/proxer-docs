@@ -538,7 +538,7 @@ Updates installed modules and images. A module you changed is left out until you
 
 ### `proxer hub remove`
 
-Removes a module from the workspace. Refused while something uses it.
+Removes a module from the workspace. Refused while something uses it. If other modules need it, the command removes it and prints a warning for each of them.
 
 {/* generated: cli:hub.remove */}
 

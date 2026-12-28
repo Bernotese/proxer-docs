@@ -3,7 +3,7 @@ title: App set YAML
 description: Every field of set.yaml and of apps/<id>.yaml with its type, default, limits and rules, the template variables of a set and the limits of its files.
 ---
 
-<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> describes an application, <code>apps/&lt;id&gt;.yaml</code> is one installation of it. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored.</p>
+<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> describes an application, <code>apps/&lt;id&gt;.yaml</code> is one installation of it. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored with a warning.</p>
 
 How apps behave is on the page [Apps](/software/apps/). A worked example is [Write an app set](/software/write-an-app-set/).
 
@@ -318,7 +318,7 @@ The full list is in the [API reference](/reference/api/).
 | Method | Route | Body | Result |
 |---|---|---|---|
 | `GET` | `/api/schema/app-set`, `/api/schema/app` | | The JSON Schema of both files |
-| `POST` | `/api/app-sets/check` | `{yaml \| spec, files}` | `ok`, `errors`, the parsed `set`. Saves nothing. |
+| `POST` | `/api/app-sets/check` | `{yaml \| spec, files}` | `ok`, `errors`, `warnings` (keys of a question that Proxer does not read), the parsed `set`. Saves nothing. |
 | `PUT` | `/api/app-sets/{id}` | the same | Writes the version named in `set.yaml` and commits. `?create=true`: 409 when that version exists. |
 | `GET` | `/api/app-sets/{id}` | | One version with `yaml`, `files`, `versions`, `used_by`. `?version=`: not the newest. |
 | `DELETE` | `/api/app-sets/{id}?version=` | | Removes one version. 409 while an app uses it. |

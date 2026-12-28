@@ -168,7 +168,7 @@ On the command line, `proxer hub update` updates every module and image that has
 While something still names the module, the dialog lists the places instead of removing it: machines, physical hosts, the baseline, jobs with their own module list, the defaults of an image for new machines, and apps. Take it out there first.
 
 :::note
-Only uses count, not requirements. A module that another module in the workspace needs can be removed when no machine lists it. A machine that later lists the module that needs it gets a warning in its run until you install the missing one again.
+Only uses count, not requirements. A module that another module in the workspace needs can be removed when no machine lists it. The dialog then warns and names the modules that need it, the API answers with `warnings`, and `proxer hub remove` prints them. A machine that later lists the module that needs it gets a warning in its run until you install the missing one again.
 :::
 
 ## Install a module set, an image or an app set
