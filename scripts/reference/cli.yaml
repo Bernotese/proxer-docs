@@ -81,7 +81,7 @@ hub list:
 hub install:
   IDS: Modules to install, with the modules they require.
   --set: Install the modules of a set that are missing.
-  --app-set: Put an app set into the workspace.
+  --app-set: Put an app from the hub into the workspace, as a template under `sets/`.
   --images: With `--set`, also add the images of the set.
 hub update:
   IDS: Modules and images to update. Default is everything with an update.

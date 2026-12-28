@@ -248,19 +248,19 @@ Subnet:
   reserved: "Addresses of other devices: `address` (one address or a range) and `note`."
 App:
   id: File name, and the name of the app's module copies. At most 32 characters.
-  name: Shown name. Empty means the name of the set.
-  set: Id of the app set.
-  version: Version of the set.
+  name: Shown name. Empty means the name of the template.
+  set: Id of the template in `sets/`.
+  version: Version of the template.
   machine: Machine the app runs on. Fixed once it is saved.
-  values: Answers to the questions of the set. A secret one is a reference such as `vault:<name>`.
-  needs: "`database` says where the database is, see below. Only when the set asks for one."
-  images: Image versions newer than those of the set, image without tag to tag.
+  values: Answers to the questions of the template. A secret one is a reference such as `vault:<name>`.
+  needs: "`database` says where the database is, see below. Only when the template asks for one."
+  images: Image versions newer than those of the template, image without tag to tag.
   address: DNS name, proxy host and certificate, see below.
 DatabaseChoice:
   use: "`bundled` is a container of the app, `existing` a server Proxer found, `new` one it sets up."
   machine: Machine of the server. For `new`, empty means the machine of the app.
   container: Container of an existing server, when it runs in one.
-  engine: Empty means the first one the set works with.
+  engine: Empty means the first one the template works with.
   port: Filled in when the app is saved.
 AppAddress:
   name: Full DNS name.

@@ -71,7 +71,7 @@ flowchart LR
 1. **On Proxmox.** The infrastructure part of a rollout adds the disks to the VM and grows them. Data disks take the slots `scsi10`, `scsi11` and so on, in the order of the list. The boot disk is `scsi0`. Because Proxer's slots start at 10, a disk you attach by hand in Proxmox is never taken for one of them.
 2. **On the guest.** The module `disks` ("Disks and file systems") from the [hub](/software/hub/) partitions, formats and mounts them: a GPT partition table, the partitions in the order of the layout, the file systems, an `/etc/fstab` entry by UUID, and the mount. The module has no inputs. The layout of the machine is its input.
 
-The module `disks` is part of the module set **Base setup**. Put it in the baseline or on the machine. The editor shows a note with an install button while the module is missing from the workspace, and a machine with partitions but without the module shows a warning.
+The module `disks` is part of the **Base setup**. Put it in the baseline or on the machine. The editor shows a note with an install button while the module is missing from the workspace, and a machine with partitions but without the module shows a warning.
 
 A mount point that already has content on the boot disk, such as `/var/log`, is moved: the module copies the content to the new file system before it mounts it. Programs with open files there keep writing to the old place until they restart, so the machine then asks for a reboot.
 

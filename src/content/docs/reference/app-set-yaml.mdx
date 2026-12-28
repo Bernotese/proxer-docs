@@ -1,11 +1,11 @@
 ---
-title: App set YAML
-description: Every field of set.yaml and of apps/<id>.yaml with its type, default, limits and rules, the template variables of a set and the limits of its files.
+title: App YAML
+description: Every field of set.yaml and of apps/<id>.yaml with its type, default, limits and rules, the template variables and the limits of the files.
 ---
 
-<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> describes an application, <code>apps/&lt;id&gt;.yaml</code> is one installation of it. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored with a warning.</p>
+<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> is the template of an application, called a set in files and routes, and <code>apps/&lt;id&gt;.yaml</code> is one app made from it on a machine. The web UI says app for both. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored with a warning.</p>
 
-How apps behave is on the page [Apps](/software/apps/). A worked example is [Write an app set](/software/write-an-app-set/).
+How apps behave is on the page [Apps](/software/apps/). A worked example is [Write an app of your own](/software/write-an-app-set/).
 
 ## The folder of a set
 
@@ -243,7 +243,7 @@ A compose file that has to carry literal `{{ … }}` for Docker, for example in 
 
 ## The file of an app
 
-`apps/<id>.yaml` is one installation of a set on a machine.
+`apps/<id>.yaml` is one app: a set, its version, a machine and the answers.
 
 ```yaml title="apps/wiki.yaml"
 id: wiki

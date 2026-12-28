@@ -1,6 +1,6 @@
 ---
 title: The hub
-description: Install modules, images and sets from the hub, review an update before you take it, keep your own changes, and work offline or with another hub.
+description: Install modules, apps and images from the hub, review an update before you take it, keep your own changes, and work offline or with another hub.
 sidebar:
   label: Hub
 ---
@@ -8,11 +8,11 @@ import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 import Ui from '../../../components/Ui.astro';
 
-<p class="lead">The hub is the public catalog that modules, images and sets come from. This page shows how to install from it, what an update does to a module you changed, and how Proxer records what came from where.</p>
+<p class="lead">The hub is the public catalog that modules, apps and images come from. This page shows how to install from it, what an update does to a module you changed, and how Proxer records what came from where.</p>
 
 ## What the hub is
 
-Proxer ships no modules and no images. It reads the **index** of a hub, a JSON file that lists modules (each version with a checksum), image definitions, module sets and [app sets](/software/apps/). The official hub is the repository [Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub). Its index is the default entry under <Ui path="Settings > Hub" />.
+Proxer ships no modules and no images. It reads the **index** of a hub, a JSON file that lists modules (each version with a checksum), image definitions, [apps](/software/apps/) and lists of modules that belong together, such as the base setup. The official hub is the repository [Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub). Its index is the default entry under <Ui path="Settings > Hub" />.
 
 Installing copies a module into `modules/<id>/` of your [workspace](/concepts/workspace/) and commits it. From then on the copy is yours: runs use the files in the workspace, never the hub. The hub is only asked again to tell you about newer versions.
 
@@ -20,18 +20,18 @@ Proxer fetches the index every 24 hours and when you choose **Refresh**. It keep
 
 The catalog is at <Ui path="Building blocks > Modules > Hub" />. An account that is limited to some machines does not see this tab.
 
-<Shot name="modules-hub" alt="The Hub tab of the Modules page: the line naming the hub and when it was read, the module sets, and the modules by category with their versions" caption="The top line says which hub was read and when. A card shows the newest version and, if the module is in the workspace, its version and label there." />
+<Shot name="modules-hub" alt="The Hub tab of the Modules page: the line naming the hub and when it was read, the section Several modules at once, and the modules by category with their versions" caption="The top line says which hub was read and when. A card shows the newest version and, if the module is in the workspace, its version and label there." />
 
 ## Set up a new workspace
 
-A new workspace has no modules, no images and an empty [baseline](/software/modules/#give-every-machine-the-same-modules). At the first login of an account that may write, the dialog **Set up this workspace** offers the module set **Base setup** and one image.
+A new workspace has no modules, no images and an empty [baseline](/software/modules/#give-every-machine-the-same-modules). At the first login of an account that may write, the dialog **Set up this workspace** offers the **Base setup** and one image.
 
-**Install the set and add the image** makes two commits:
+**Install it and add the image** makes two commits:
 
-- The seven modules of the set are written to `modules/` and listed in `baseline.yaml`, so every machine gets them.
+- The seven modules of the base setup are written to `modules/` and listed in `baseline.yaml`, so every machine gets them.
 - The image definition is written to `images/<id>.yaml` and becomes `default_image` in `proxer.yaml`.
 
-Both are recorded in `hub.lock.yaml`. Nothing is built or rolled out: the next steps are to [build the image](/setup/first-image/) and to create a machine. **Not now** closes the offer for this browser; everything in it stays available on the **Hub** tab and under <Ui path="Machines > Images > From the hub" />.
+Both are recorded in `hub.lock.yaml`. Nothing is built or rolled out: the next steps are to [build the image](/setup/first-image/) and to create a machine. **Not now** closes the offer for this browser; everything in it stays available: the base setup with **Add the base setup** at the baseline on the Modules page, the images under <Ui path="Machines > Images > From the hub" />.
 
 ## Install a module
 
@@ -171,22 +171,22 @@ While something still names the module, the dialog lists the places instead of r
 Only uses count, not requirements. A module that another module in the workspace needs can be removed when no machine lists it. The dialog then warns and names the modules that need it, the API answers with `warnings`, and `proxer hub remove` prints them. A machine that later lists the module that needs it gets a warning in its run until you install the missing one again.
 :::
 
-## Install a module set, an image or an app set
+## Install several modules, an image or an app
 
-**Module sets** are named lists of modules, at the top of the **Hub** tab: **Base setup**, the router modules, GitLab with a runner, the AI host. A card shows how many parts are in the workspace. **Install … parts…** opens the list, installs what is missing in the newest version and leaves the rest as it is. Two options are off unless you tick them:
+**Several modules at once** is a section of the **Hub** tab. It appears when the hub has modules that belong together, such as the **Base setup** or the router modules. A card shows how many parts are in the workspace. **Install … parts…** opens the list, installs what is missing in the newest version and leaves the rest as it is. Two options are off unless you tick them:
 
-- **Put the set's modules into the baseline** adds them to `baseline.yaml`. Entries that are there keep their values.
-- **Also add the set's images**, when the set names images.
+- **Put these modules into the baseline** adds them to `baseline.yaml`. Entries that are there keep their values.
+- **Also add … image**, when the list names images.
 
-A set is only a shortcut. It is not recorded anywhere and has no version of its own.
+Such a list is only a shortcut. It is not recorded anywhere and has no version of its own. For the base setup there is a second way: **Add the base setup** at the baseline on the Modules page, which shows the same list and puts the modules into the baseline.
 
 **Images** are under <Ui path="Machines > Images > From the hub" />. **Add** writes `images/<id>.yaml`; **Customise a copy** starts an image of your own from the hub's definition. An image has labels and updates like a module. The node, the storage and the rebuild schedule of an image are yours: they do not make it **modified**, and an update keeps them. [Images](/machines/images/) has the rest.
 
-**App sets** are whole applications. They are listed above the module sets and are described on [Apps](/software/apps/).
+**Apps** are whole applications. They are not on this tab: choose them under <Ui path="Apps" /> with **Add app**, as [Apps](/software/apps/) describes. When the search on the **Hub** tab finds an app, a line leads there.
 
 ## Work without a connection to the hub
 
-Every Proxer release carries a snapshot of the official hub: the index and the newest version of each module and app set at release time. It stands in for the official hub as long as its index has never been fetched: right after the install, and for good on a network without a way out. The top line of the **Hub** tab then says that the snapshot inside Proxer is shown.
+Every Proxer release carries a snapshot of the official hub: the index and the newest version of each module and app at release time. It stands in for the official hub as long as its index has never been fetched: right after the install, and for good on a network without a way out. The top line of the **Hub** tab then says that the snapshot inside Proxer is shown.
 
 You can install from the snapshot like from the hub. The lock records `source: bundled`. The snapshot has no newer versions than the release, so no update is offered until the index can be fetched.
 
@@ -198,7 +198,7 @@ Once an index was fetched, Proxer keeps showing that copy when the hub cannot be
 
 Proxer checks the archive before it writes anything: no absolute paths, links or hidden files, at most 1 MiB per file and 5 MiB unpacked, and the module must load without errors. There is no preview. If a module with that id exists, the dialog asks before **Replace & commit**.
 
-The lock records `source: upload`, so the module shows as **hub** and becomes **modified** when you change it. An archive with a `set.yaml` is taken as an app set.
+The lock records `source: upload`, so the module shows as **hub** and becomes **modified** when you change it. An archive with a `set.yaml` is taken as an app. **Upload archive** is also on the page **Add an app**.
 
 ## Use another hub
 
@@ -220,7 +220,7 @@ A hub is trusted with root on your machines: its modules run as root wherever yo
 ```bash title="In the Proxer container"
 proxer hub list                      # everything the hub has; --installed, --updates narrow it
 proxer hub refresh                   # fetch every index now
-proxer hub install --set base        # a module set; --images adds its images
+proxer hub install --set base        # the base setup; --images adds its images
 proxer hub install --app-set paperless-ngx
 proxer hub update                    # everything with an update; --keep or --replace for modified ones
 proxer hub remove nginx              # refused while something uses it
@@ -236,4 +236,4 @@ module  docker                   1.2.0    hub 1.2.0
 …
 ```
 
-The CLI cannot put a set into the baseline, add a single image or upload an archive. Use the web UI or the [API](/reference/api/) for these. All commands and flags are in the [CLI reference](/reference/cli/).
+The CLI cannot put modules into the baseline, add a single image or upload an archive. Use the web UI or the [API](/reference/api/) for these. All commands and flags are in the [CLI reference](/reference/cli/).

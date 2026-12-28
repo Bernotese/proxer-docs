@@ -55,7 +55,7 @@ A token with the property **Deletions need approval** creates and changes on its
 | Area | Waits for approval |
 |---|---|
 | Runs | `destroy`, `vm-restore`, `module-remove`, `app-remove`, `pbs-apply` (it sets the retention of a backup server). `apply` and `deploy` with `allow_destroy` or `allow_replace`. `dns-apply`, `proxy-apply` and `nas-apply`, unless the option `delete` is `false` |
-| Workspace | Removing a machine, a physical host, a module, an image, an app, an app set, a job, a subnet, a certificate or a connection. Releasing a reserved address. Replacing your own changes to a module, image or app set with the version of the hub |
+| Workspace | Removing a machine, a physical host, a module, an image, an app, a version of an app, a job, a subnet, a certificate or a connection. Releasing a reserved address. Replacing your own changes to a module, image or app with the version of the hub |
 | Secrets and keys | Deleting a secret or a secret environment, withdrawing the approval of a secret, revoking the trigger token of a job, forgetting an SSH host key |
 | Jobs | Running or repeating a job that has a step from the first row. Saving such a job when it starts by itself (a schedule, a trigger token, a certificate renewal). Removing or renaming a step that declares a DNS record, a proxy host or a share. Changing the retention rules of a backup server |
 
