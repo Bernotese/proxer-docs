@@ -1,0 +1,67 @@
+---
+title: The map
+description: Read the map of your lab, see what an app or machine needs and what needs it, and find the part to look at first when something does not answer.
+---
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">The map shows everything that is deployed and what depends on what. After this page you can answer two questions with it: which apps stop when this machine goes down, and what to look at first when an app does not answer.</p>
+
+Open <Ui path="Overview > Map" />. The map draws itself from the workspace. A new app is on it as soon as it is saved, and its state follows without a reload.
+
+<Shot name="map" alt="The map: a proxy and two DNS servers on the left, the machines with their apps in the middle, a NAS and a backup server on the right, and lines between them" caption="Access on the left, the machines in the middle, storage and backup on the right." />
+
+## What is where
+
+| Place | What stands there |
+|---|---|
+| The middle | One sheet per Proxmox node and one for hardware. An app stands in the box of its machine, and so does a database server. Machines with nothing on them and no problem are folded into one line with their number. |
+| **Access**, on the left | The reverse proxy and the DNS server. |
+| **Storage and backup**, on the right | The NAS and the backup server. |
+| **Other services** | [Addresses that are only watched](/setup/connections/#watch-an-address). |
+
+A part Proxer does not know about is not on the map, for example an app you set up by hand.
+
+## Read the lines
+
+A line leads from a part to what it needs.
+
+- **A solid line** is a need: an app needs its machine, its database and its proxy host.
+- **A red dashed line** leads to something that does not answer.
+- **Dotted lines** are those of DNS and backups, and those from a service to the machine it runs on. They show for the selected part only. **Show DNS and backup lines** shows all of them.
+
+A backup is not a need. An app works while the backup server is down, so the backup has a line of its own and does not count when Proxer works out what stops.
+
+## Ask what depends on what
+
+Select a part. The panel lists under **Needs** everything the part needs and under **Needed by** everything that needs it, also through other parts. Select a machine, and **Needed by** names every app that stops when you switch it off. `Escape` ends the selection.
+
+When an app does not answer and something it needs has a problem, the panel says what to look at first. That is the part furthest down the chain, for example the database server and not the app.
+
+**Needs attention** leaves only the machines with a problem on them, and all machines of a node that is offline. **Everything** shows the whole lab again.
+
+## Where the states come from
+
+The map starts no check. It shows what Proxer knows already:
+
+| State of | Comes from |
+|---|---|
+| A machine | The list of Proxmox, read again every few seconds. |
+| An app | Its last [service check](/software/service-checks/) and its last run. |
+| An external service | The [background check of the connections](/setup/connections/#read-the-state-of-a-connection). |
+
+An answer that is too old shows as *not asked lately*, never as fine. The page asks Proxer again every 10 seconds, and every 5 while something is being installed.
+
+## Limits
+
+- An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) sees those machines, without the external services.
+- On a phone the parts stand below each other, with what they need in words.
+- The map shows what is saved. A machine that is saved and not rolled out is on it and says so.
+
+The same answer is `GET /api/map` with `parts`, `connections` and `states`. See the [API reference](/reference/api/).
+
+## Next
+
+- [See what depends on a machine](/machines/change-rename-delete/#see-what-depends-on-a-machine) before you delete it
+- [Service checks](/software/service-checks/): where the state of an app comes from
+- [Documentation of your lab](/overview/documentation/): the same picture as notes

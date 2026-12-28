@@ -1,11 +1,11 @@
 ---
-title: App set YAML
-description: Every field of set.yaml and of apps/<id>.yaml with its type, default, limits and rules, the template variables of a set and the limits of its files.
+title: App YAML
+description: Every field of set.yaml and of apps/<id>.yaml with its type, default, limits and rules, the template variables and the limits of the files.
 ---
 
-<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> describes an application, <code>apps/&lt;id&gt;.yaml</code> is one installation of it. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored.</p>
+<p class="lead">The two files behind an app: <code>sets/&lt;id&gt;/&lt;version&gt;/set.yaml</code> is the template of an application, called a set in files and routes, and <code>apps/&lt;id&gt;.yaml</code> is one app made from it on a machine. The web UI says app for both. Both refuse keys they do not know, except inside a question of <code>ask</code>, where an unknown key is ignored with a warning.</p>
 
-How apps behave is on the page [Apps](/software/apps/). A worked example is [Write an app set](/software/write-an-app-set/).
+How apps behave is on the page [Apps](/software/apps/). A worked example is [Write an app of your own](/software/write-an-app-set/).
 
 ## The folder of a set
 
@@ -173,6 +173,7 @@ A list. The order does not decide the order of a run: that follows `requires` an
 | `id` | string | required | The ID of a module. Each ID at most once in a set. |
 | `shared` | bool | `false` | The module belongs to the machine. Saving an app adds it to the module list of the machine when it is missing, with these inputs. One that is there keeps its inputs, and nothing of the app changes or removes it later. |
 | `once` | bool | `false` | For a module of the app that has no `instances` and so cannot be on a machine several times. It runs under its plain ID. |
+| `when` | bool or string | `true` | An expression over the answers, such as `values.dhcp`. The module is part of the app only while it is true. It cannot depend on a secret, and one module of the app has to be there always. When an answer switches it off, the next install runs its `remove` steps, see [parts that can be switched off](/software/apps/#parts-that-can-be-switched-off). |
 | `inputs` | mapping | empty | The inputs of the module, see below. |
 
 At least one module has to belong to the app (not `shared`). A module of the app that is neither `shared` nor `once` runs as the copy `<id>@<app id>`, and the input the module names in `instances` gets the app's ID as its default. The module therefore has to have `instances`.
@@ -243,7 +244,7 @@ A compose file that has to carry literal `{{ … }}` for Docker, for example in 
 
 ## The file of an app
 
-`apps/<id>.yaml` is one installation of a set on a machine.
+`apps/<id>.yaml` is one app: a set, its version, a machine and the answers.
 
 ```yaml title="apps/wiki.yaml"
 id: wiki
@@ -318,7 +319,7 @@ The full list is in the [API reference](/reference/api/).
 | Method | Route | Body | Result |
 |---|---|---|---|
 | `GET` | `/api/schema/app-set`, `/api/schema/app` | | The JSON Schema of both files |
-| `POST` | `/api/app-sets/check` | `{yaml \| spec, files}` | `ok`, `errors`, the parsed `set`. Saves nothing. |
+| `POST` | `/api/app-sets/check` | `{yaml \| spec, files}` | `ok`, `errors`, `warnings` (keys of a question that Proxer does not read), the parsed `set`. Saves nothing. |
 | `PUT` | `/api/app-sets/{id}` | the same | Writes the version named in `set.yaml` and commits. `?create=true`: 409 when that version exists. |
 | `GET` | `/api/app-sets/{id}` | | One version with `yaml`, `files`, `versions`, `used_by`. `?version=`: not the newest. |
 | `DELETE` | `/api/app-sets/{id}?version=` | | Removes one version. 409 while an app uses it. |

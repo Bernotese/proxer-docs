@@ -1,19 +1,21 @@
 ---
-title: Write an app set
-description: Build an app set for a small application from nothing, check and save it, install an app of it, publish a new version, and share the set with others.
+title: Write an app of your own
+description: Build the template of an app for a small application from nothing, check and save it, install an app of it, publish a new version, and share it with others.
 ---
 import { Steps, FileTree } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 import Ui from '../../../components/Ui.astro';
 
-<p class="lead">At the end you have an app set of your own in the workspace, an app of it that answers on a machine, a second version of the set, and you know how to hand the set to another Proxer or to the public hub.</p>
+<p class="lead">At the end you have an app of your own: its template in the workspace, an app of it that answers on a machine, a second version, and you know how to hand it to another Proxer or to the public hub.</p>
 
-The example is [linkding](https://linkding.link), a bookmark manager: one container, one folder of data, one administrator. What an app set is and how its apps behave is on the page [Apps](/software/apps/). Every field used here is in the [app set YAML reference](/reference/app-set-yaml/).
+The example is [linkding](https://linkding.link), a bookmark manager: one container, one folder of data, one administrator. How apps behave is on the page [Apps](/software/apps/). Every field used here is in the [set.yaml reference](/reference/app-set-yaml/).
+
+The web UI says app both for the template and for what runs on a machine. Files, routes and tools call the template a **set** (`sets/`, `set.yaml`, `/api/app-sets`), and so does this page, because it works with exactly those.
 
 ## Before you start
 
 - A machine that Proxer manages, here the VM `docs01`.
-- An API token that may write ([API and CLI](/ai/api-and-cli/)). The web UI has no editor for app sets: you write the files on your computer and send them through the API. The page **Apps** then installs apps of the set like any other. An AI agent does the same with the MCP tools `check_app_set` and `save_app_set` ([MCP tools](/ai/mcp-tools/)).
+- An API token that may write ([API and CLI](/ai/api-and-cli/)). The web UI has no editor for sets: you write the files on your computer and send them through the API. The page **Apps** then installs apps of the set like any other. An AI agent does the same with the MCP tools `check_app_set` and `save_app_set` ([MCP tools](/ai/mcp-tools/)).
 - `curl` and `jq` on your computer.
 
 The commands below use these variables:
@@ -26,7 +28,7 @@ J="Content-Type: application/json"
 
 ## Write the files
 
-An app set is a folder with a `set.yaml` and the files it uses, side by side. There are no subfolders. In the workspace it lives under `sets/<id>/<version>/`:
+A set is a folder with a `set.yaml` and the files it uses, side by side. There are no subfolders. In the workspace it lives under `sets/<id>/<version>/`:
 
 <FileTree>
 - sets/
@@ -183,7 +185,7 @@ The check does not know your modules' inputs. Whether `compose-app` accepts what
 
 <Steps>
 
-1. Open <Ui path="Apps" /> and choose **Add app**. The set is on the page **Add an app** with "version 1.0.0". Choose **Choose**.
+1. Open <Ui path="Apps" /> and choose **Add app**. It is on the page **Add an app** with "version 1.0.0". Choose **Choose**.
 
 2. Set **Name** to `Links` (the **ID** becomes `links`), pick `docs01` and leave the settings as they are. **What will happen** lists the modules **Docker Compose app** and **Docker** on `docs01`, the container `linkding` with port `9090:9090`, and one generated password. An error of a module input would be shown here, in red.
 
@@ -204,7 +206,7 @@ machine: docs01
 
 The file holds no answers, because every answer is the default. The run ends with the service checks: those of `compose-app` (all containers run) and the set's own `Health`. If `Health` fails, the log has the line `✘ docs01 · compose-app@links · check: Health: …` with the reason, and the run fails.
 
-<Shot name="apps-pick-set" alt="The page Add an app with the card linkding, version 1.0.0, and the button Choose next to the sets of the hub" caption="A set of the workspace is first in the list and needs no download." />
+<Shot name="apps-pick-set" alt="The page Add an app with the card linkding, version 1.0.0, and the button Choose next to the apps of the hub" caption="An app of the workspace is first in the list and needs no download." />
 
 Then try what the hub asks of every set: start the run a second time (nothing may change), remove the app, and check that the data folder is still there.
 
@@ -324,11 +326,11 @@ Proxer cannot know everything that is private. Read `files` yourself before you 
 curl -s -H "$H" -o linkding-1.1.0.tar.gz "$P/api/app-sets/linkding/archive"
 ```
 
-The archive holds the cleaned files in one folder `linkding/`. Without `?version=` it is the newest version. It is refused only when a file holds a value of the secret store. On the other Proxer, open <Ui path="Building blocks > Modules > Hub" /> and choose **Upload archive**. The set is checked like one from a hub and is that workspace's own set afterwards.
+The archive holds the cleaned files in one folder `linkding/`. Without `?version=` it is the newest version. It is refused only when a file holds a value of the secret store. On the other Proxer, open <Ui path="Apps" />, choose **Add app** and then **Upload archive**. The set is checked like one from a hub and is that workspace's own set afterwards.
 
 ### As a pull request, to the hub
 
-The public hub takes app sets as pull requests on GitHub. Proxer can open one for you:
+The public hub takes apps as pull requests on GitHub. Proxer can open one for you:
 
 <Steps>
 
@@ -369,6 +371,6 @@ The hub checks the pull request with its own tests. What it expects of a set is 
 
 ## Next
 
-- [App set YAML](/reference/app-set-yaml/): every field, the template variables and the limits.
+- [set.yaml](/reference/app-set-yaml/): every field, the template variables and the limits.
 - [Apps](/software/apps/): the database choices, the address and updates in detail.
 - [Write a module](/software/write-a-module/) when the application needs more than `compose-app` does.

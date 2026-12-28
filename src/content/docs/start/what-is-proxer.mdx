@@ -27,7 +27,7 @@ handed to an AI agent, and the UI stays the place where changes are made.
 | Machines | Creates, changes, starts, stops, replaces and destroys VMs and LXC containers on Proxmox. Takes over VMs that exist already. Looks after physical Linux hosts over SSH. |
 | Images | Downloads a cloud image, verifies it, bakes packages into it and turns it into a Proxmox template that machines are cloned from. |
 | Software | Runs modules inside the machines over SSH: Docker, a database, a firewall, a Compose stack. A module checks each step first and changes only what differs. |
-| Apps | Sets up a whole application such as Paperless-ngx from an app set: the modules, its address, its proxy host and its backup. |
+| Apps | Sets up a whole application such as Paperless-ngx: the modules, its address, its proxy host and its backup. |
 | Network | Assigns addresses from subnets, keeps DNS records, proxy hosts and Let's Encrypt certificates on the systems you already run. |
 | Storage and backups | Backs machines up to a Proxmox Backup Server, tests restores, manages datasets and shares on TrueNAS. |
 | Staying healthy | Finds drift, pending updates and known vulnerabilities per machine, asks services whether they answer, and tells you when something fails. |

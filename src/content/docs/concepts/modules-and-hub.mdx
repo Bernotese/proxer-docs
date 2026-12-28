@@ -93,8 +93,8 @@ the steps rely on apt and systemd.
 
 Some things belong on every machine: the guest agent, the time zone, unattended upgrades, hardened SSH. The
 **baseline** is a list of modules with their values, in `baseline.yaml`, that every machine gets before its
-own modules. It is empty in a new workspace; the setup at the first login offers the set **Base setup** from
-the hub for it.
+own modules. It is empty in a new workspace; the setup at the first login offers the **Base setup** from
+the hub for it, and so does a button at the baseline on the Modules page.
 
 What a machine gets is the baseline's list plus its own list, and nothing else. No software is configured
 outside of modules. A machine can opt out of the baseline, and when a machine lists a baseline module itself,
@@ -113,7 +113,7 @@ data of an application usually stays.
 Proxer ships no modules and no images. A new workspace is empty, and everything comes from a **hub**: a
 public repository whose index Proxer reads. The official hub is
 [github.com/Bernotese/proxer-hub](https://github.com/Bernotese/proxer-hub). It holds modules, image
-definitions, sets (named lists of modules such as the base setup) and app sets (whole applications).
+definitions and apps (whole applications), and it says which modules make up the base setup.
 
 **Installing copies.** When you install a module from the hub, Proxer downloads its archive, checks it
 against the checksum in the index and copies the folder into `modules/` of your workspace, as a commit. From
@@ -144,8 +144,9 @@ access to GitHub. You can add further hubs of your own in the settings; the firs
 
 ## Apps build on modules
 
-An **app set** describes a whole application: which modules it needs, the questions to ask (the domain, the
-admin user), its secrets, how it is published and how it is backed up. Installing one on a machine creates an
-**app**, a file in `apps/`. Under the surface an app is modules with their inputs filled in from your
+An **app** is a finished application on a machine. What it is made from is a template: which modules it needs,
+the questions to ask (the domain, the admin user), its secrets, how it is published and how it is backed up.
+Templates come from the hub or are your own. Choosing one for a machine and answering its questions writes the
+app, a file in `apps/`. The web UI says app for both; files, routes and tools call the template an app set. Under the surface an app is modules with their inputs filled in from your
 answers, so everything on this page holds for apps too. [Apps](/software/apps/) shows the way from the hub to
 a running application.

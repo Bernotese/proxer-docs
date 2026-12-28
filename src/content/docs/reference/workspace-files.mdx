@@ -36,7 +36,7 @@ import { FileTree } from '@astrojs/starlight/components';
   - sets/
     - paperless-ngx/
       - 1.0.0/
-        - set.yaml an app set
+        - set.yaml the template of an app
   - .proxer/ runtime data, not in git
 
 </FileTree>
@@ -102,6 +102,7 @@ modules:
 | `baseline` | boolean | `true` | Run the modules of `baseline.yaml` first. |
 | `imported` | boolean | `false` | Taken over from Proxmox. `image` is not used, and the machine is never replaced. |
 | `appliance` | boolean | empty | A finished system that Proxer does not configure. Follows the image; set by hand only together with `imported`. |
+| `replace_backup` | `off`, `warn`, `block` | empty | **Backup before this VM is replaced**. `warn`, `block` or `off` for this machine, instead of the setting. Empty means the setting. |
 | `dns_names` | list of texts | empty | Further DNS names. A single label gets the zone of each connection, a full name goes to the connection of its zone. |
 
 {/* end generated */}
@@ -711,7 +712,7 @@ The file holds no list of leases. The address of a machine stands in its own fil
 
 ## Apps
 
-`apps/<id>.yaml` is one installation of an app set on a machine.
+`apps/<id>.yaml` is one app: a finished application on a machine. The template it is made from is named in `set`.
 
 ```yaml title="apps/paperless.yaml"
 id: paperless
@@ -729,13 +730,13 @@ address: {name: docs.home.arpa, dns: home-dns, proxy: npm}
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `id` | text | **required** | File name, and the name of the app's module copies. At most 32 characters. |
-| `name` | text | empty | Shown name. Empty means the name of the set. |
-| `set` | text | **required** | Id of the app set. |
-| `version` | text | empty | Version of the set. |
+| `name` | text | empty | Shown name. Empty means the name of the template. |
+| `set` | text | **required** | Id of the template in `sets/`. |
+| `version` | text | empty | Version of the template. |
 | `machine` | text | **required** | Machine the app runs on. Fixed once it is saved. |
-| `values` | map | empty | Answers to the questions of the set. A secret one is a reference such as `vault:<name>`. |
-| `needs` | map | see text | `database` says where the database is, see below. Only when the set asks for one. |
-| `images` | map | empty | Image versions newer than those of the set, image without tag to tag. |
+| `values` | map | empty | Answers to the questions of the template. A secret one is a reference such as `vault:<name>`. |
+| `needs` | map | see text | `database` says where the database is, see below. Only when the template asks for one. |
+| `images` | map | empty | Image versions newer than those of the template, image without tag to tag. |
 | `address` | map | see text | DNS name, proxy host and certificate, see below. |
 
 {/* end generated */}
@@ -749,7 +750,7 @@ Fields of `needs.database`. Fixed once the app is saved:
 | `use` | `bundled`, `existing`, `new` | **required** | `bundled` is a container of the app, `existing` a server Proxer found, `new` one it sets up. |
 | `machine` | text | empty | Machine of the server. For `new`, empty means the machine of the app. |
 | `container` | text | empty | Container of an existing server, when it runs in one. |
-| `engine` | `postgresql`, `mariadb`, `mysql` | empty | Empty means the first one the set works with. |
+| `engine` | `postgresql`, `mariadb`, `mysql` | empty | Empty means the first one the template works with. |
 | `port` | number, 1 to 65535 | empty | Filled in when the app is saved. |
 
 {/* end generated */}
@@ -769,7 +770,7 @@ Fields of `address`:
 
 {/* end generated */}
 
-`sets/<id>/<version>/` holds the app sets themselves, see [`set.yaml`](/reference/app-set-yaml/).
+`sets/<id>/<version>/` holds the templates themselves, see [`set.yaml`](/reference/app-set-yaml/).
 
 ## Hub lock file
 

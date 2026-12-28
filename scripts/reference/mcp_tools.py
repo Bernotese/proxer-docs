@@ -28,13 +28,14 @@ AREAS: list[tuple[str, str]] = [(title, names) for title, names in (
     ("Physical hosts", "list_hosts get_host save_host preview_host delete_host get_host_bootstrap check_host "
                        "forget_host_key get_host_analysis analyze_host import_host_apps"),
     ("Import of Proxmox VMs", "import_candidates import_preview import_vms manage_imported_vm"),
+    ("The whole lab", "get_map get_documentation"),
     ("Images", "list_images image_catalog preview_image save_image delete_image"),
     ("Modules and baseline", "list_modules get_module list_step_types validate_module save_module delete_module "
                              "get_baseline save_baseline get_variables get_usage"),
     ("Hub", "hub_search hub_list hub_refresh hub_updates hub_preview hub_install hub_update hub_remove "
             "hub_install_set hub_app_set_preview hub_install_app_set hub_image_preview hub_add_image "
             "hub_update_image"),
-    ("Apps and app sets", "list_apps get_app get_survey make_survey app_offers preview_app save_app forget_app "
+    ("Apps and their templates", "list_apps get_app get_survey make_survey app_offers preview_app save_app forget_app "
                           "list_app_sets get_app_set check_app_set save_app_set delete_app_set list_running_apps "
                           "draft_app_set share_app_set submit_app_set"),
     ("Runs", "start_job get_job list_jobs cancel_job rerun_job"),
@@ -60,7 +61,7 @@ AREAS: list[tuple[str, str]] = [(title, names) for title, names in (
     ("Secrets", "list_secrets get_secret reveal_secret put_secret delete_secret generate_secret list_secret_envs "
                 "secrets_usage secrets_audit list_secret_approvals approve_secret_use revoke_secret_approval "
                 "list_discord_webhooks test_discord_webhook"),
-    ("Workspace, history and settings", "list_files read_file history get_commit pending_commits get_git_remote "
+    ("Workspace, history and settings", "list_files read_file history get_commit preview_restore restore_file pending_commits get_git_remote "
                                         "test_git_remote sync_git_remote new_git_remote_key "
                                         "forget_git_remote_host_keys get_settings save_settings "
                                         "list_notification_events get_logs get_audit_log"),

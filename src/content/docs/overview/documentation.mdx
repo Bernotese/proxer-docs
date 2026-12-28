@@ -1,0 +1,62 @@
+---
+title: Documentation of your lab
+description: Let Proxer write your homelab down as linked Markdown notes, open them in Obsidian, keep your own notes next to them, and know what is left out.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">Proxer writes your homelab down as linked notes: an overview with a diagram of what depends on what, and one page for each machine, app, external service, subnet and job. After this page the notes are in your Obsidian vault and you know what they hold and what they leave out.</p>
+
+Open <Ui path="Overview > Documentation" />. The page shows every note as it will be. **Download ZIP** gives you all of them as Markdown files. They are made for [Obsidian](https://obsidian.md), and any other program that reads Markdown can open them.
+
+<Shot name="documentation" alt="The page Documentation with the list of pages on the left, the note of one machine on the right and the button Download ZIP" caption="Each note is shown as it will be in the ZIP." />
+
+## Open the notes in Obsidian
+
+<Steps>
+
+1. Choose **Download ZIP** and unpack it. It holds one folder, `Homelab`.
+
+2. Move `Homelab` to the top of your vault. Without a vault, make an empty folder, move `Homelab` into it and choose **Open folder as vault** in Obsidian.
+
+3. Open `Homelab/Overview`. The links lead to the other pages, and Obsidian draws the diagram.
+
+</Steps>
+
+For a newer version, delete the folder `Homelab` in your vault and put the new one in its place.
+
+## Keep your own notes
+
+Everything in `Homelab` is replaced with the next version, so your own notes belong outside of it. Each page links to a note of yours, such as `Homelab notes/Machines/web01`. Proxer never writes that note. Obsidian creates it when you click the link, and it stays connected to the page.
+
+## What the notes hold
+
+The pages come from what is saved in Proxer, not from what runs.
+
+- A machine or app that is not rolled out yet says so on its page.
+- Whether something runs, answers or has updates is not in the notes. For that, use the [map](/overview/map/).
+- The time they were made is not in them. Without a change in Proxer you get the same files again, byte for byte. The one exception is a new address from DHCP, which can change the machine a DNS record or proxy host leads to.
+- An address from DHCP is not written down, only that it comes from DHCP.
+
+Left out on purpose: secrets, the inputs of modules, the answers given to an app, the commands and URLs of job steps, and webhook addresses.
+
+## When a page is held back
+
+A page is held back when a text on it, such as a description, holds a value of the [secret store](/software/secrets/). It is then missing in the ZIP too. The page **Documentation** lists it with the name of the secret. Take the value out of the text, and the page is written again.
+
+:::caution
+Proxer can only find values it knows. A password that is not in the secret store and stands in a description goes into the notes. Read the pages before you share them.
+:::
+
+## Limits
+
+- Accounts and tokens that are limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) cannot open the documentation, because it is about everything.
+- In Proxer the diagram is shown as its source text. Obsidian draws it.
+
+Over the API it is `GET /api/documentation` (`?text=true` for the texts, `?page=` for one page) and `GET /api/documentation/zip`. An agent uses the MCP tool `get_documentation`.
+
+## Next
+
+- [The map](/overview/map/): the live picture of the same lab
+- [The workspace](/concepts/workspace/): the files the notes are written from

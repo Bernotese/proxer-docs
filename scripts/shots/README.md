@@ -64,7 +64,7 @@ when a picture failed. Look at every new picture before you commit it.
 | `shots.yaml` | One entry per picture: the page, the steps before it, the part to cut out |
 | `shots.mjs` | Starts the demo, opens the pages, writes `<name>-light.png` and `<name>-dark.png` |
 | `demo.py` | The demo: Proxer with stand-ins for everything outside, one state per scene |
-| `seed_main.py` | The sample data of the scenes `main`, `changes`, `replace` and `guide` |
+| `seed_main.py` | The sample data of the scenes `main`, `changes`, `replace`, `guide` and `lab` |
 | `installer-form.sh` | The settings form of the installer in a terminal, with stand-ins for the commands of the host |
 
 ### Scenes
@@ -79,6 +79,7 @@ when a picture failed. Look at every new picture before you commit it.
 | `changes` | As `main`, with saved changes that are not rolled out |
 | `replace` | As `main`, with a machine that would have to be rebuilt |
 | `guide` | As `main`, in the middle of the guided backup set-up |
+| `lab` | As `main`, with two more apps and without failures: the map and the documentation of the lab |
 
 ### Fields of an entry
 

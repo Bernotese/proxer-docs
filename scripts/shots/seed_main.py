@@ -1,4 +1,4 @@
-"""The sample data of the scenes with a whole homelab (main, changes, replace, guide), written through the API of
+"""The sample data of the scenes with a whole homelab (main, changes, replace, guide, lab), written through the API of
 Proxer. What a check or a scan would have to go out for is put into the state files of the workspace."""
 from __future__ import annotations
 
@@ -29,6 +29,26 @@ def linkding(d: ModuleType, folder: Path) -> None:
         f = folder / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body.split("\n", 1)[1].split("```", 1)[0])
+
+
+def lab(s, d: ModuleType, survey: dict) -> None:  # noqa: ANN001
+    """What the scene lab has on top: two more apps, an address that is only watched, and every connection answers."""
+    from proxer.connectionchecks import heard, target_of
+    store = d.store
+    s.vm("photos01", description="Photos", cores=4, memory_mb=8192, disk={"size_gb": 64}, tags=["apps"], modules=[{"id": "docker"}])
+    s.run("apply", "photos01")
+    s.run("configure", "photos01")
+    survey["photos01"] = {**survey["docs01"]}
+    store.save_survey(survey)
+    s.post("/api/hub/app-sets/immich/install", {"version": "1.0.0", "replace": False})
+    for ident, name, kind, machine, values in (("immich", "Immich", "immich", "photos01", {"photos": "nas:nas:/mnt/tank/photos"}), ("linkding", "linkding", "linkding", "web01", {})):
+        s.post("/api/apps", {"app": {"id": ident, "name": name, "set": kind, "version": "1.0.0", "machine": machine, "values": values,
+                                     "address": {"name": {"immich": "pictures", "linkding": "links"}[ident] + ".home.arpa", "dns": "dns", "proxy": "npm", "certificate": "certs/home"}}, "install_modules": True})
+        s.run("app-install", ident)
+    s.put("/api/integrations/router", id="router", name="Router", type="web", endpoint="http://10.0.0.1", config={})
+    s.run("deploy")
+    for i in store.list_integrations():
+        heard(store, i, None, target=target_of(store, i))
 
 
 def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long list on purpose
@@ -184,8 +204,9 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
     store.save_survey(survey)
     s.post("/api/hub/app-sets/paperless-ngx/install", {"version": "1.0.0", "replace": False})
     if with_docs and scene != "replace":
+        database = {"use": "existing", "machine": "db01", "engine": "postgresql"} if scene == "lab" else {"use": "bundled"}
         s.post("/api/apps", {"app": {"id": "paperless", "name": "Paperless-ngx", "set": "paperless-ngx", "version": "1.0.0", "machine": "docs01", "values": {"timezone": "Europe/Berlin"},
-                                     "needs": {"database": {"use": "bundled"}}, "address": {"name": "docs.home.arpa", "dns": "dns", "proxy": "npm", "certificate": "certs/home"}}, "install_modules": True})
+                                     "needs": {"database": database}, "address": {"name": "docs.home.arpa", "dns": "dns", "proxy": "npm", "certificate": "certs/home"}}, "install_modules": True})
         s.run("app-install", "paperless")
 
     # --- backups -----------------------------------------------------------------------------------------------------
@@ -259,10 +280,11 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
         81, 9, last_attempt=now - 5 * HOUR, result="failed", error="Certbot failed to authenticate some domains: the TXT record _acme-challenge.old.example.org was not found")})
 
     # --- the service checks of the last day ------------------------------------------------------------------------------------
-    d.World.down = {("web01", "curl")}
-    if with_docs:
-        d.World.down |= {("docs01", "docs.home.arpa")}
-    s.run("service-check", fails=True)
+    if scene == "lab":
+        lab(s, d, survey)
+    else:
+        d.World.down = {("web01", "curl")} | ({("docs01", "docs.home.arpa")} if with_docs else set())
+    s.run("service-check", fails=scene != "lab")
     b, end = 900, int(now // 900 * 900)
     for f in (state / "service-checks").glob("*.json"):
         x = json.loads(f.read_text())

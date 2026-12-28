@@ -33,15 +33,15 @@ If the page shows **Set an admin password** in place of the form, no password is
 
 A new [workspace](/concepts/workspace/) is empty: Proxer ships no modules and no images. Both come from the [hub](/software/hub/), the public catalog Proxer installs from. The dialog offers the minimum for a first machine.
 
-<Shot name="first-login-setup" alt="The dialog Set up this workspace with the set Base setup and its seven modules, the list of images with the newest Ubuntu selected, and the button Install the set and add the image" caption="The dialog appears at the first login of an admin or operator, while the workspace has no module and no image." />
+<Shot name="first-login-setup" alt="The dialog Set up this workspace with the Base setup and its seven modules, the list of images with the newest Ubuntu selected, and the button Install it and add the image" caption="The dialog appears at the first login of an admin or operator, while the workspace has no module and no image." />
 
 <Steps>
 
-1. Keep the set **Base setup**. It holds what every machine should have: `disks`, `qemu-guest-agent`, `timezone`, `apt`, `unattended-upgrades`, `ssh-hardening` and `journald`.
+1. Keep the **Base setup**. It holds what every machine should have: `disks`, `qemu-guest-agent`, `timezone`, `apt`, `unattended-upgrades`, `ssh-hardening` and `journald`.
 
 2. Pick an image. The newest Ubuntu is preselected. **No image now** skips this part.
 
-3. Choose **Install the set and add the image**.
+3. Choose **Install it and add the image**.
 
    The dialog reports what was done and offers **Open Images** for the next step.
 
@@ -51,14 +51,14 @@ What this writes, each part as one commit in the workspace:
 
 | What | Where |
 |------|-------|
-| The modules of the set | `modules/<id>/`, with their versions recorded in `hub.lock.yaml` |
+| The modules of the base setup | `modules/<id>/`, with their versions recorded in `hub.lock.yaml` |
 | The same modules as the baseline | `baseline.yaml`. The baseline is the list of modules that every machine gets. |
 | The image definition | `images/<id>.yaml`, for example `images/ubuntu-26.04.yaml` |
 | The default image, if none was set | `default_image` in `proxer.yaml` |
 
 Nothing happens on Proxmox yet. An image definition is a description: where the cloud image is and how to prepare it. The template is made when you [build the image](/setup/first-image/).
 
-**Not now** closes the dialog for this browser. It never appears in a workspace that already has a module or an image. Everything it offers stays available under <Ui path="Building blocks > Modules > Hub" /> and under **From the hub** on <Ui path="Machines > Images" />.
+**Not now** closes the dialog for this browser. It never appears in a workspace that already has a module or an image. Everything it offers stays available: the base setup with **Add the base setup** at the baseline on <Ui path="Building blocks > Modules" />, the images under **From the hub** on <Ui path="Machines > Images" />.
 
 ## Check the Proxmox connection
 
@@ -170,7 +170,7 @@ More accounts, roles and a login provider: [Users and login](/setup/users-and-lo
 | The browser cannot reach the address | The container has another address (DHCP), or the service is down. | `pct exec <ctid> -- hostname -I` shows the address, `pct exec <ctid> -- systemctl status proxer` the service. |
 | The password is refused | A typing error, or the password was lost. The installer does not keep it. | Set a new one: `pct exec <ctid> -- proxer passwd`. |
 | The login says it is locked | 5 wrong passwords from your address. | Wait 15 minutes, or set the password of `admin` again. |
-| The dialog **Set up this workspace** does not appear | The hub could not be read, the workspace already has a module or an image, or the dialog was closed in this browser before. | Open <Ui path="Building blocks > Modules > Hub" /> and install the set **Base setup** there. |
+| The dialog **Set up this workspace** does not appear | The hub could not be read, the workspace already has a module or an image, or the dialog was closed in this browser before. | Open <Ui path="Building blocks > Modules" /> and choose **Add the base setup** at the baseline. |
 | The side bar says **Proxmox unreachable** | The Proxmox API does not answer at the endpoint, or its certificate does not match the pinned CA. | The line shows the error when you point at it. Check the address, then `proxer trust` in the container. |
 | A check says 403, or Proxmox refuses an action later | The token lacks a privilege, or a storage is not covered by the role. | On the host: `bash proxer.sh --fix-permissions <ctid>`. |
 | **Shared storage mounted at** warns | The mount is missing or `snippets` is not writable. | Run the installer again on the host. It adds the mount and fixes the owner. |

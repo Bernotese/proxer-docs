@@ -42,7 +42,7 @@ disk and survive a restart.
 | Proxmox VE | REST API over HTTPS | An API token of the user `proxer@pve`, with a role that holds only the privileges the engine needs. The token is bound to one endpoint and the certificate is checked against the pinned CA of the cluster. |
 | Machines | SSH | Proxer's own ed25519 key, which is put on every machine it creates. Steps run as root, through `sudo` when the login user is not root. No agent is installed for Proxer. |
 | Connections | The API of each system | A token or password from the secret store. Pi-hole, AdGuard Home, Technitium, UniFi and Cloudflare for DNS, Nginx Proxy Manager for proxy hosts, TrueNAS for shares, Proxmox Backup Server for backups. |
-| The hub | HTTPS, read only | Nothing. The hub is a public index of modules, images and app sets. |
+| The hub | HTTPS, read only | Nothing. The hub is a public index of modules, apps and images. |
 | A private git repository | SSH, push only | A key pair of its own. Optional; Proxer never pulls from it. |
 | Notification channels | HTTPS or SMTP | Discord, ntfy, a mail server or a webhook. |
 

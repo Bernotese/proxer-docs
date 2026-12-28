@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.24.0 (5e41bed). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.25.0 (081308f). Do not edit. */}
 
-Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope can use: 107 with `read`, 182 with `write`, 193 with `admin` and 16 with `secrets`.
+Proxer 0.25.0 has **197 tools**. `tools/list` shows a token the tools its scope can use: 106 with `read`, 186 with `write`, 197 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -96,6 +96,13 @@ Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 | `import_vms` | `write` | changes | Import VMs into the spec (`vms/<name>.yaml`, one commit), linked by VM ID. Needs `confirm: true`. |
 | `manage_imported_vm` | `admin` | removes or overwrites | Hand an imported VM over to Proxer: adds the 'proxer' tag to the VM on Proxmox. Needs `confirm: true`. |
 
+### The whole lab
+
+| Tool | Scope | Effect | What it does |
+|---|---|---|---|
+| `get_map` | `read` | reads | The lab as a map: parts (nodes, machines, apps, database servers, external services), connections between them (from needs to; kind runs-on, database, proxy, dns, nas; backup = where it is backed up) and the state of each part (ok, busy, warn, bad, off, none = not known or not there yet) from what was found last; no check is started. |
+| `get_documentation` | `read` | reads | The homelab as notes for Obsidian (Markdown), made from the workspace. |
+
 ### Images
 
 | Tool | Scope | Effect | What it does |
@@ -125,42 +132,42 @@ Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
-| `hub_search` | `read` | reads | Find something in the hub without loading all of it: modules, images, sets of modules and app sets whose id, name, description or category has every word of q. |
-| `hub_list` | `read` | reads | The whole hub at once: every module, image, set of modules and app set (`app_sets`) with all its details, what is installed here (state hub, modified or own) and which updates are available, and the hub sources. |
+| `hub_search` | `read` | reads | Find something in the hub without loading all of it. |
+| `hub_list` | `read` | reads | The whole hub at once: every module, app (`app_sets`), image and set of modules with all its details, what is installed here (state hub, modified or own) and which updates are available, and the hub sources. |
 | `hub_refresh` | `read` | reads | Fetch the index of every hub source now (network), then return the catalog like `hub_list`. |
-| `hub_updates` | `read` | reads | Installed modules, images and app sets the hub has a newer version of. |
+| `hub_updates` | `read` | reads | Installed modules, images and apps the hub has a newer version of. |
 | `hub_preview` | `read` | reads | A module version of the hub before installing it: inputs, steps, every shell line it runs, the diff of each file against the installed module, and missing requirements. |
 | `hub_install` | `write` | changes | Install a module from the hub into the workspace (`modules/<id>/`, one commit). |
 | `hub_update` | `write` | removes or overwrites | Update an installed hub module (default: to the newest version this Proxer can run). |
 | `hub_remove` | `write` | removes or overwrites | Remove a module from the workspace. |
 | `hub_install_set` | `write` | changes | Install a set of the hub: all of its modules (one commit). |
-| `hub_app_set_preview` | `read` | reads | An app set of the hub before installing it: questions, modules, files, the containers it starts with their risks. |
-| `hub_install_app_set` | `write` | removes or overwrites | Put a version of an app set (default: the newest) into the workspace, next to the versions there. |
+| `hub_app_set_preview` | `read` | reads | An app of the hub before setting it up: questions, modules, files, the containers it starts with their risks. |
+| `hub_install_app_set` | `write` | removes or overwrites | Get a version of an app (default: the newest) from the hub into the workspace, next to the versions there. |
 | `hub_image_preview` | `read` | reads | An image of the hub before adding it, and the diff against the one in the workspace. |
 | `hub_add_image` | `write` | changes | Add an image definition from the hub to the workspace (one commit). |
 | `hub_update_image` | `write` | removes or overwrites | Take the newer definition of an image from the hub. |
 
-### Apps and app sets
+### Apps and their templates
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
-| `list_apps` | `read` | reads | The apps (an app set on a machine). |
+| `list_apps` | `read` | reads | The apps on the machines: their file, modules, status of their service checks (ok, failed, unknown, none), problem, update (a newer version that is here), last run. |
 | `get_app` | `read` | reads | One app, as in `list_apps`. |
 | `get_survey` | `read` | reads | What the last look at each machine found: Docker with free space, database servers (installed or in a container), disks and mounted shares. |
 | `make_survey` | `write` | changes | Look at the machines now (read-only, over SSH, some seconds). |
-| `app_offers` | `write` | reads | What an app of this set can use of what is there: machines (the best first), database servers, places for its data, each with ok and notes. |
+| `app_offers` | `write` | reads | What an app (set: the id of its template) can use of what is there: machines (the best first), database servers, places for its data, each with ok and notes. |
 | `preview_app` | `read` | reads | What saving and installing an app means, without changing anything. |
 | `save_app` | `write` | removes or overwrites | Create or change an app (`apps/<id>.yaml`, committed). |
 | `forget_app` | `write` | removes or overwrites | Take an app out of the workspace only: what it set up keeps running and Proxer no longer looks after it. |
-| `list_app_sets` | `read` | reads | The app sets of the workspace, every version, with the apps made from each. |
-| `get_app_set` | `read` | reads | One app set: its questions (`set.ask`), modules, files and versions. |
-| `check_app_set` | `read` | reads | Check a set you wrote; saves nothing. |
-| `save_app_set` | `write` | removes or overwrites | Write a version of a set (`sets/<id>/<version>/`, committed): `set.yaml` as yaml text or as spec, and its other files `{name: text}`. |
-| `delete_app_set` | `write` | removes or overwrites | Remove one version of a set; refused while an app uses it. |
-| `list_running_apps` | `write` | changes | What runs in Docker on a machine Proxer manages (compose projects, single containers), to make a set from it. |
-| `draft_app_set` | `write` | changes | Make a set from a compose file (compose, env), or from what runs on a machine (machine, app). |
-| `share_app_set` | `read` | reads | What would become public if this set was given to others. |
-| `submit_app_set` | `admin` | removes or overwrites | Open a public pull request with the set at the hub on GitHub. |
+| `list_app_sets` | `read` | reads | The templates of apps in the workspace, every version, with the apps set up from each. |
+| `get_app_set` | `read` | reads | The template of an app: its questions (`set.ask`), modules, files and versions. |
+| `check_app_set` | `read` | reads | Check a template you wrote; saves nothing. |
+| `save_app_set` | `write` | removes or overwrites | Write a version of an app's template (`sets/<id>/<version>/`, committed): `set.yaml` as yaml text or as spec, and its other files `{name: text}`. |
+| `delete_app_set` | `write` | removes or overwrites | Remove one version of an app's template; refused while an app uses it. |
+| `list_running_apps` | `write` | changes | What runs in Docker on a machine Proxer manages (compose projects, single containers), to make a template from it. |
+| `draft_app_set` | `write` | changes | Make the template of an app from a compose file (compose, env), or from what runs on a machine (machine, app). |
+| `share_app_set` | `read` | reads | What would become public if this template was given to others. |
+| `submit_app_set` | `admin` | removes or overwrites | Open a public pull request with the app at the hub on GitHub. |
 
 ### Runs
 
@@ -328,6 +335,8 @@ Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 | `read_file` | `read` | reads | One workspace file as text, by its path from `list_files`. |
 | `history` | `read` | reads | The last commits of the workspace (every spec change is one). |
 | `get_commit` | `read` | reads | One commit of the workspace (id from history): its files with a diff each and the runs that started from this state. |
+| `preview_restore` | `read` | reads | What bringing one file back to its version of a commit would do, without doing it. |
+| `restore_file` | `write` | removes or overwrites | Bring one file back to its version of a commit (ids from history; look at `preview_restore` first). |
 | `pending_commits` | `read` | reads | Changes saved in the workspace that git could not commit yet (normally empty). |
 | `get_git_remote` | `read` | reads | The mirror of the workspace in a private git repository: address, Proxer's public key, last push, commits not pushed yet, last error. |
 | `test_git_remote` | `admin` | reads | Can the git remote be reached and does it take Proxer's key? |
@@ -350,8 +359,8 @@ Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 | `machines` | Create, change, power, remove and replace VMs; drift |
 | `addresses` | Subnets, free addresses for machines, reservations |
 | `software` | Modules, baseline, searching the hub, writing a module |
-| `apps` | App sets and apps: install, change, remove, write a set |
-| `contribute` | Bring a module or an app set you wrote into the hub |
+| `apps` | Apps: install, take over what runs, change, remove, write one |
+| `contribute` | Bring a module or an app you wrote into the hub |
 | `images` | OS images: add, build, update |
 | `runs` | Start a run, wait for it, read its result |
 | `updates` | Update checks, vulnerabilities, staged upgrades |
@@ -377,11 +386,11 @@ Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 
 ## Routes without a tool
 
-48 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+50 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
 
 | Reason | Routes |
 |---|---|
-| Accounts and access are managed by a person (UI or CLI), so that an agent cannot give itself rights | `GET /api/users`<br />`POST /api/users`<br />`PUT /api/users/{name}`<br />`DELETE /api/users/{name}`<br />`GET /api/tokens`<br />`POST /api/tokens`<br />`PUT /api/tokens/{name}`<br />`DELETE /api/tokens/{name}`<br />`GET /api/machine-groups`<br />`PUT /api/machine-groups/{group_id}`<br />`DELETE /api/machine-groups/{group_id}`<br />`POST /api/machine-groups/limit`<br />`GET /api/oidc`<br />`PUT /api/oidc`<br />`POST /api/oidc/test`<br />`DELETE /api/oidc`<br />`GET /api/secret-envs/subjects`<br />`POST /api/secret-envs`<br />`PUT /api/secret-envs/{env_id}`<br />`DELETE /api/secret-envs/{env_id}`<br />`POST /api/job-defs/{job_id}/token`<br />`DELETE /api/job-defs/{job_id}/token` |
+| Accounts and access are managed by a person (UI or CLI), so that an agent cannot give itself rights | `GET /api/users`<br />`POST /api/users`<br />`PUT /api/users/{name}`<br />`DELETE /api/users/{name}`<br />`GET /api/tokens`<br />`POST /api/tokens`<br />`PUT /api/tokens/{name}`<br />`DELETE /api/tokens/{name}`<br />`GET /api/machine-groups`<br />`PUT /api/machine-groups/{group_id}`<br />`DELETE /api/machine-groups/{group_id}`<br />`POST /api/machine-groups/limit`<br />`GET /api/oidc`<br />`PUT /api/oidc`<br />`POST /api/oidc/test`<br />`DELETE /api/oidc`<br />`GET /api/secret-envs/subjects`<br />`GET /api/secret-envs/{env_id}/uses`<br />`POST /api/secret-envs`<br />`PUT /api/secret-envs/{env_id}`<br />`DELETE /api/secret-envs/{env_id}`<br />`POST /api/job-defs/{job_id}/token`<br />`DELETE /api/job-defs/{job_id}/token` |
 | Logging in and out is for browsers; an agent authenticates with its API token | `GET /api/auth/status`<br />`POST /api/auth/login`<br />`POST /api/auth/logout`<br />`POST /api/auth/password`<br />`GET /api/auth/oidc/login`<br />`GET /api/auth/oidc/callback` |
 | A deletion is approved or rejected by a person in the web UI, never by an agent | `POST /api/deletions/{deletion_id}/approve`<br />`POST /api/deletions/{deletion_id}/reject` |
 | An update of Proxer itself is started and watched by a person in the web UI; `proxer_update_check` says whether there is one | `POST /api/update/start`<br />`GET /api/update/run` |
@@ -391,6 +400,7 @@ Proxer 0.24.0 has **193 tools**. `tools/list` shows a token the tools its scope 
 | A live stream; `get_job` with wait follows a run | `GET /api/jobs/{job_id}/stream` |
 | Called by other systems with a job's trigger token; `run_job_def` starts a job | `POST /api/hooks/jobs/{job_id}` |
 | Takes an archive file; `save_module` and `save_app_set` write from text | `POST /api/hub/upload` |
+| An archive file for a person; `get_documentation` has the same pages as text | `GET /api/documentation/zip` |
 | An archive file for a person; `share_app_set` has the same files as text | `GET /api/app-sets/{set_id}/archive` |
 | `put_secret` creates entries too | `POST /api/secrets` |
 | `put_secret` with kind url stores a webhook | `POST /api/discord/webhooks` |

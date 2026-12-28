@@ -31,8 +31,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide")
-VERSION = "0.24.0"  # the version the documentation describes
+SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab")
+VERSION = "0.25.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -41,7 +41,7 @@ ap.add_argument("--port", type=int, default=8790)
 args = ap.parse_args()
 BE, SCENE = Path(args.proxer).resolve() / "backend", args.scene
 sys.path[:0] = [str(BE), str(BE / "tests")]
-FULL = SCENE in ("main", "changes", "replace", "guide")
+FULL = SCENE in ("main", "changes", "replace", "guide", "lab")
 GB, HOUR, DAY = 1 << 30, 3600, 86400
 NOW = time.time()
 
@@ -150,8 +150,8 @@ httpx.HTTPTransport.handle_request = lambda self, q: _send(self, q) if q.url.hos
 # --- Proxmox VE -------------------------------------------------------------------------------------------
 from fakepve import FakePVE  # noqa: E402
 
-ADDRESS = {"web01": "10.0.0.21", "db01": "10.0.0.22", "docs01": "10.0.0.23", "dns01": "10.0.0.53", "lab01": "10.0.0.24", "pbs": "10.0.0.50"}
-LOAD = {"web01": (.04, .38, 23.2), "db01": (.11, .63, 23.2), "docs01": (.07, .52, 9.4), "dns01": (.02, .22, 41)}
+ADDRESS = {"web01": "10.0.0.21", "db01": "10.0.0.22", "docs01": "10.0.0.23", "dns01": "10.0.0.53", "lab01": "10.0.0.24", "photos01": "10.0.0.25", "pbs": "10.0.0.50"}
+LOAD = {"web01": (.04, .38, 23.2), "db01": (.11, .63, 23.2), "docs01": (.07, .52, 9.4), "photos01": (.09, .47, 9.4), "dns01": (.02, .22, 41)}
 
 
 class PVE(FakePVE):
@@ -326,7 +326,8 @@ class PBS(FakePBS):
 
 pbs = PBS()
 pbs_crt = pem(["pbs.home.arpa"], 700)[0]
-HOSTS = {"10.0.0.53": dns.transport(), "api.cloudflare.com": cloudflare.transport(), "10.0.0.30": npm.transport(), "10.0.0.50": pbs.transport()}
+HOSTS = {"10.0.0.53": dns.transport(), "api.cloudflare.com": cloudflare.transport(), "10.0.0.30": npm.transport(), "10.0.0.50": pbs.transport(),
+         "10.0.0.1": httpx.MockTransport(lambda q: httpx.Response(200))}
 
 
 def outside(q: httpx.Request) -> httpx.Response:
@@ -403,11 +404,11 @@ SRC = T / "opt/proxer/src"
 (SRC / ".git/config").write_text('[remote "origin"]\n\turl = https://github.com/Bernotese/proxer.git\n')
 (SRC / ".git/HEAD").write_text("4d1f0a7c2b9e" + "0" * 28 + "\n")
 (T / "usr/local/bin/proxer-update").write_text('if [[ -z "${PROXER_VERSION:-}" ]]; then export PROXER_VERSION=latest; fi\n')
-(T / "opt/proxer/rollback-points").write_text("20261214-101502\t0.23.0\t2026-12-14T10:15:02Z\t48300032\n")
-NOTES = {"v0.25.0": ("## Breaking changes\n* The setting `sample_setting` is gone. Remove it from `proxer.yaml` before the update\n\n"
+(T / "opt/proxer/rollback-points").write_text("20261214-101502\t0.24.0\t2026-12-14T10:15:02Z\t48300032\n")
+NOTES = {"v0.26.0": ("## Breaking changes\n* The setting `sample_setting` is gone. Remove it from `proxer.yaml` before the update\n\n"
                      "## What's Changed\n* The list of machines can be sorted by memory\n* A job step can wait for a web page\n"
                      "* Faster checks of modules with many files\n* The hub shows when a module was published\n"),
-         "v0.24.1": "## What's Changed\n* A run that was cancelled keeps its log\n* The update check reads Debian 13 again\n"}
+         "v0.25.1": "## What's Changed\n* A run that was cancelled keeps its log\n* The update check reads Debian 13 again\n"}
 
 
 def github(q: httpx.Request) -> httpx.Response:
@@ -418,7 +419,7 @@ def github(q: httpx.Request) -> httpx.Response:
 uc = main.update_check
 uc.paths = updatecheck.Paths(src=SRC, wrapper=T / "usr/local/bin/proxer-update", rollback_list=T / "opt/proxer/rollback-points", rollback_dir=T / "var/lib/proxer-rollback", data=VAR)
 uc.installed, uc.transport = VERSION, httpx.MockTransport(github)
-uc.run_git = lambda a, cwd: "".join(f"{i:040x}\trefs/tags/{t}\n" for i, t in enumerate(("v0.24.0", *NOTES)))
+uc.run_git = lambda a, cwd: "".join(f"{i:040x}\trefs/tags/{t}\n" for i, t in enumerate((f"v{VERSION}", *NOTES)))
 (T / "wants").mkdir()
 (T / "wants/unit").symlink_to(T / "run")
 main.self_update.spots = selfupdate.Spots(requests=T / "run", state=T / "state", unit=T / "wants/unit")

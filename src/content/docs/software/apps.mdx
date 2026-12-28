@@ -1,17 +1,19 @@
 ---
 title: Apps
-description: Install a finished application such as Paperless-ngx from an app set, give it a database, storage and an address, update it after a backup and remove it.
+description: Install a finished application such as Paperless-ngx, give it a database, storage and an address, update it after a backup and remove it.
 ---
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 import Lamp from '../../../components/Lamp.astro';
 import Ui from '../../../components/Ui.astro';
 
-<p class="lead">An app set describes a finished application: its containers, its questions, its passwords and the modules that set it up. An app is one installation of a set on a machine. This page takes Paperless-ngx from the hub to a running app and covers what you do with it afterwards.</p>
+<p class="lead">An app is a finished application on a machine, made of modules. What it is made from is its template: the containers, the questions, the passwords and the modules that set it up. This page takes Paperless-ngx from the hub to a running app and covers what you do with it afterwards.</p>
 
 ## How an app is stored
 
-A [module](/software/modules/) sets up one thing on a machine. An **app set** combines modules into an application. It is a folder `sets/<id>/<version>/` in the workspace with a `set.yaml` and the files it uses, usually a compose file. An **app** is one file, `apps/<id>.yaml`: the set, its version, the machine and your answers.
+A [module](/software/modules/) sets up one thing on a machine. A **template** combines modules into an application. It is a folder `sets/<id>/<version>/` in the workspace with a `set.yaml` and the files it uses, usually a compose file. It comes from the hub or is your own, and one template can be used for several apps. An **app** is one file, `apps/<id>.yaml`: the template, its version, the machine and your answers.
+
+The web UI says app for both. Files, routes and tools call the template `app-set` or `set`.
 
 ```yaml title="apps/paperless.yaml"
 # Managed by Proxer. Safe to edit by hand; the UI reads this file.
@@ -29,11 +31,11 @@ needs:
     engine: postgresql
 ```
 
-Nothing else is written down. On every run, Proxer works out the modules of the app from the set and the answers:
+Nothing else is written down. On every run, Proxer works out the modules of the app from the template and the answers:
 
 ```mermaid
 flowchart LR
-  S["App set 1.0.0<br/>set.yaml, compose.yaml"] -->|questions, templates| W["Modules<br/>of the app"]
+  S["Template 1.0.0<br/>set.yaml, compose.yaml"] -->|questions, templates| W["Modules<br/>of the app"]
   A["apps/paperless.yaml"] -->|answers| W
   W -->|own| C["compose-app@paperless"]
   W -->|shared| D["docker"]
@@ -44,7 +46,7 @@ flowchart LR
 
 The app's own modules do not appear in the file of the machine, but they run in every rollout, check and drift check of that machine, like the modules of the baseline. The **Modules** tab of the machine lists them under **From apps**. You change them in the app.
 
-The fields of both files are in the [app set YAML reference](/reference/app-set-yaml/).
+The fields of both files are in the [set.yaml reference](/reference/app-set-yaml/).
 
 ## Install Paperless-ngx
 
@@ -54,13 +56,13 @@ You need a machine that Proxer manages and reaches over SSH. For an app with con
 <TabItem label="Web UI">
 <Steps>
 
-1. Open <Ui path="Apps" /> and choose **Add app**. The page **Add an app** lists the app sets of the workspace first, then those the hub has besides.
+1. Open <Ui path="Apps" /> and choose **Add app**. The page **Add an app** lists the apps the workspace has first, then those the hub has besides. **Look inside** on a card shows the modules, files and containers of an app before anything is written.
 
-2. On the card **Paperless-ngx**, choose **Get and choose**. Proxer downloads the set from the [hub](/software/hub/), checks its checksum and commits it to `sets/paperless-ngx/1.0.0/`. No machine is touched. For a set that is in the workspace already, the button is **Choose**.
+2. On the card **Paperless-ngx**, choose **Choose**. Proxer downloads the template from the [hub](/software/hub/), checks its checksum and commits it to `sets/paperless-ngx/1.0.0/`. No machine is touched. For one that is in the workspace already, nothing is downloaded.
 
 3. Fill in the form (see [what the form asks](#what-the-form-asks)). The card **What will happen** on the right follows every change: errors, the modules and where they are set up, the containers with their ports, and the number of passwords Proxer generates. **The file apps/paperless.yaml** shows what is saved.
 
-4. Choose **Save and install**. Proxer installs the modules the set needs and the workspace lacks from the hub (here `docker` and `compose-app`), then makes one commit with `apps/paperless.yaml` and the changed module list of `docs01`. Then it starts the run `app-install` and opens its log.
+4. Choose **Save and install**. Proxer installs the modules the app needs and the workspace lacks from the hub (here `docker` and `compose-app`), then makes one commit with `apps/paperless.yaml` and the changed module list of `docs01`. Then it starts the run `app-install` and opens its log.
 
 5. When the run has finished, open <Ui path="Apps > Paperless-ngx" />. The state is <Lamp tone="ok">answers</Lamp>, and **Open** leads to the application.
 
@@ -68,7 +70,7 @@ You need a machine that Proxer manages and reaches over SSH. For an app with con
 </TabItem>
 <TabItem label="CLI">
 
-The CLI fetches a set and starts the runs. It cannot write the file of an app: save the app in the web UI or through the API, then install it.
+The CLI fetches a template and starts the runs. It cannot write the file of an app: save the app in the web UI or through the API, then install it.
 
 ```bash title="In the Proxer container"
 proxer hub install --app-set paperless-ngx
@@ -106,19 +108,30 @@ curl -s -H "$H" -H "$J" -X POST $P/api/jobs -d '{"action": "app-install", "targe
 
 **Name** is what the web UI shows. **ID** is the name of the file, of the module copies and of the folder for the passwords in the secret store. It has up to 32 lowercase letters, digits and dashes. The ID and the **Machine** are fixed after the first save, because Proxer does not move data.
 
-The list of machines starts with the one that fits best and says what speaks against the others. The facts come from **Look at the machines**: Proxer reads over SSH how much disk space and memory is free, whether Docker runs, which database servers answer and which disks and shares are mounted. It changes nothing, it runs only when you press the button, and it looks at running VMs and containers. A machine nobody has looked at carries the note "Proxer has not looked at this machine yet". The set also names the size a new machine should have (for Paperless-ngx: 2 cores, 4 GB of memory, a disk of 32 GB), and a machine with less than three quarters of that free is marked **too small**.
+The list of machines starts with the one that fits best and says what speaks against the others. The facts come from **Look at the machines**: Proxer reads over SSH how much disk space and memory is free, whether Docker runs, which database servers answer and which disks and shares are mounted. It changes nothing, it runs only when you press the button, and it looks at running VMs and containers. A machine nobody has looked at carries the note "Proxer has not looked at this machine yet". The template also names the size a new machine should have (for Paperless-ngx: 2 cores, 4 GB of memory, a disk of 32 GB), and a machine with less than three quarters of that free is marked **too small**.
+
+### Already on this machine
+
+The card **Already on this machine** appears when the machine has modules of this app in its own list, for example `gitlab-ce` from the time before there was an app for it. With the tick **Make it part of this app**, the app takes them over with their values and passwords. Nothing is installed again.
+
+- A password the app would generate stays the one in use.
+- A value that was set by hand and that the app has no question for is listed, and each needs your tick. Without it nothing is saved.
+- Saving is one commit: the modules leave the list of the machine, the app has them, and the secrets move along. On the machine nothing changes until the next install.
+- A module of the baseline and a module that another app has cannot be taken over. Shared modules such as `docker` stay with the machine.
+
+Only a new app can do this, and only on the machine it is for. Over the API it is `POST /api/apps` with `take_over_modules: true`; the preview lists what moves under `takes_over`.
 
 ### Settings
 
-These are the questions of the set (`ask`), each with its default. Three kinds need a word:
+These are the questions of the template (`ask`), each with its default. Three kinds need a word:
 
 - **A password, key or token** you type in goes to the [secret store](/software/secrets/), never into `apps/<id>.yaml`. To use an entry that is there already, answer with `vault:<name>`; you need read access to it. When you change the app later, an empty field keeps the stored value.
 - **A place for data** (type `storage`) is a select list. *A folder of the app on the machine's disk* is `/opt/stacks/<app>/<question>`. A mounted disk or share of the machine is offered with its free space; Proxer appends a folder named after the app. An NFS share of a [NAS connection](/storage/nas/) is written as `nas:<connection>:<path on the NAS>`; Proxer then mounts it under `/mnt/<app>/<question>` with the module `nfs`. The share has to be open to the machine already, and the user the app runs as needs write access on the NAS.
-- **Passwords the set generates** are not asked at all. The first run creates them in the secret store as `inputs/_app.<id>/<key>`. For Paperless-ngx these are `secret_key`, `admin_password` and `database_password`. Read the first login from there.
+- **Passwords the app generates** are not asked at all. The first run creates them in the secret store as `inputs/_app.<id>/<key>`. For Paperless-ngx these are `secret_key`, `admin_password` and `database_password`. Read the first login from there.
 
 ### Database
 
-A set that needs a database says which choices it allows. The form lists them under **Where its data is kept**, the suggestion first:
+A template that needs a database says which choices it allows. The form lists them under **Where its data is kept**, the suggestion first:
 
 | `use` | In the form | What happens |
 |---|---|---|
@@ -138,7 +151,7 @@ The choice is fixed with the first save. To move an app to another database, rem
 
 ### Address
 
-The card appears when the set says what the application publishes. Leave **DNS name** empty, and the app is reached at the address and port of its machine. Type a name, and Proxer asks your connections what they have for it and suggests the rest:
+The card appears when the template says what the application publishes. Leave **DNS name** empty, and the app is reached at the address and port of its machine. Type a name, and Proxer asks your connections what they have for it and suggests the rest:
 
 | Field | In the file | Meaning |
 |---|---|---|
@@ -185,7 +198,7 @@ The run `app-install` works on the app alone. The other modules of the machine d
 
 </Steps>
 
-The modules of an app build on each other, so the run stops at the first one that fails. The log has the reason, and the run can be repeated: every module checks before it changes. After the modules and their checks have passed, Proxer records the set, its version and the images of the containers in `.proxer/apps-running.json`. That record is what later tells an update from a repair.
+The modules of an app build on each other, so the run stops at the first one that fails. The log has the reason, and the run can be repeated: every module checks before it changes. After the modules and their checks have passed, Proxer records the template, its version and the images of the containers in `.proxer/apps-running.json`. That record is what later tells an update from a repair.
 
 Runs are described in [Runs and history](/automation/runs-and-history/).
 
@@ -194,7 +207,7 @@ Runs are described in [Runs and history](/automation/runs-and-history/).
 An app is set up when it answers, not when its containers have started. Its [service checks](/software/service-checks/) end the install run and are asked again every few minutes. There are three kinds, in the order of the way a request takes:
 
 1. **The modules' own**, for example whether all containers of the compose file run and the page answers on the machine.
-2. **The set's own** (`checks` in `set.yaml`), for example a page only a working application delivers.
+2. **The template's own** (`checks` in `set.yaml`), for example a page only a working application delivers.
 3. **`Address`**, for an app with a DNS name and a proxy. It is asked on the machine of the app and goes straight to the proxy, so it says nothing about DNS. It verifies the certificate when Proxer issued it.
 
 The page of the app starts with a chain: **Address**, **Proxy**, **App**, **Database**, **Machine**, **Node**, **Backup**. Each part says how it is, and the line is cut before a part that is broken. When only `Address` fails, the application is fine and the proxy is the place to look: the chain shows **App** as "answers on its machine" and **Proxy** as "does not get through".
@@ -207,9 +220,9 @@ The page of the app starts with a chain: **Address**, **Proxy**, **App**, **Data
 | <Lamp tone="bad">does not answer since 14:05</Lamp> | A check fails. Hover for the check and its reason. |
 | <Lamp tone="warn">not installed yet</Lamp> | Saved, and no install run has finished. |
 | <Lamp tone="bad">installation failed</Lamp> | The last install run failed before the app ever ran. |
-| <Lamp tone="bad">does not work out</Lamp> | The app has no modules: its set is missing or broken, its machine is gone, or a module is in the machine's own list too. The page says which. |
+| <Lamp tone="bad">does not work out</Lamp> | The app has no modules: its template is missing or broken, its machine is gone, or a module is in the machine's own list too. The page says which. |
 | <Lamp tone="busy">being installed</Lamp> | A run works on it. |
-| <Lamp tone="none">installed, nothing checks it</Lamp> | No module and no set brings a check. |
+| <Lamp tone="none">installed, nothing checks it</Lamp> | No module and no template brings a check. |
 
 An app that does not work out has no modules. The other modules of its machine run as usual.
 
@@ -217,11 +230,25 @@ An app that does not work out has no modules. The other modules of its machine r
 
 **Change** opens the form again. You can change the name, the answers and the address. Saving changes the workspace; the machine follows with the next install. For new answers alone, **Set up again** in the menu of the app starts it: it checks every part and repairs what differs.
 
+## Parts that can be switched off
+
+A template can make a module depend on an answer, for example a router with or without its DHCP server. Change the answer under **Change** and install the app again:
+
+- **Switched on**, the module is set up like the others.
+- **Switched off**, its removal steps run first, with the inputs it was set up with. Then the modules of the app run. What the removal steps leave, usually the data, stays.
+- **What will happen** says so before you save. A module without removal steps is only no longer looked after: what it set up stays on the machine, and the preview says that too.
+- The change is refused while another module on the machine needs the one that would go.
+- A module that the machine or the baseline lists itself stays. Shared modules are never taken off.
+
+What is switched off and still on the machine is remembered until an install has taken it off, also when a run breaks off. A rollout of the machine leaves it there and says so in the log. Removing the app takes it along.
+
+For an API token whose [deletions need approval](/automation/runs-and-history/#approve-a-deletion), such an install waits for it. With the option `delete: false` of `app-install`, what is switched off stays on the machine and nothing waits.
+
 ## Update an app
 
 There are three ways an app gets something newer.
 
-**A newer version of the set.** A version from the hub is installed next to the one you have (<Ui path="Building blocks > Modules > Hub" />, section **App sets**, **Look at 1.1.0**). Apps stay on their version. The list of apps then shows the badge "version 1.1.0 is there", and the page of the app the button **Update to 1.1.0**:
+**A newer version of the app.** When the hub or the workspace has a newer version of the template, the list of apps shows the badge "version 1.1.0 is there", and the page of the app the button **Update to 1.1.0**. A version from the hub is written next to the one you have, and other apps stay on their version. **Look at 1.1.0** on the page **Add an app** shows it beforehand.
 
 <Steps>
 
@@ -233,7 +260,7 @@ There are three ways an app gets something newer.
 
 </Steps>
 
-**A newer image than the set has.** The page [Updates](/machines/updates/) finds newer tags of the images that run. **Take over…** writes the tag to `images` in the file of the app and starts the install:
+**A newer image than the template has.** The page [Updates](/machines/updates/) finds newer tags of the images that run. **Take over…** writes the tag to `images` in the file of the app and starts the install:
 
 ```yaml title="apps/paperless.yaml" {4-5}
 id: paperless
@@ -243,9 +270,9 @@ images:
   ghcr.io/paperless-ngx/paperless-ngx: 3.6.4
 ```
 
-An entry counts only while it is newer than the tag in the set. When the set catches up, the set wins.
+An entry counts only while it is newer than the tag in the template. When the template catches up, the template wins.
 
-**A changed set of your own.** Changing an image in a set without raising its version is an update of every app on that version too.
+**A changed template of your own.** Changing an image in a template without raising its version is an update of every app on that version too.
 
 In all three cases the same rules hold:
 
@@ -290,7 +317,7 @@ A token whose deletions need approval waits for a person before `app-remove` and
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| "the set needs Proxer 0.25.0 or newer" in the preview | The set uses something this release does not have | [Update Proxer](/operate/update/), or take an older version of the set |
+| "the set needs Proxer 0.25.0 or newer" in the preview | The app uses something this release does not have | [Update Proxer](/operate/update/), or take an older version of the app |
 | "docs01 has 'compose-app@paperless' already in its module list" | The machine lists the same copy itself | Take it out of the module list of the machine, or give the app another ID |
 | "needs.database: Proxer has found no such server on db01" | The last look at the machine is old, or the server was down | **Look at the machines**, then choose again |
 | "an LXC container cannot mount NFS shares" | The app's machine is an unprivileged container and an answer names a NAS share | Use a VM, or a folder of the machine |
@@ -299,6 +326,6 @@ A token whose deletions need approval waits for a person before `app-remove` and
 
 ## Next
 
-- [Write an app set](/software/write-an-app-set/) of your own, from nothing or from a compose file.
-- [App set YAML](/reference/app-set-yaml/) for every field of both files.
+- [Write an app of your own](/software/write-an-app-set/), from nothing or from a compose file.
+- [set.yaml](/reference/app-set-yaml/) for every field of both files.
 - [Service checks](/software/service-checks/) for how checks are asked and where their history is.
