@@ -14,7 +14,7 @@ proxer doctor
 journalctl -u proxer -p warning -n 50
 ```
 
-`proxer doctor` changes nothing. It checks the connection to Proxmox, the token and its rights, the storages, the SSH key, the secret store and the backup. A line with `✔` is fine, `!` is a warning, and `✘` has to be fixed. It ends with `Ready to deploy.` or with the number of failed checks.
+`proxer doctor` changes nothing. It checks the connection to Proxmox, the token and its rights, the storages, the SSH key, the secret store and the backup. A line with `✔` is fine, `!` is a warning, and `✘` has to be fixed. It ends with `Ready to roll out.` or with the number of failed checks.
 
 If a run failed, open it under <Ui path="Activity > Runs" />. The log names the machine, the step and the message. Search for that message on this page.
 

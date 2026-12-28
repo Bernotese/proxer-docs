@@ -53,7 +53,7 @@ Add `"target": "web01"` for one machine. `"options": {"vulns": false}` leaves th
 
 Proxer repeats the check on its own when an interval is set. A fresh installation checks every 24 hours. The interval and the switch are on <Ui path="Activity > Checks" /> under **Updates and vulnerabilities**. With a [notification channel](/setup/notifications/), the event **New updates** reports what the last check did not have.
 
-<Shot name="updates-list" alt="The Updates page with four machines: pending packages, one container with an update available, and one machine that needs a reboot" caption="One row per machine. The numbers are from the last check, whose time is in the last column." />
+<Shot name="updates-list" alt="The Updates page with six machines: pending packages, one container with an update available, and one machine that needs a reboot" caption="One row per machine. The numbers are from the last check, whose time is in the last column." />
 
 ### Read the table
 
@@ -170,7 +170,7 @@ The lower part of the Updates page has four cards:
 - **Linux kernel**: kernel findings apart. Only the running kernel counts, so they go away with a reboot into the fixed one.
 - **Findings**: every finding with its ID, package, installed and fixed version, and the machines it is on
 
-<Shot name="updates-vulns" alt="The lower part of the Updates page with the severity tiles, the card Proposed updates with one machine, and the list of findings" caption="Proposed updates are the short way: only the packages that close a known finding." />
+<Shot name="updates-vulns" alt="The lower part of the Updates page with the severity tiles, the card Proposed updates with two machines, and the list of findings" caption="Proposed updates are the short way: only the packages that close a known finding." />
 
 Each finding has a state that says what you can do:
 

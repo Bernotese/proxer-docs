@@ -79,9 +79,9 @@ Use an account of its own for Proxer on each application, with no more than the 
 
    The value is encrypted in the secret store, which is not part of the workspace repository. See [Secrets](/software/secrets/).
 
-2. Open <Ui path="Settings > Connections" /> and choose **+ New connection**.
+2. Open **External services** in the side bar and choose **Connect a service**. Pick what you want to connect, for example **Technitium DNS Server**. The products are grouped by what they are: DNS server, reverse proxy, NAS, backup server, and **Anything else** for an address that is only watched.
 
-3. In the card **Application**, pick the **Type**, enter an **ID** (lowercase letters, digits, dots and dashes; it becomes the file name and cannot be changed later), a **Name** and the **Endpoint**: the address of the API or web interface of the application, such as `http://10.0.0.53:5380`.
+3. In the card **Application**, enter an **ID** (lowercase letters, digits, dots and dashes; it becomes the file name and cannot be changed later), a **Name** and the **Endpoint**: the address of the API or web interface of the application, such as `http://10.0.0.53:5380`.
 
 4. In the card **Credentials**, enter the name of the secret, or pick it with the key button beside the field. For a type that logs in with a user name, enter it too.
 
@@ -91,13 +91,13 @@ Use an account of its own for Proxer on each application, with no more than the 
 
 7. Choose **Test connection**. Proxer logs in at the application and reads something small. Nothing is saved and nothing is changed there. The result appears beside the button.
 
-8. Choose **Create connection**.
+8. Choose **Connect**.
 
    Proxer writes `integrations/<id>.yaml`, commits it and opens the page of the kind: the DNS records, the proxy hosts or the NAS.
 
 </Steps>
 
-<Shot name="connection-new" alt="The page New connection with the cards Application and Credentials filled in for a Technitium DNS server, the card Zone, and a green result beside Test connection" caption="Test connection uses the values on the page, before anything is saved." />
+<Shot name="connection-new" alt="The page Connect Technitium DNS Server with the cards Application and Credentials filled in for a Technitium DNS server, the card Zone, and a green result beside Test connection" caption="Test connection uses the values on the page, before anything is saved." />
 
 For a new DNS connection the tick **A record for every machine, as a step of the job dns-records** is on. With it, Proxer also creates a job that keeps one record per machine in the zone. Take the tick off if you only want to connect the server for now.
 
@@ -105,16 +105,19 @@ Over the API, a connection is created with `PUT /api/integrations/<id>?create=tr
 
 ## Read the state of a connection
 
-<Ui path="Settings > Connections" /> lists every connection with a lamp:
+The page **External services** lists every connection with a lamp, its address, what depends on it (DNS records, proxy hosts, folders, apps, certificates and jobs), whether it is as wanted, and when Proxer last asked it.
 
 | Lamp | Meaning |
 |------|---------|
-| <Lamp tone="ok">reachable</Lamp> | The last test, check or apply reached the application. |
-| <Lamp tone="bad">error</Lamp> | The last one failed. The line below the name says why. |
-| <Lamp tone="none">not checked yet</Lamp> | Nothing has talked to the application since the connection was saved. |
-| <Lamp tone="off">disabled</Lamp> | **Enabled** is off. Runs skip the connection. |
+| <Lamp tone="ok">reachable</Lamp> | The service answered the last time Proxer asked. |
+| <Lamp tone="warn">does not answer, is asked again</Lamp> | One request failed. Proxer asks again after a minute before it calls it an outage. |
+| <Lamp tone="bad">does not answer</Lamp> | Two requests in a row failed. The line names the reason: no answer, refused credentials, refused access, or a certificate that is not trusted. |
+| <Lamp tone="none">not checked yet</Lamp>, <Lamp tone="none">not known</Lamp> | Nothing has asked the service since the connection was saved, or the last answer is too old to say anything about now. |
+| <Lamp tone="off">disabled</Lamp> | **Enabled** is off. Runs skip the connection, and nobody asks it. |
 
-The lamp shows the last contact. Proxer does not ask the application when you open the page. The column **Last check** counts what the last check run found, for example records that are ok, missing, different or in conflict.
+Proxer asks every enabled service in the background, every 5 minutes on a new installation. It logs in and reads something small, and from a NAS it also reads the alerts. Once an hour it makes the same comparison as a check run, so the column **As wanted** shows a new conflict without anybody starting a run. Neither changes anything on the service. A service that refuses the credentials is asked again much less often, because some products lock out an address that keeps failing.
+
+The interval and the switch are on <Ui path="Activity > Checks" /> under **External services**. With a [notification channel](/setup/notifications/), the event **External service: outage, conflict or alert** reports an outage, the recovery, a new conflict and a new alert of the NAS, each once.
 
 **Check DNS**, **Check proxies** and **Check NAS** at the top start a check run over every enabled connection of that kind. A check changes nothing.
 
