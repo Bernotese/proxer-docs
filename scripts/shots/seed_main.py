@@ -13,6 +13,11 @@ HOUR, DAY, GB = 3600, 86400, 1 << 30
 DOCS = Path(__file__).resolve().parents[2] / "src/content/docs"
 
 
+def latest(d: ModuleType, app: str) -> str:
+    """The version of an app in the hub of the demo."""
+    return d.HUB_NEW["app_sets"][app]["latest"]
+
+
 def mosquitto(d: ModuleType) -> dict[str, str]:
     """The module that the page "Write a module" builds, taken from that page."""
     text, out = (DOCS / "software/write-a-module.mdx").read_text(), {}
@@ -40,9 +45,9 @@ def lab(s, d: ModuleType, survey: dict) -> None:  # noqa: ANN001
     s.run("configure", "photos01")
     survey["photos01"] = {**survey["docs01"]}
     store.save_survey(survey)
-    s.post("/api/hub/app-sets/immich/install", {"version": "1.0.0", "replace": False})
+    s.post("/api/hub/app-sets/immich/install", {"version": latest(d, "immich"), "replace": False})
     for ident, name, kind, machine, values in (("immich", "Immich", "immich", "photos01", {"photos": "nas:nas:/mnt/tank/photos"}), ("linkding", "linkding", "linkding", "web01", {})):
-        s.post("/api/apps", {"app": {"id": ident, "name": name, "set": kind, "version": "1.0.0", "machine": machine, "values": values,
+        s.post("/api/apps", {"app": {"id": ident, "name": name, "set": kind, "version": latest(d, kind) if kind == "immich" else "1.0.0", "machine": machine, "values": values,
                                      "address": {"name": {"immich": "pictures", "linkding": "links"}[ident] + ".home.arpa", "dns": "dns", "proxy": "npm", "certificate": "certs/home"}}, "install_modules": True})
         s.run("app-install", ident)
     s.put("/api/integrations/router", id="router", name="Router", type="web", endpoint="http://10.0.0.1", config={})
@@ -226,10 +231,10 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
         survey["docs01"] = look(41, 5400)
     d.main.engine.survey = lambda names: {n: {**survey[n], "asked": time.time()} for n in names if n in survey}
     store.save_survey(survey)
-    s.post("/api/hub/app-sets/paperless-ngx/install", {"version": "1.0.0", "replace": False})
+    s.post("/api/hub/app-sets/paperless-ngx/install", {"version": latest(d, "paperless-ngx"), "replace": False})
     if with_docs and scene != "replace":
         database = {"use": "existing", "machine": "db01", "engine": "postgresql"} if scene == "lab" else {"use": "bundled"}
-        s.post("/api/apps", {"app": {"id": "paperless", "name": "Paperless-ngx", "set": "paperless-ngx", "version": "1.0.0", "machine": "docs01", "values": {"timezone": "Europe/Berlin"},
+        s.post("/api/apps", {"app": {"id": "paperless", "name": "Paperless-ngx", "set": "paperless-ngx", "version": latest(d, "paperless-ngx"), "machine": "docs01", "values": {"timezone": "Europe/Berlin"},
                                      "needs": {"database": database}, "address": {"name": "docs.home.arpa", "dns": "dns", "proxy": "npm", "certificate": "certs/home"}}, "install_modules": True})
         s.run("app-install", "paperless")
 
