@@ -1,0 +1,92 @@
+---
+title: The dashboard
+description: One page with a tile for each of your services, its link and its state. Arrange it, put it on a screen on the wall, and know what its lasting link shows.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">The dashboard is the start page for what runs in your lab: a tile for each service, with its link and whether it answers. After this page it shows what you want in the order you want, also on a screen without a login.</p>
+
+Open **Dashboard** in the side bar. The [Overview](/start/tour/#overview) says what needs you in Proxer. The dashboard is for opening what runs on it.
+
+<Shot name="dashboard" alt="The dashboard with tiles for apps, external services and Proxmox in groups, each with its address and state, and the buttons Edit, Lasting link and Open in a new tab" caption="The tiles make themselves. Each opens its service in a new tab." />
+
+## Where the tiles come from
+
+| Tile | Opens | State |
+|---|---|---|
+| An app | Its address | Its last [service check](/software/service-checks/) |
+| An external service | Its web page | The last [check of the connection](/setup/connections/#read-the-state-of-a-connection) |
+| A proxy host that belongs to no app | Its first domain | None, Proxer does not ask it |
+| Proxmox | Its web interface | Whether it answers |
+| A link of your own | What you entered | None |
+
+A new app shows up by itself, after the tiles that already have a place. What has no web page, such as a watched port, is hidden until you show it. A proxy host with a wildcard name gets no tile.
+
+**Find a service** filters while you type. <kbd>Enter</kbd> opens the first tile that is left.
+
+## Arrange the tiles
+
+Operators and admins can change the dashboard. It is the same for all accounts.
+
+<Steps>
+
+1. Choose **Edit**.
+
+2. Drag a tile to where it belongs, or use **Move earlier** and **Move later** in its menu. The arrows next to the name of a group move the whole group. Type another name to rename it.
+
+3. To change the name, address, description, group, color or icon of a tile, choose **Edit…** in its menu. An empty field keeps what Proxer knows. **Hide** takes a tile off the page.
+
+4. Choose **Save**.
+
+</Steps>
+
+**Add a link** makes a tile for something Proxer does not know. Such a tile has no state. To see whether an address answers, [watch it as an external service](/setup/connections/#watch-an-address) instead: it then has a tile with a state.
+
+Proxer saves only what differs from its own tiles, in [`dashboard.yaml`](/reference/workspace-files/#dashboard) in the workspace:
+
+```yaml title="dashboard.yaml"
+title: Home
+groups: [Documents, Links]
+tiles:
+  - {id: app:paperless, name: Paper, group: Documents}
+  - {id: proxmox, hidden: true}
+  - {id: link:router, name: Router, url: https://10.0.0.1, group: Links}
+```
+
+## Show it on a screen
+
+**Open in a new tab** shows the dashboard alone, with a clock, a button for full screen and one for light or dark. It asks again every 15 seconds and says so when Proxer does not answer. This page needs a login like every other, and a login ends after 12 hours.
+
+For a tablet or a screen on the wall, an admin makes a link that needs no login and does not end:
+
+<Steps>
+
+1. Choose **Lasting link**, then **Make the link**.
+
+2. Copy the address now. Proxer keeps only a hash of its key and cannot show it again.
+
+3. Open the address on the screen.
+
+</Steps>
+
+There is one link at a time. **Make a new link** ends the one before, **Switch off** ends it without a new one. Each screen that shows the old link stops the next time it asks.
+
+:::caution
+Whoever has the address sees the names, addresses and states of your services, without a login. Treat it like a key.
+:::
+
+The link opens nothing else of Proxer. It shows no hidden tile and no details of a failure, and it cannot change anything.
+
+## Limits
+
+- An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) sees the apps on those machines and nothing else, and cannot edit the dashboard.
+- The dashboard starts no check. A state is as old as the last check behind it.
+
+The same answer is `GET /api/dashboard`, and `PUT /api/dashboard` saves `dashboard.yaml`. An agent uses the MCP tools `get_dashboard` and `save_dashboard`. The link can only be made by an admin in the web UI or over the API, see the [API reference](/reference/api/).
+
+## Next
+
+- [The map](/overview/map/): what each service depends on
+- [Connections](/setup/connections/): add a service, or an address to watch

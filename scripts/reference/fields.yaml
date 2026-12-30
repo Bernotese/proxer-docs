@@ -274,6 +274,19 @@ AppAddress:
   target: Where the record points. Empty means the proxy, or the machine when there is none.
   certificate: "Certificate for HTTPS: a secret, `npm:<id or name>`, or `new` in an API request to have one issued."
   access_list: Access list of the proxy, by name.
+Dashboard:
+  title: Title of the page.
+  groups: The groups in their order. A group that is not listed stands after them.
+  tiles: Tiles in their order, each with what differs. A tile that is not listed stands after the listed ones of its group.
+DashboardTile:
+  id: "`app:<id>`, `service:<connection>`, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own."
+  name: Shown name. Required for a link. Empty means the one Proxer knows, as with the next fields.
+  url: Address the tile opens, `http` or `https`. Required for a link.
+  description: Text below the name. Empty shows the address.
+  icon: Name of an icon of the web UI.
+  color: "`blue`, `teal`, `amber`, `purple`, `green`, `red`, `gray`, `pink` or `coral`."
+  group: Group of the tile.
+  hidden: Not shown on the page.
 Settings:
   proxmox_endpoint: "**API endpoint**. Address of the Proxmox API."
   proxmox_insecure: "**Skip certificate verification**. Only used while no CA is pinned (`proxer trust`)."
@@ -292,7 +305,7 @@ Settings:
   drift_interval_min: Minutes between drift checks. 0 is off.
   keep_runs: "**Runs kept**. How many runs are kept with their log."
   keep_output_days: "**Days the output of steps is kept**. 0 keeps it only while the run goes."
-  documentation: "The folder of an Obsidian vault on a machine that Proxer keeps the notes in: `enabled`, `machine` and `path`."
+  documentation: "The Obsidian vault that Proxer keeps the notes in: `enabled`, and `machine` with `path`, or `url` with `branch` and, for a folder in the repository, `path`."
   service_check_interval_min: Minutes between service checks. 0 asks only during runs.
   connection_check_interval_min: Minutes between two questions to each external service. 0 is off. Once an hour the same look compares what is on the service with what is wanted.
   updates_interval_hours: Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 6.

@@ -28,8 +28,9 @@ AREAS: list[tuple[str, str]] = [(title, names) for title, names in (
     ("Physical hosts", "list_hosts get_host save_host preview_host delete_host get_host_bootstrap check_host "
                        "forget_host_key get_host_analysis analyze_host import_host_apps"),
     ("Import of Proxmox VMs", "import_candidates import_preview import_vms manage_imported_vm list_foreign_guests link_appliance get_login_script"),
-    ("The whole lab", "get_map list_states get_documentation get_documentation_folder test_documentation_folder "
-                      "set_documentation_folder write_documentation choose_documentation_version"),
+    ("The whole lab", "get_dashboard save_dashboard get_map list_states get_documentation get_documentation_folder test_documentation_folder "
+                      "set_documentation_folder write_documentation choose_documentation_version "
+                      "new_documentation_key forget_documentation_host_keys"),
     ("Images", "list_images image_catalog preview_image save_image delete_image"),
     ("Modules and baseline", "list_modules get_module list_step_types validate_module save_module delete_module "
                              "get_baseline save_baseline get_variables get_usage"),

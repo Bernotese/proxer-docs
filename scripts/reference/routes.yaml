@@ -5,13 +5,21 @@ service:
   GET /api/info: Version, commit and basic facts about this Proxer.
   GET /api/doctor: The checks of `proxer doctor`.
   GET /api/map: The lab as a map, with `parts`, `connections` between them and `states`. Starts no check.
+  GET /api/dashboard: "The dashboard of the services: `title`, `groups` and `tiles` with their state. Starts no check."
+  PUT /api/dashboard: Replace `dashboard.yaml`.
+  GET /api/dashboard/link: Whether there is a lasting link to the dashboard, since when and by whom.
+  POST /api/dashboard/link: Make the lasting link. The one before ends. The key is in this answer only.
+  DELETE /api/dashboard/link: Switch the lasting link off.
+  GET /api/kiosk: The dashboard for the lasting link. Needs its key in the header `X-Proxer-Kiosk`, no login.
   GET /api/documentation: The homelab as notes for Obsidian. `text=true` adds the texts, `page=` gives one page. Not for accounts limited to machines.
   GET /api/documentation/zip: The same notes as a ZIP.
-  GET /api/documentation/folder: "The folder on a machine the notes are kept in, and what is open there."
-  PUT /api/documentation/folder: Set the machine and the path, switch it on or off.
-  POST /api/documentation/folder/test: Look at a folder. Writes nothing.
+  GET /api/documentation/folder: "The vault the notes are kept in, a folder on a machine or a git repository, and what is open there."
+  PUT /api/documentation/folder: Set the machine and the path, or the git repository, and switch it on or off.
+  POST /api/documentation/folder/test: Look at a folder or a git repository. Writes nothing.
   POST /api/documentation/folder/write: Compare every page now and write what differs.
   POST /api/documentation/folder/choice: Decide about a page you changed or deleted in the folder.
+  POST /api/documentation/folder/key: Make a new key for the git repository of the notes. The old one stops working.
+  DELETE /api/documentation/folder/host-keys: Forget the host key of the git server.
   GET /api/states: "The one state of every machine and app, with the reason and the next step."
   GET /api/needs: What each function needs before it works, and what is missing. The page **Requirements**.
   GET /api/proxmox/check: Connection test against Proxmox.
