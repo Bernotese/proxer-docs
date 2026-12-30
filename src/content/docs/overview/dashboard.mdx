@@ -5,6 +5,7 @@ description: One page with a tile for each of your services, its link and its st
 import { Steps } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 import Ui from '../../../components/Ui.astro';
+import Lamp from '../../../components/Lamp.astro';
 
 <p class="lead">The dashboard is the start page for what runs in your lab: a tile for each service, with its link and whether it answers. After this page it shows what you want in the order you want, also on a screen without a login.</p>
 
@@ -18,11 +19,15 @@ Open **Dashboard** in the side bar. The [Overview](/start/tour/#overview) says w
 |---|---|---|
 | An app | Its address | Its last [service check](/software/service-checks/) |
 | An external service | Its web page | The last [check of the connection](/setup/connections/#read-the-state-of-a-connection) |
-| A proxy host that belongs to no app | Its first domain | None, Proxer does not ask it |
+| A proxy host that belongs to no app | Its first domain | <Lamp tone="none">not watched</Lamp>: Proxer does not ask it |
 | Proxmox | Its web interface | Whether it answers |
 | A link of your own | What you entered | None |
 
 A new app shows up by itself, after the tiles that already have a place. What has no web page, such as a watched port, is hidden until you show it. A proxy host with a wildcard name gets no tile.
+
+The line next to the title sums the states up: **All services answer**, or for example **All 6 watched services answer** when there are tiles without a state. When something is wrong, it names the services that need a look. A tile that does not answer also has a red edge.
+
+To watch a service behind a proxy host, [add its address as an external service](/setup/connections/#watch-an-address).
 
 **Find a service** filters while you type. <kbd>Enter</kbd> opens the first tile that is left.
 
@@ -57,7 +62,9 @@ tiles:
 
 ## Show it on a screen
 
-**Open in a new tab** shows the dashboard alone, with a clock, a button for full screen and one for light or dark. It asks again every 15 seconds and says so when Proxer does not answer. This page needs a login like every other, and a login ends after 12 hours.
+**Open in a new tab** shows the dashboard alone, with a clock, a button for full screen and one for light or dark. Text and tiles grow with the screen, and are larger still with up to 12 tiles, so that they can be read from across the room. It asks again every 15 seconds and says so when Proxer does not answer. This page needs a login like every other, and a login ends after 12 hours.
+
+<Shot name="dashboard-kiosk" alt="The dashboard alone on a wide screen, with a large clock, and tiles with large names and states" caption="On a wall, a tile that does not answer has a red edge." />
 
 For a tablet or a screen on the wall, an admin makes a link that needs no login and does not end:
 
