@@ -176,3 +176,12 @@ PROXER_VERIFY=require bash proxer.sh
 ```
 
 The key is also in the repository of Proxer, in `install/release-signers`.
+
+The git tags are signed with the same key from 0.28.0 on. To check one in a clone of the repository:
+
+```bash title="In a clone of Proxer"
+echo 'release@proxer namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEYqL1EUdnfzHC5UXr8YeAGdt3vD1tZ4CK3F0u0iGEJ3' > proxer-tag-signers
+git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$PWD/proxer-tag-signers" tag -v v0.28.0
+```
+
+It prints the tag, which has to name the version you asked for, and a line `Good "git" signature` with the fingerprint above. The installers do not need this: they check the list of files.

@@ -47,7 +47,7 @@ A runbook has this skeleton (leave a part out only when it is empty):
   longer one with a guess in it.
 - Say what a thing does **not** do when a reader would expect it (for example: a backup of Proxer does not
   contain the disks of the machines).
-- Version: the documentation describes Proxer **0.25**. Write "since 0.21" only where a reader on an older
+- Version: the documentation describes Proxer **0.28**. Write "since 0.21" only where a reader on an older
   version would otherwise be confused; do not narrate history.
 
 ## Depth
@@ -76,7 +76,7 @@ your hand-over notes instead of cutting content.
   verb), **run** (one execution), **job** (a saved definition of runs), **module**, **baseline**, **hub**
   (lower case), **app** and **app set**, **connection** (to an external system; the old word "integration" is
   not used in text), **drift**, **secret**, **approval**, **Proxmox VE** on first mention then **Proxmox**,
-  **web UI** (not "GUI", "frontend", "dashboard" unless the page Overview is meant).
+  **web UI** (not "GUI", "frontend", "dashboard" only for the page of that name).
 - UI elements are **bold**: pages, buttons, fields, tabs, states. Where to find something is written with the
   `<Ui>` component: `<Ui path="Settings > Connections" />`. Keys are `<kbd>`: `<kbd>Ctrl</kbd> <kbd>K</kbd>`.
 - `code` is for what is typed or read literally: commands, file names, paths, field names, values, routes.

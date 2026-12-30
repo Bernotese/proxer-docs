@@ -24,7 +24,7 @@ Open <Ui path="Overview > Documentation" />. The page shows every note as it wil
 
 </Steps>
 
-For a newer version, delete the folder `Homelab` in your vault and put the new one in its place. To skip that step for good, [let Proxer write into the vault](#keep-the-notes-in-a-vault-on-a-machine).
+For a newer version, delete the folder `Homelab` in your vault and put the new one in its place. To skip that step for good, let Proxer keep them up to date: [in a folder on a machine](#keep-the-notes-in-a-vault-on-a-machine) or [in a git repository](#keep-the-notes-in-a-git-repository).
 
 ## Keep the notes in a vault on a machine
 
@@ -38,7 +38,7 @@ Instead of downloading a ZIP after each change, let Proxer write the pages into 
    sudo install -d -o sam -g sam /srv/notes/vault
    ```
 
-2. Open <Ui path="Overview > Documentation" /> and choose **Choose a folder**. Pick the machine and enter the full path.
+2. Open <Ui path="Overview > Documentation" /> and choose **Choose a vault**, then **Folder on a machine**. Pick the machine and enter the full path.
 
 3. Choose **Test**. It looks at the folder and writes nothing.
 
@@ -70,13 +70,21 @@ Another machine or another path starts afresh there. The old folder stays as it 
 
 ### Bring the folder to your devices
 
-**Syncthing.** Install it on the machine and on your devices as [its documentation](https://docs.syncthing.net/intro/getting-started.html) says, and run it on the machine as the account that owns the vault:
+**Syncthing.** The module `syncthing` from the [hub](/software/hub/) sets it up:
 
-```bash title="On the machine"
-sudo systemctl enable --now syncthing@sam.service
-```
+<Steps>
 
-Its web page answers only on the machine itself. From a Linux or macOS computer, open a tunnel with `ssh -N -L 9090:127.0.0.1:8384 sam@machine` and go to `http://localhost:9090`. Share the folder `/srv/notes/vault` with your devices and open it there as a vault in Obsidian. Leave the folder type at **Send & Receive** if you also want your own notes on the machine. The files Proxer writes for a moment begin with `.syncthing.`, which Syncthing never syncs.
+1. Add the module `syncthing` to the machine. Enter the owner of the vault under **Account** and the folder of the vault, `/srv/notes/vault`, under **Folders**. The module makes the folder when it is missing.
+
+2. [Install Syncthing](https://syncthing.net/downloads/) on your device. Copy its device ID (**Actions > Show ID** there) and enter it under **Devices**, as `phone=ABCDEFG-…`.
+
+3. Roll the machine out. Its own device ID is in the output of the step **Folders, devices and settings**. Add it on your device.
+
+4. The device now offers the folder. Accept it, and open it as a vault in Obsidian.
+
+</Steps>
+
+A device you enter can read, change and delete everything in the folder. The files Proxer writes for a moment begin with `.syncthing.`, which Syncthing never syncs. A Syncthing you installed yourself works too, as long as it runs as the account that owns the vault.
 
 **A share of the NAS.** Mount the share on a machine, for example with the module `nfs`, and give Proxer a folder below the mount point, not the mount point itself. When the share is not mounted, that folder is missing and Proxer stops instead of writing to the local disk. On an NFS share, the owner of the folder on the NAS has to be allowed to write from this machine. Your devices open the same folder over SMB or NFS.
 
@@ -93,7 +101,38 @@ ob sync                             # once; `ob sync --continuous` keeps running
 
 To keep it running, start `ob sync --continuous` from a systemd service of that account.
 
-Over the API the folder is `GET` and `PUT /api/documentation/folder`, with `POST` to `.../test`, `.../write` and `.../choice`. The setting is `documentation` in `proxer.yaml`.
+## Keep the notes in a git repository
+
+Without a machine for the vault, Proxer commits the pages to a private git repository. Your devices get them with git, for example with the plugin [Git](https://github.com/Vinzent03/obsidian-git) for Obsidian. It is one or the other, a folder or a repository.
+
+<Steps>
+
+1. Make a private repository on GitHub, GitLab, Forgejo or any server with SSH. It can be empty, or be the vault you already keep in git. Proxer refuses the [mirror of the workspace](/setup/git-remote/).
+
+2. Open <Ui path="Overview > Documentation" />, choose **Choose a vault**, then **Git repository**. Add the public key it shows to the repository as a deploy key with write access.
+
+3. Enter the SSH address, such as `git@github.com:sam/vault.git`, and the branch. When the vault is a folder inside the repository, enter that too.
+
+4. Choose **Test**. It fetches the repository and tries whether the key may push, and changes nothing. Compare the fingerprint of the host key with the one your git server publishes.
+
+5. Choose **Switch on**. Proxer writes the pages.
+
+6. Clone the repository on your devices and open it as a vault in Obsidian. Pull before you write, or let the plugin do it.
+
+</Steps>
+
+[When Proxer writes](#when-proxer-writes) and [what it leaves alone](#what-proxer-leaves-alone) is the same as in a folder. In addition:
+
+- Every update is one commit by `Proxer` that changes only files in `Homelab`.
+- Proxer never overwrites commits. When you pushed in between, it starts again from yours.
+- It creates a branch only in an empty repository.
+- It keeps a copy of the newest commit in `/var/lib/proxer/documentation-git`, which needs about as much space as the vault.
+
+:::caution
+Git keeps old versions. When a page held a secret once, deleting the page is not enough. Change the secret.
+:::
+
+Over the API both kinds of vault are `GET` and `PUT /api/documentation/folder`, with `POST` to `.../test`, `.../write` and `.../choice`. The setting is `documentation` in `proxer.yaml`.
 
 ## Keep your own notes
 

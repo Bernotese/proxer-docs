@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states")
-VERSION = "0.26.0"  # the version the documentation describes
+VERSION = "0.28.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -408,10 +408,11 @@ SRC = T / "opt/proxer/src"
 (SRC / ".git/HEAD").write_text("4d1f0a7c2b9e" + "0" * 28 + "\n")
 (T / "usr/local/bin/proxer-update").write_text('if [[ -z "${PROXER_VERSION:-}" ]]; then export PROXER_VERSION=latest; fi\n')
 (T / "opt/proxer/rollback-points").write_text("20261214-101502\t0.25.0\t2026-12-14T10:15:02Z\t48300032\n")
-NOTES = {"v0.27.0": ("## Breaking changes\n* The setting `sample_setting` is gone. Remove it from `proxer.yaml` before the update\n\n"
+MINOR = int(VERSION.split(".")[1])  # the sample releases are always newer than VERSION
+NOTES = {f"v0.{MINOR + 1}.0": ("## Breaking changes\n* The setting `sample_setting` is gone. Remove it from `proxer.yaml` before the update\n\n"
                      "## What's Changed\n* The list of machines can be sorted by memory\n* A job step can wait for a web page\n"
                      "* Faster checks of modules with many files\n* The hub shows when a module was published\n"),
-         "v0.26.1": "## What's Changed\n* A run that was cancelled keeps its log\n* The update check reads Debian 13 again\n"}
+         f"v0.{MINOR}.1": "## What's Changed\n* A run that was cancelled keeps its log\n* The update check reads Debian 13 again\n"}
 
 
 def github(q: httpx.Request) -> httpx.Response:

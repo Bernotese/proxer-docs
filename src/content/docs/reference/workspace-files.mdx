@@ -12,6 +12,7 @@ import { FileTree } from '@astrojs/starlight/components';
 - workspace/
   - proxer.yaml settings
   - baseline.yaml modules every machine gets
+  - dashboard.yaml what you changed on the dashboard
   - hub.lock.yaml what came from the hub
   - AGENTS.md notes for AI agents, rewritten at every start
   - vms/
@@ -776,6 +777,46 @@ Fields of `address`:
 
 `sets/<id>/<version>/` holds the templates themselves, see [`set.yaml`](/reference/app-set-yaml/).
 
+## Dashboard
+
+`dashboard.yaml` holds what differs from the tiles Proxer makes itself. Without the file the [dashboard](/overview/dashboard/) shows those.
+
+```yaml title="dashboard.yaml"
+title: Home
+groups: [Documents, Links]
+tiles:
+  - {id: app:paperless, name: Paper, group: Documents}
+  - {id: proxmox, hidden: true}
+  - {id: link:router, name: Router, url: https://10.0.0.1, group: Links}
+```
+
+{/* generated: fields:Dashboard */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `title` | text | empty | Title of the page. |
+| `groups` | list of texts | empty | The groups in their order. A group that is not listed stands after them. |
+| `tiles` | list | empty | Tiles in their order, each with what differs. A tile that is not listed stands after the listed ones of its group. |
+
+{/* end generated */}
+
+A tile, an entry of `tiles`:
+
+{/* generated: fields:DashboardTile */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | `app:<id>`, `service:<connection>`, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own. |
+| `name` | text | empty | Shown name. Required for a link. Empty means the one Proxer knows, as with the next fields. |
+| `url` | text | empty | Address the tile opens, `http` or `https`. Required for a link. |
+| `description` | text | empty | Text below the name. Empty shows the address. |
+| `icon` | text | empty | Name of an icon of the web UI. |
+| `color` | text | empty | `blue`, `teal`, `amber`, `purple`, `green`, `red`, `gray`, `pink` or `coral`. |
+| `group` | text | empty | Group of the tile. |
+| `hidden` | boolean | `false` | Not shown on the page. |
+
+{/* end generated */}
+
 ## Hub lock file
 
 `hub.lock.yaml` records what came from a hub. Proxer writes it; do not edit it.
@@ -830,5 +871,7 @@ app_sets:
 | `own-backup.json` | How the last copy of Proxer's own backup went. |
 | `releases.json`, `self-update.json` | The last look for a release, and an update started in the web UI. |
 | `rename.json` | A rename that goes on. |
+| `kiosk.json` | The lasting link to the dashboard, as a hash. |
+| `documentation.json` | What Proxer wrote into the vault, and your choices about pages. |
 | `hub/` | Cache of the hub indexes. |
 | `ssh/` | Known SSH host keys of the machines. |

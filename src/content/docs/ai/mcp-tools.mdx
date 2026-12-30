@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.26.0 (2296dae). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.28.0 (313bec2). Do not edit. */}
 
-Proxer 0.26.0 has **207 tools**. `tools/list` shows a token the tools its scope can use: 111 with `read`, 192 with `write`, 207 with `admin` and 16 with `secrets`.
+Proxer 0.28.0 has **211 tools**. `tools/list` shows a token the tools its scope can use: 112 with `read`, 194 with `write`, 211 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -103,14 +103,18 @@ Proxer 0.26.0 has **207 tools**. `tools/list` shows a token the tools its scope 
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
+| `get_dashboard` | `read` | reads | The dashboard people open their services from: groups and tiles (apps, external services, proxy hosts, Proxmox and links of the user) with url and state. |
+| `save_dashboard` | `write` | removes or overwrites | Replace `dashboard.yaml` (one commit): \{title, groups: [names in order], tiles: [`{id, name, url, description, icon, color, group, hidden}`]\}. |
 | `get_map` | `read` | reads | The lab as a map: parts (nodes, machines, apps, database servers, external services), connections between them (from needs to; kind runs-on, database, proxy, dns, nas; backup = where it is backed up) and the state of each part (ok, busy, warn, bad, off, none = not known or not there yet) from what was found last; no check is started. |
 | `list_states` | `read` | reads | The one state of every machine and app, as the web UI shows it. |
 | `get_documentation` | `read` | reads | The homelab as notes for Obsidian (Markdown), made from the workspace. |
 | `get_documentation_folder` | `read` | reads | Where Proxer writes these pages by itself. |
-| `test_documentation_folder` | `admin` | reads | Look at a folder on a machine and write nothing: does it exist, who owns it, is it a vault, is it empty. |
-| `set_documentation_folder` | `admin` | changes | Write the pages to a folder on a machine after every change, or stop that (`enabled=false`). |
+| `test_documentation_folder` | `admin` | reads | Look at a folder on a machine (machine, path) or at a private git repository (url, branch, maybe path) and write nothing. |
+| `set_documentation_folder` | `admin` | changes | Write the pages to a vault after every change, or stop that (`enabled=false`). |
 | `write_documentation` | `admin` | changes | Write the pages to the folder now and wait for the result. |
 | `choose_documentation_version` | `admin` | changes | For pages that wait: `keep=true` leaves the user's version alone from now on, `keep=false` writes Proxer's version and moves the other one to the archive folder. |
+| `new_documentation_key` | `admin` | removes or overwrites | Replace Proxer's key pair for the git repository of the documentation. Needs `confirm: true`. |
+| `forget_documentation_host_keys` | `admin` | removes or overwrites | Forget the stored SSH host key of the git server of the documentation: the next contact trusts the key it finds. Needs `confirm: true`. |
 
 ### Images
 
@@ -396,17 +400,18 @@ Proxer 0.26.0 has **207 tools**. `tools/list` shows a token the tools its scope 
 
 ## Routes without a tool
 
-54 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+58 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
 
 | Reason | Routes |
 |---|---|
-| Accounts and access are managed by a person (UI or CLI), so that an agent cannot give itself rights | `GET /api/users`<br />`POST /api/users`<br />`PUT /api/users/{name}`<br />`DELETE /api/users/{name}`<br />`GET /api/tokens`<br />`POST /api/tokens`<br />`PUT /api/tokens/{name}`<br />`DELETE /api/tokens/{name}`<br />`GET /api/machine-groups`<br />`PUT /api/machine-groups/{group_id}`<br />`DELETE /api/machine-groups/{group_id}`<br />`POST /api/machine-groups/limit`<br />`GET /api/oidc`<br />`PUT /api/oidc`<br />`POST /api/oidc/test`<br />`DELETE /api/oidc`<br />`GET /api/secret-envs/subjects`<br />`GET /api/secret-envs/{env_id}/uses`<br />`POST /api/secret-envs`<br />`PUT /api/secret-envs/{env_id}`<br />`DELETE /api/secret-envs/{env_id}`<br />`POST /api/job-defs/{job_id}/token`<br />`DELETE /api/job-defs/{job_id}/token` |
+| Accounts and access are managed by a person (UI or CLI), so that an agent cannot give itself rights | `GET /api/users`<br />`POST /api/users`<br />`PUT /api/users/{name}`<br />`DELETE /api/users/{name}`<br />`GET /api/tokens`<br />`POST /api/tokens`<br />`PUT /api/tokens/{name}`<br />`DELETE /api/tokens/{name}`<br />`GET /api/machine-groups`<br />`PUT /api/machine-groups/{group_id}`<br />`DELETE /api/machine-groups/{group_id}`<br />`POST /api/machine-groups/limit`<br />`GET /api/oidc`<br />`PUT /api/oidc`<br />`POST /api/oidc/test`<br />`DELETE /api/oidc`<br />`GET /api/secret-envs/subjects`<br />`GET /api/secret-envs/{env_id}/uses`<br />`POST /api/secret-envs`<br />`PUT /api/secret-envs/{env_id}`<br />`DELETE /api/secret-envs/{env_id}`<br />`POST /api/job-defs/{job_id}/token`<br />`DELETE /api/job-defs/{job_id}/token`<br />`GET /api/dashboard/link`<br />`POST /api/dashboard/link`<br />`DELETE /api/dashboard/link` |
 | Logging in and out is for browsers; an agent authenticates with its API token | `GET /api/auth/status`<br />`POST /api/auth/login`<br />`POST /api/auth/logout`<br />`POST /api/auth/password`<br />`GET /api/auth/oidc/login`<br />`GET /api/auth/oidc/callback` |
 | A deletion is approved or rejected by a person in the web UI, never by an agent | `POST /api/deletions/{deletion_id}/approve`<br />`POST /api/deletions/{deletion_id}/reject` |
 | An update of Proxer itself is started and watched by a person in the web UI; `proxer_update_check` says whether there is one | `POST /api/update/start`<br />`GET /api/update/run` |
 | The configuration of Proxer itself is for a person in the web UI: it decides whom Proxer trusts | `GET /api/own-config`<br />`PUT /api/own-config`<br />`POST /api/own-config/certificate/check`<br />`POST /api/own-config/certificate`<br />`POST /api/own-config/restart` |
 | Notification channels are tested by a person in the UI (page Notifications) | `GET /api/notifications/status`<br />`POST /api/notifications/test` |
 | What a person's form holds before it is saved; an agent keeps its own draft and uses `save_vm` or `save_app` | `GET /api/drafts`<br />`GET /api/drafts/{draft_id}`<br />`PUT /api/drafts/{draft_id}`<br />`DELETE /api/drafts/{draft_id}` |
+| The dashboard for whoever has its lasting link; `get_dashboard` says more | `GET /api/kiosk` |
 | The liveness probe; `proxer_info` and doctor say more | `GET /api/health` |
 | A live stream; `get_job` with wait follows a run | `GET /api/jobs/{job_id}/stream` |
 | Called by other systems with a job's trigger token; `run_job_def` starts a job | `POST /api/hooks/jobs/{job_id}` |
