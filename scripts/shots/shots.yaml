@@ -63,6 +63,7 @@
 - {name: overview-needs, route: "#/"}
 - {name: tour-layout, route: "#/machines"}
 - {name: dashboard, scene: lab, route: "#/dashboard", settle: 800}
+- {name: dashboard-kiosk, scene: lab, route: "#/dashboard/kiosk", width: 1600, height: 900, settle: 800}
 - {name: map, scene: lab, route: "#/map", settle: 1500}
 - {name: documentation, scene: lab, route: "#/documentation/Machines/web01", settle: 800, before: {css: ".doc-page h2, .doc-page h3", has: "DNS names"}}
 - {name: requirements-groups, scene: guide, route: "#/requirements"}
