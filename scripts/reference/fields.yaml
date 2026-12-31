@@ -331,6 +331,7 @@ Settings:
   parallel_machines: "**Machines checked at once**. How many machines a reading run works on. Changes go one machine at a time."
   parallel_runs: "**Runs at the same time**. Only runs that cannot meet go together."
   replace_backup: "**Backup before a VM is replaced**. `warn` says what was found, `block` refuses without a current backup, `off` does not look."
+  proxmox_backup_jobs: Keep a backup job in Proxmox for each scheduled job that only makes backups. Needs the rights from the page Backups.
   replace_backup_max_age_hours: "**Current means at most (hours)**. Age up to which a backup counts as current."
   alerts: "`min_severity`: severity from which the event `vulns` tells of a vulnerability."
   notifications: Notification channels, see below.

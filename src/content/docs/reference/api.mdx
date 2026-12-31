@@ -367,6 +367,7 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | GET | `/api/backups` | `read` | Every machine with its backups and a verdict. |
 | GET | `/api/backups/servers/{integration_id}` | `read` | State of a backup server, read now. |
 | GET | `/api/backups/setup` | `read` | The guided setup, step by step, checked now. |
+| POST | `/api/backups/proxmox-jobs` | `admin` | Compare the backup jobs in Proxmox now. `enabled` switches them on or off first. |
 | POST | `/api/backups/setup` | `write` | Write everything a backup server needs into the workspace. |
 | GET | `/api/restore-tests` | `read` | The restore tests, newest first. |
 | GET | `/api/restore-tests/{test_id}` | `read` | One report, also as Markdown. |

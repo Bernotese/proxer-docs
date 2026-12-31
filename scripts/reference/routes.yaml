@@ -232,6 +232,7 @@ storage:
   GET /api/backups: Every machine with its backups and a verdict.
   GET /api/backups/servers/{integration_id}: State of a backup server, read now.
   GET /api/backups/setup: The guided setup, step by step, checked now.
+  POST /api/backups/proxmox-jobs: "Compare the backup jobs in Proxmox now. `enabled` switches them on or off first."
   POST /api/backups/setup: Write everything a backup server needs into the workspace.
   GET /api/restore-tests: The restore tests, newest first.
   GET /api/restore-tests/{test_id}: One report, also as Markdown.

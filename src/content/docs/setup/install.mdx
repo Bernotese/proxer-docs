@@ -186,7 +186,7 @@ The role is granted to the user and to the token on these paths, not on `/`:
 
 A second role `ProxerRead` that only reads (`VM.Audit`, `Pool.Audit`) is granted on `/vms` and `/pool`, unless you said no to **Other machines** in the form.
 
-The result: Proxer cannot change a VM outside its pool, and can read the others at most. It has no `Sys.Modify`, no console and cannot run commands through the guest agent. A storage you add later is not covered until you run `proxer.sh --fix-permissions <ctid>` again.
+The result: Proxer cannot change a VM outside its pool, and can read the others at most. It has no `Sys.Modify` (unless you give it for [the backup job in Proxmox](/storage/machine-backups/#the-backup-job-in-proxmox)), no console and cannot run commands through the guest agent. A storage you add later is not covered until you run `proxer.sh --fix-permissions <ctid>` again.
 
 The token is stored in the container in `/etc/proxer/secrets.env`, together with the address of the Proxmox API it is bound to. Proxer sends the token to no other address. The cluster CA of Proxmox is copied to `/etc/proxer/pve-ca.pem`, so the container verifies the certificate of the Proxmox API.
 
