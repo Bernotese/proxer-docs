@@ -1,0 +1,79 @@
+---
+title: Daily summary
+description: One message a day that says what is urgent, what comes up soon and what is news in your homelab. Switch it on, know its rules, and let an AI agent add its own assessment.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">Once a day Proxer can send one message that says how your homelab is. After this page you get it at the time you want, on the channels you want, and you know what decides about the order in it.</p>
+
+Fixed rules decide what goes where. No language model is involved.
+
+## Switch it on
+
+<Steps>
+
+1. Open <Ui path="Settings > Notifications" />. If there is no channel yet, [add one](/setup/notifications/#add-a-channel).
+
+2. In the card **Daily summary**, tick **Once a day, tell me what is urgent, what comes up soon and what is news**.
+
+3. Set the **Time** (local time of the Proxer container) and the **Language**: English or German. It is the language of the summary only.
+
+4. Under **Send it to**, tick the channels.
+
+5. Choose **Save & commit**.
+
+</Steps>
+
+**Show it now** displays the text of this moment and sends nothing. **Send now** sends it with the saved settings.
+
+<Shot name="daily-summary" alt="The card Daily summary with the time, the language, a ticked channel, and the summary of today below it: urgent lines first, then what comes up soon, then what is good to know" caption="Show it now: each line leads to the page it is about." />
+
+With **Only when something needs me**, nothing is sent on a day without anything urgent or soon. If Proxer was off at the time, the summary comes when it is back, up to six hours late.
+
+## What is in it
+
+| Level | What |
+|---|---|
+| Urgent | Proxmox or a node does not answer. Proxer cannot log in to a machine, or a machine is not completely set up. A service or an external service is down, the NAS has a serious alert, or an app of [deployz](/setup/connections/#show-the-apps-of-deployz) does not run. A run or backup of the last 24 hours failed and nothing has made it good since. A backup did not pass its verification. A disk is over its limit, or full in about two days. There is a **critical** vulnerability with a fix. A certificate could not be renewed. A restore test failed. |
+| Soon | Vulnerabilities of **high** severity with a fix, security updates, a restart after an update, a disk that is full within 30 days if it goes on like this, an overdue backup, drift, a conflict on a connection, other alerts of the NAS. |
+| Good to know | Other updates, new major versions of container images, machines without a backup, a new release of Proxer, and what is **not checked**. |
+
+- **It tells what the last checks found and starts none.** A check that is off, or whose result is older than eight days, is listed as not checked. Switch on the update check and the space check under [Checks](/automation/checks/).
+- **A disk that will be full** needs at least six days of measurements with steady growth in all of them. One big download is no trend. For the machines the numbers come from the [space check](/automation/checks/#the-space-check), for the storages of Proxmox also from the summary itself.
+- **Several machines with the same finding** share one line when they are more than three.
+
+## Let an agent add its own assessment
+
+The rules know severities and numbers. They do not read release notes. An AI agent on the [MCP server](/ai/connect-mcp/) can: it reads the same facts with `get_summary`, looks at your setup, and sends its own text with `send_message`. The message goes to every channel with the event **Message of an assistant**.
+
+- Reading needs a `read` token, sending a `write` token.
+- A message says who sent it. It is refused when it holds a value of the secret store.
+- At most 20 messages are sent in an hour.
+
+A script does the same over the API:
+
+```bash title="On your computer"
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa:8443/api/summary
+
+curl -X POST -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"title": "Updates", "text": "Nothing urgent this week.", "level": "info"}' \
+  https://proxer.home.arpa:8443/api/messages
+```
+
+`level` is `info`, `warn` or `bad`. Every fact in the answer of `/api/summary` has its `level` (`bad`, `soon` or `info`), its `kind`, the `machine`, the finished sentence in `text`, and `href`, its page in the web UI. An account that is limited to some machines cannot read it.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Nothing is sent | No channel is ticked under **Send it to**, or the page was not saved. | Tick one, then **Save & commit**. |
+| Nothing is sent on some days | **Only when something needs me** is ticked, and nothing was urgent or soon. | Clear it to get a message every day. |
+| **Send now** cannot be chosen | There are changes that are not saved, or no channel has the event. | Save first. |
+| It says *Not checked: updates, disk space* | These checks are off or have not run for eight days. | Switch them on under <Ui path="Activity > Checks" />. |
+
+## Next
+
+- [Checks](/automation/checks/): where the findings come from
+- [Notifications](/setup/notifications/): channels and all other events

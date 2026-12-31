@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.31.0 (3615ae0). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.32.0 (8e075d3). Do not edit. */}
 
-Proxer 0.31.0 has **213 tools**. `tools/list` shows a token the tools its scope can use: 113 with `read`, 195 with `write`, 213 with `admin` and 16 with `secrets`.
+Proxer 0.32.0 has **220 tools**. `tools/list` shows a token the tools its scope can use: 118 with `read`, 202 with `write`, 220 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -103,9 +103,14 @@ Proxer 0.31.0 has **213 tools**. `tools/list` shows a token the tools its scope 
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
-| `get_dashboard` | `read` | reads | The dashboard people open their services from: groups and tiles (apps, external services, proxy hosts, Proxmox and links of the user) with url and state. |
+| `get_dashboard` | `read` | reads | The dashboard people open their services from. |
 | `save_dashboard` | `write` | removes or overwrites | Replace `dashboard.yaml` (one commit). |
 | `find_dashboard_logos` | `read` | reads | Names of logos for a tile of the dashboard (icon: logo:`<name>`) that hold q. |
+| `get_energy` | `read` | reads | What the machines and devices behind smart plugs use, read through Home Assistant: per device and in total watts now, and kWh and cost today, this month and this year. |
+| `get_energy_history` | `read` | reads | The kWh per device over time: period hour (the last 48), day (31, default) or month (12). |
+| `get_energy_config` | `read` | reads | `energy.yaml`: the price per kWh, the currency, and which plug (connection, power and energy sensor) measures which device. |
+| `save_energy_config` | `write` | removes or overwrites | Replace `energy.yaml` (one commit): \{price, currency, meters: [\{id, name, connection, power, energy, measures: `{kind: node, connection, machine or other, id}`\}]\}. |
+| `list_energy_sensors` | `read` | reads | The power and energy sensors of a Home Assistant connection, read now. |
 | `get_map` | `read` | reads | The lab as a map: parts (nodes, machines, apps, database servers, external services), connections between them (from needs to; kind runs-on, database, proxy, dns, nas; backup = where it is backed up) and the state of each part (ok, busy, warn, bad, off, none = not known or not there yet) from what was found last; no check is started. |
 | `list_states` | `read` | reads | The one state of every machine and app, as the web UI shows it. |
 | `get_documentation` | `read` | reads | The homelab as notes for Obsidian (Markdown), made from the workspace. |
@@ -213,6 +218,8 @@ Proxer 0.31.0 has **213 tools**. `tools/list` shows a token the tools its scope 
 | `run_job_def` | `write` | changes | Run a job definition (pipeline) now, with optional params. |
 | `preview_hosts` | `read` | reads | Which machines a host scope of a job step matches right now. |
 | `list_checks` | `read` | reads | What Proxer checks again and again (drift, updates and vulnerabilities, service checks, disk space, certificates, backups, restore tests). |
+| `get_summary` | `read` | reads | How the homelab is, ready to tell: the facts of the daily summary, worked out by fixed rules from what the last checks found. |
+| `send_message` | `write` | changes | Send a text to the user's notification channels that have the event `message` (Discord, Telegram, ...): your own report or assessment, not a log. |
 | `list_schedules` | `read` | reads | Every cron trigger (job definitions, image rebuilds, the drift interval) with its next and last run. |
 | `cron_preview` | `read` | reads | Is a cron expression valid, and when would it run next (three times). |
 
@@ -402,7 +409,7 @@ Proxer 0.31.0 has **213 tools**. `tools/list` shows a token the tools its scope 
 
 ## Routes without a tool
 
-60 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+62 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
 
 | Reason | Routes |
 |---|---|
@@ -412,6 +419,8 @@ Proxer 0.31.0 has **213 tools**. `tools/list` shows a token the tools its scope 
 | An update of Proxer itself is started and watched by a person in the web UI; `proxer_update_check` says whether there is one | `POST /api/update/start`<br />`GET /api/update/run` |
 | The configuration of Proxer itself is for a person in the web UI: it decides whom Proxer trusts | `GET /api/own-config`<br />`PUT /api/own-config`<br />`POST /api/own-config/certificate/check`<br />`POST /api/own-config/certificate`<br />`POST /api/own-config/restart` |
 | Notification channels are tested by a person in the UI (page Notifications) | `GET /api/notifications/status`<br />`POST /api/notifications/test` |
+| Notification channels are set up by a person in the UI | `POST /api/notifications/telegram/chats` |
+| Sent once a day by itself, or by a person in the UI; an agent has `get_summary` and `send_message` | `POST /api/summary/send` |
 | What a person's form holds before it is saved; an agent keeps its own draft and uses `save_vm` or `save_app` | `GET /api/drafts`<br />`GET /api/drafts/{draft_id}`<br />`PUT /api/drafts/{draft_id}`<br />`DELETE /api/drafts/{draft_id}` |
 | The dashboard for whoever has its lasting link; `get_dashboard` says more | `GET /api/kiosk` |
 | A picture; `find_dashboard_logos` has the names | `GET /api/dashboard/logos/{name}`<br />`GET /api/kiosk/logos/{name}` |

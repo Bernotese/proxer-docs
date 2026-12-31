@@ -14,6 +14,11 @@ service:
   DELETE /api/dashboard/link: Switch the lasting link off.
   GET /api/kiosk: The dashboard for the lasting link. Needs its key in the header `X-Proxer-Kiosk`, no login.
   GET /api/kiosk/logos/{name}: The logo of a tile the lasting link shows. Needs the same header, no login.
+  GET /api/energy: "What the devices behind smart plugs use now, and used and cost today, this month and this year. `null` is not known. Not for accounts limited to machines."
+  GET /api/energy/history: "The kWh per device: `period=hour` (the last 48), `day` (31) or `month` (12)."
+  GET /api/energy/config: "`energy.yaml`: the price and the plugs."
+  PUT /api/energy/config: Replace `energy.yaml`.
+  GET /api/integrations/{integration_id}/energy/sensors: "The power and energy sensors of a Home Assistant connection, read now."
   GET /api/documentation: The homelab as notes for Obsidian. `text=true` adds the texts, `page=` gives one page. Not for accounts limited to machines.
   GET /api/documentation/zip: The same notes as a ZIP.
   GET /api/documentation/folder: "The vault the notes are kept in, a folder on a machine or a git repository, and what is open there."
@@ -281,6 +286,10 @@ deletions:
   POST /api/deletions/{deletion_id}/approve: Send the kept request now, once.
   POST /api/deletions/{deletion_id}/reject: Refuse it. Nothing is deleted.
 notifications:
+  GET /api/summary: "The facts of the daily summary now, with their levels. `language=en` or `de`. Starts no check."
+  POST /api/summary/send: Send the summary now, to the channels with the event `summary`.
+  POST /api/messages: "Send a text to the channels with the event `message`: `title`, `text`, `level`. At most 20 in an hour."
+  POST /api/notifications/telegram/chats: "The chats a Telegram bot heard from in the last 24 hours, for its `secret`."
   GET /api/notifications/events: The events a channel can subscribe to.
   GET /api/notifications/status: The last delivery per channel since the service started.
   POST /api/notifications/test: Send a test message to a channel, saved or not.

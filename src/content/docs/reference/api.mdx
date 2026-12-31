@@ -489,6 +489,10 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
+| GET | `/api/summary` | `read` | The facts of the daily summary now, with their levels. `language=en` or `de`. Starts no check. |
+| POST | `/api/summary/send` | `admin` | Send the summary now, to the channels with the event `summary`. |
+| POST | `/api/messages` | `write` | Send a text to the channels with the event `message`: `title`, `text`, `level`. At most 20 in an hour. |
+| POST | `/api/notifications/telegram/chats` | `admin` | The chats a Telegram bot heard from in the last 24 hours, for its `secret`. |
 | GET | `/api/notifications/events` | `admin` | The events a channel can subscribe to. |
 | GET | `/api/notifications/status` | `admin` | The last delivery per channel since the service started. |
 | POST | `/api/notifications/test` | `admin` | Send a test message to a channel, saved or not. |
@@ -517,6 +521,11 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | DELETE | `/api/dashboard/link` | `admin` | Switch the lasting link off. |
 | GET | `/api/kiosk` | nothing | The dashboard for the lasting link. Needs its key in the header `X-Proxer-Kiosk`, no login. |
 | GET | `/api/kiosk/logos/{name}` | `read` | The logo of a tile the lasting link shows. Needs the same header, no login. |
+| GET | `/api/energy` | `read` | What the devices behind smart plugs use now, and used and cost today, this month and this year. `null` is not known. Not for accounts limited to machines. |
+| GET | `/api/energy/history` | `read` | The kWh per device: `period=hour` (the last 48), `day` (31) or `month` (12). |
+| GET | `/api/energy/config` | `read` | `energy.yaml`: the price and the plugs. |
+| PUT | `/api/energy/config` | `write` | Replace `energy.yaml`. |
+| GET | `/api/integrations/{integration_id}/energy/sensors` | `read` | The power and energy sensors of a Home Assistant connection, read now. |
 | GET | `/api/documentation` | `read` | The homelab as notes for Obsidian. `text=true` adds the texts, `page=` gives one page. Not for accounts limited to machines. |
 | GET | `/api/documentation/zip` | `read` | The same notes as a ZIP. |
 | GET | `/api/documentation/folder` | `read` | The vault the notes are kept in, a folder on a machine or a git repository, and what is open there. |

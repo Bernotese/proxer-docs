@@ -247,6 +247,8 @@ A second agent with a `read` token cannot change anything, whatever happens to i
 
 </Steps>
 
+Proxer can also send such a list by itself, without an agent: the [daily summary](/automation/daily-summary/). The agent is worth it for what fixed rules cannot do, such as reading the release notes of a new major version. It gets the same facts with `get_summary`, and with a `write` token it can send its report over your notification channels with `send_message`.
+
 A `read` token cannot start a check, so the report shows the last results. Let Proxer produce them: turn on the automatic update check under <Ui path="Activity > Checks" />, and make a job with the steps `service-check` and `space-check` on a schedule.
 
 ## When something fails

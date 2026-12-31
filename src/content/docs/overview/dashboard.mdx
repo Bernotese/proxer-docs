@@ -19,6 +19,7 @@ Open **Dashboard** in the side bar. The [Overview](/start/tour/#overview) says w
 |---|---|---|
 | An app | Its address | Its last [service check](/software/service-checks/) |
 | An external service | Its web page | The last [check of the connection](/setup/connections/#read-the-state-of-a-connection) |
+| An app of a connected [deployz](/setup/connections/#show-the-apps-of-deployz) | Its address | What deployz says about it |
 | A proxy host that belongs to no app | Its first domain | <Lamp tone="none">not watched</Lamp>: Proxer does not ask it |
 | Proxmox | Its web interface | Whether it answers |
 | A link of your own | What you entered | None |
@@ -81,6 +82,7 @@ All but **E-ink** take an accent color.
 | Updates, Certificates, Backups | Pending updates, days until the next certificate expires, the last backup |
 | Service checks, Checks | How many services answer, with the last 24 hours, and every check that repeats |
 | Machines, Proxmox load, Disk space | What runs, what CPU, memory and storage are in use, the fullest disks |
+| Energy | The power your [smart plugs](/overview/energy/) measure now, and the cost of this month (kWh without a price) |
 | Clock, Note | The time, a text of your own |
 
 The larger a widget is, the more it shows. Its numbers are as old as the last check behind them.
@@ -133,7 +135,7 @@ There is one link at a time. **Make a new link** ends the one before, **Switch o
 Whoever has the address sees the names, addresses and states of your services, and the text of your notes, without a login. Treat it like a key.
 :::
 
-The link opens nothing else of Proxer. It shows no hidden tile and no details of a failure, and it cannot change anything. Of the widgets about Proxer it has the numbers only: how many runs failed, not which.
+The link opens nothing else of Proxer. It shows no hidden tile, no version of an app and no details of a failure, and it cannot change anything. Of the widgets about Proxer it has the numbers only: how many runs failed, not which.
 
 To keep a tile or a widget from the link, choose **Edit…** in its menu and clear **Show it behind the lasting link**.
 

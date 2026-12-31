@@ -13,6 +13,7 @@ import { FileTree } from '@astrojs/starlight/components';
   - proxer.yaml settings
   - baseline.yaml modules every machine gets
   - dashboard.yaml what you changed on the dashboard
+  - energy.yaml the price of a kWh and what each smart plug measures
   - hub.lock.yaml what came from the hub
   - AGENTS.md notes for AI agents, rewritten at every start
   - vms/
@@ -490,6 +491,8 @@ config:
 |---|---|---|---|---|
 | `adguard` | AdGuard Home | `dns` | 0.107.30 | User name and password |
 | `cloudflare` | Cloudflare | `dns`, `txt` | API v4 | API token |
+| `deployz` | deployz | `apps` | 0.2.0 | Token with the role `status` |
+| `homeassistant` | Home Assistant | `energy` | tried with 2026.12 | Long-lived access token of a user |
 | `npm` | Nginx Proxy Manager | `proxy` | 2.9 | E-mail address and password of a user without two-factor login |
 | `pbs` | Proxmox Backup Server | `backup` | 4 | User with realm and password, or an API token |
 | `pihole` | Pi-hole | `dns` | 6.0 | Web password or app password |
@@ -814,7 +817,7 @@ A tile, an entry of `tiles`:
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `id` | text | **required** | `app:<id>`, `service:<connection>`, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own. |
+| `id` | text | **required** | `app:<id>`, `service:<connection>`, `deployed:<connection>:<app>` for an app of deployz, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own. |
 | `name` | text | empty | Shown name. Required for a link. Empty means the one Proxer knows, as with the next fields. |
 | `url` | text | empty | Address the tile opens, `http` or `https`. Required for a link. |
 | `description` | text | empty | Text below the name. Empty shows the address. |
@@ -833,7 +836,7 @@ A widget, an entry of `widgets`:
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `id` | text | **required** | `widget:<id>`, any id. |
-| `kind` | text | **required** | `clock`, `note`, `attention`, `runs`, `drift`, `changes`, `updates`, `backups`, `certificates`, `services`, `machines`, `nodes`, `space` or `checks`. |
+| `kind` | text | **required** | `clock`, `note`, `attention`, `runs`, `drift`, `changes`, `updates`, `backups`, `certificates`, `services`, `machines`, `nodes`, `space`, `checks` or `energy`. |
 | `title` | text | empty | Shown title. Empty means the name of the widget. |
 | `text` | text | empty | The text of a note. |
 | `signed_in_only` | boolean | `false` | Not shown behind the lasting link. |
@@ -851,6 +854,57 @@ A place, an entry of `layout`. The board has 12 columns:
 | `y` | number, 0 to 2000 | **required** | First row, from 0. |
 | `w` | number, 1 to 12 | **required** | Width in columns. |
 | `h` | number, 1 to 24 | **required** | Height in rows. |
+
+{/* end generated */}
+
+## Energy
+
+`energy.yaml` holds the price of electricity and which smart plug measures what. What the plugs measured is not in it: Home Assistant keeps that. See [Energy](/overview/energy/).
+
+```yaml title="energy.yaml"
+price: 0.32
+currency: EUR
+meters:
+  - id: pve
+    connection: homeassistant
+    power: sensor.server_plug_power
+    energy: sensor.server_plug_energy
+    measures: {kind: node, id: pve}
+```
+
+{/* generated: fields:EnergyConfig */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `price` | number | empty | Price of a kWh, also used for the past. Empty shows no costs. |
+| `currency` | text | `EUR` | Three letters, such as `EUR`. |
+| `meters` | list | empty | The plugs. |
+
+{/* end generated */}
+
+A plug, an entry of `meters`. It needs `power`, `energy` or both, and a sensor belongs to one plug:
+
+{/* generated: fields:EnergyMeter */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | Unique ID. |
+| `name` | text | empty | Shown name. Empty means the name of what the plug measures. Required for something else. |
+| `connection` | text | **required** | ID of the connection to Home Assistant. |
+| `power` | text | empty | Sensor of the power. |
+| `energy` | text | empty | Counter of the energy. Without one the kWh are calculated from the power. |
+| `measures` | map | **required** | What is behind the plug. |
+
+{/* end generated */}
+
+What it measures, `measures`:
+
+{/* generated: fields:Measured */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `kind` | `node`, `connection`, `machine`, `other` | **required** | A Proxmox node, a physical host (`machine`), an external service (`connection`), or something else. |
+| `id` | text | empty | Its name or ID. Empty for `other`. |
 
 {/* end generated */}
 
@@ -894,7 +948,8 @@ app_sets:
 | `drift.json` | The last drift report. |
 | `updates.json`, `vulns.json`, `osv/` | The last update check, the last vulnerability check and its cache. |
 | `service-checks/` | Results of the service checks per machine. |
-| `space.json` | The last space check. |
+| `space.json`, `space-history.json` | The last space check, and how full each disk was in the last 30 days. |
+| `summary.json` | When the daily summary was sent last. |
 | `integrations.json` | What Proxer owns on each connection, and the last checks. |
 | `certificates.json` | Last attempt and expiry per certificate. |
 | `apps.json`, `apps-running.json` | Where the modules of an app are, and which versions run. |

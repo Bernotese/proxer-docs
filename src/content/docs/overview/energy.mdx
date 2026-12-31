@@ -1,0 +1,108 @@
+---
+title: Energy
+description: See what your servers use and cost. Connect Home Assistant, say which smart plug measures which device, enter the price of a kWh, and read the sums and their gaps.
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">The page Energy shows the power your servers, your NAS and other devices take now, the energy they used and what it costs. After this page your smart plugs are assigned, and you can tell what a sum contains and what it leaves out.</p>
+
+The values come from smart plugs in **Home Assistant**. Proxer only reads them. It never switches a plug, calls no service of Home Assistant and writes nothing there.
+
+<Shot name="energy" alt="The Energy page with the power now, the energy and cost of today, this month and this year, a bar chart of the last 31 days, and a table with one row per device" caption="The sum of what is behind the plugs, the history, and the same per device." />
+
+## Before you start
+
+- Home Assistant is reachable from Proxer's container. The connection was tried with version 2026.12.
+- Each plug measures **one** device. What else hangs on it is counted as well. A device with two power supplies on two plugs gets two entries.
+- Home Assistant has a sensor for the power of the plug (W or kW), a counter for its energy (Wh, kWh or MWh), or best both.
+
+## Connect Home Assistant
+
+<Steps>
+
+1. In Home Assistant, add a user for Proxer under <Ui path="Settings > People > Users" />. It needs no administrator rights: such a user can read the states and the history of the sensors.
+
+2. Log in as this user, open its profile and create a **long-lived access token** under **Security**. Home Assistant shows it once.
+
+3. In Proxer, open <Ui path="Building blocks > Secrets" />, choose **New secret** and store the token, for example as `homeassistant/token`.
+
+4. Open **External services**, choose **Connect a service**, then **Home Assistant**. Enter the address, such as `https://home.home.arpa` or `http://10.0.0.60:8123`, and the name of the secret.
+
+5. Choose **Test connection**, then **Connect**. Proxer opens the page where you assign the plugs.
+
+</Steps>
+
+:::caution
+The token can do more than Proxer does. Home Assistant has no tokens that only read: whoever has this one can also switch what its user can reach. Keep it in the secret store only, use `https://` where you can, and lock the plugs of your servers against switching if they can be locked.
+:::
+
+Proxer tries a token that was refused again after 15 minutes only, because Home Assistant can block an address that keeps failing (`ip_ban_enabled`).
+
+## Assign the plugs and set the price
+
+<Steps>
+
+1. Open <Ui path="Overview > Energy" /> and switch to **Plugs and price** at the top of the page.
+
+2. Enter the **Price per kWh** and the **Currency**. There is one price, and it is used for the past as well. Without a price the page shows kWh only.
+
+3. Choose **Add a plug** and pick **What is behind it**: a Proxmox node, a physical host, an external service such as the NAS, or **Something else** with a name of your own.
+
+4. Choose the sensor under **Power (now)**. When Home Assistant has exactly one matching counter, Proxer fills in **Energy (kWh)** as well. Check it.
+
+5. Choose **Save**.
+
+</Steps>
+
+<Shot name="energy-plugs" alt="The page Plugs and price with the price per kWh, the currency, and three plugs with what is behind them and their two sensors" caption="A sensor belongs to one plug, so nothing is counted twice." />
+
+Proxer writes [`energy.yaml`](/reference/workspace-files/#energy) in the workspace and commits it:
+
+```yaml title="energy.yaml"
+price: 0.32
+currency: EUR
+meters:
+  - id: pve
+    connection: homeassistant
+    power: sensor.server_plug_power
+    energy: sensor.server_plug_energy
+    measures: {kind: node, id: pve}
+```
+
+## Read the page
+
+| Part | What it says |
+|---|---|
+| **Now** | The power of the last reading. The page asks every 10 seconds while it is open. |
+| **Today**, **This month**, **This year** | Since midnight, the first of the month and January 1, in the time zone of Home Assistant. The hour that is going on is not in it yet. |
+| The chart | The last 48 hours, 31 days or 12 months, for all devices or for one. A lighter bar is a day or month that is not over. A dash means that nothing was measured. |
+| **By device** | The same per device, the one that used the most first. |
+
+Proxer never fills a gap with a guess. It says what is missing:
+
+- **not known** and **not measured** mean that there is no value. That is not a zero, and it is in no sum. *4 of 5 devices* next to a sum says how many devices it has.
+- **kWh calculated from the power** means that the plug has no energy counter, or that Home Assistant keeps no statistics of it. Proxer then takes the mean power of every hour. The result is close, but it is not a meter reading.
+- **3 hours missing** means that Home Assistant has no value for these hours, for example because the plug was offline. The real sum can be higher. An hour in which the counter fell or rose by more than 25 kWh counts as missing too. This happens when a plug is replaced or reset.
+- **since** with a date means that the plug was added after the period began.
+
+When Home Assistant does not answer, the page says so. The power is then not known, and the sums stay as they were last read.
+
+## Where the history is kept
+
+In Home Assistant. It keeps one value per hour for good for every sensor with a `state_class`, which the sensors of a plug normally have. Proxer stores none of it and holds what it read in memory for ten minutes. When a sensor has no history, the form says so.
+
+## Limits
+
+- The sum is what is behind your plugs, not the use of your home.
+- The cost is energy times price. Basic fees and prices that change over the day are not in it.
+- An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) does not see the page.
+- The widget **Energy** on the [dashboard](/overview/dashboard/#widgets) shows the power now and the cost of this month.
+
+Over the API, `GET /api/energy` has the same numbers and `GET /api/energy/history?period=month` the history. `null` means *not known*. An agent uses the MCP tools `get_energy` and `get_energy_history`.
+
+## Next
+
+- [Connections](/setup/connections/): how connections and their credentials work
+- [The dashboard](/overview/dashboard/): put the widget on it

@@ -31,8 +31,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states")
-VERSION = "0.31.0"  # the version the documentation describes
+SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states", "services")
+VERSION = "0.32.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -41,7 +41,7 @@ ap.add_argument("--port", type=int, default=8790)
 args = ap.parse_args()
 BE, SCENE = Path(args.proxer).resolve() / "backend", args.scene
 sys.path[:0] = [str(BE), str(BE / "tests")]
-FULL = SCENE in ("main", "changes", "replace", "guide", "lab", "states")
+FULL = SCENE in ("main", "changes", "replace", "guide", "lab", "states", "services")
 GB, HOUR, DAY = 1 << 30, 3600, 86400
 NOW = time.time()
 
@@ -299,7 +299,9 @@ class Guest:
 
 
 # --- everything else outside ----------------------------------------------------------------------------------
+from fakedeployz import FakeDeployz  # noqa: E402
 from fakedns import FakeCloudflare, FakeTechnitium  # noqa: E402
+from fakehass import FakeHass  # noqa: E402
 from fakenpm import FakeNPM  # noqa: E402
 from fakepbs import FakePBS  # noqa: E402
 from faketruenas import FakeTrueNAS  # noqa: E402
@@ -331,6 +333,19 @@ pbs = PBS()
 pbs_crt = pem(["pbs.home.arpa"], 700)[0]
 HOSTS = {"10.0.0.53": dns.transport(), "api.cloudflare.com": cloudflare.transport(), "10.0.0.30": npm.transport(), "10.0.0.50": pbs.transport(),
          "10.0.0.1": httpx.MockTransport(lambda q: httpx.Response(200))}
+
+
+deployz = FakeDeployz()
+HOSTS["deployz.home.arpa"] = httpx.MockTransport(deployz)
+hass = FakeHass()
+_local = httpx.HTTPTransport()
+
+
+def home_assistant(q: httpx.Request) -> httpx.Response:
+    return _local.handle_request(httpx.Request(q.method, f"{hass.url}{q.url.raw_path.decode()}", headers={"Authorization": q.headers["Authorization"]}))
+
+
+HOSTS["10.0.0.61"] = httpx.MockTransport(home_assistant)
 
 
 def outside(q: httpx.Request) -> httpx.Response:
@@ -373,7 +388,7 @@ def stay_inside(event: str, args: tuple) -> None:
 
 sys.addaudithook(stay_inside)
 _connect = socket.create_connection
-socket.create_connection = lambda a, *x, **k: _connect(("127.0.0.1", nas.port) if a[0] == "10.0.0.10" else a, *x, **k)
+socket.create_connection = lambda a, *x, **k: _connect(("127.0.0.1", {"10.0.0.10": nas.port, "10.0.0.61": hass.port}[a[0]]) if a[0] in ("10.0.0.10", "10.0.0.61") else a, *x, **k)
 
 
 def fill_nas() -> None:
