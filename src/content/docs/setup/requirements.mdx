@@ -50,7 +50,7 @@ Proxer needs these paths:
 Outbound from the container and the host to the internet:
 
 - During install and update: `github.com` and `raw.githubusercontent.com` (the release), `nodejs.org` (Node.js for the build of the web UI), the Python and npm package indexes, the Debian mirrors.
-- In operation: the hub index on `raw.githubusercontent.com`, the download addresses of the images you build (for example `cloud-images.ubuntu.com`), `api.osv.dev` for the vulnerability check, `api.github.com` for the daily look for a new release.
+- In operation: the hub index on `raw.githubusercontent.com`, the download addresses of the images you build (for example `cloud-images.ubuntu.com`), `api.osv.dev` for the vulnerability check, `api.github.com` for the daily look for a new release, `cdn.jsdelivr.net` for the [logos on the dashboard](/overview/dashboard/#logos).
 
 The container gets its address from DHCP or a static one. A fixed address is the better choice: the Proxmox API token is not affected by a new address, but your bookmarks, a reverse proxy and the redirect address of a login provider are. Either reserve the address in your DHCP server or enter a static one in the installer.
 

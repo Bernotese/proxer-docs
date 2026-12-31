@@ -276,17 +276,35 @@ AppAddress:
   access_list: Access list of the proxy, by name.
 Dashboard:
   title: Title of the page.
+  theme: "`proxer`, `aurora`, `blocks`, `rack`, `blueprint`, `terminal` or `eink`."
+  accent: Accent color, one of the colors of a tile. Empty is the color of the theme.
+  logos: Find the logos of the services by themselves.
   groups: The groups in their order. A group that is not listed stands after them.
   tiles: Tiles in their order, each with what differs. A tile that is not listed stands after the listed ones of its group.
+  widgets: The widgets.
+  layout: Where everything stands. Empty means one group after the other. What is not listed finds a place by itself.
 DashboardTile:
   id: "`app:<id>`, `service:<connection>`, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own."
   name: Shown name. Required for a link. Empty means the one Proxer knows, as with the next fields.
   url: Address the tile opens, `http` or `https`. Required for a link.
   description: Text below the name. Empty shows the address.
-  icon: Name of an icon of the web UI.
+  icon: Name of an icon of the web UI, or `logo:<name>` for a logo. Empty means the logo Proxer finds.
   color: "`blue`, `teal`, `amber`, `purple`, `green`, `red`, `gray`, `pink` or `coral`."
   group: Group of the tile.
   hidden: Not shown on the page.
+  signed_in_only: Not shown behind the lasting link.
+DashboardWidget:
+  id: "`widget:<id>`, any id."
+  kind: "`clock`, `note`, `attention`, `runs`, `drift`, `changes`, `updates`, `backups`, `certificates`, `services`, `machines`, `nodes`, `space` or `checks`."
+  title: Shown title. Empty means the name of the widget.
+  text: The text of a note.
+  signed_in_only: Not shown behind the lasting link.
+DashboardPlace:
+  id: ID of a tile or a widget, or `group:<name>` for the heading of a group.
+  x: First column, from 0 to 11.
+  y: First row, from 0.
+  w: Width in columns.
+  h: Height in rows.
 Settings:
   proxmox_endpoint: "**API endpoint**. Address of the Proxmox API."
   proxmox_insecure: "**Skip certificate verification**. Only used while no CA is pinned (`proxer trust`)."

@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.29.0 (b202bac). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.30.0 (87d8ba4). Do not edit. */}
 
-Proxer 0.29.0 has **211 tools**. `tools/list` shows a token the tools its scope can use: 112 with `read`, 194 with `write`, 211 with `admin` and 16 with `secrets`.
+Proxer 0.30.0 has **212 tools**. `tools/list` shows a token the tools its scope can use: 113 with `read`, 195 with `write`, 212 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -104,7 +104,8 @@ Proxer 0.29.0 has **211 tools**. `tools/list` shows a token the tools its scope 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
 | `get_dashboard` | `read` | reads | The dashboard people open their services from: groups and tiles (apps, external services, proxy hosts, Proxmox and links of the user) with url and state. |
-| `save_dashboard` | `write` | removes or overwrites | Replace `dashboard.yaml` (one commit): \{title, groups: [names in order], tiles: [`{id, name, url, description, icon, color, group, hidden}`]\}. |
+| `save_dashboard` | `write` | removes or overwrites | Replace `dashboard.yaml` (one commit). |
+| `find_dashboard_logos` | `read` | reads | Names of logos for a tile of the dashboard (icon: logo:`<name>`) that hold q. |
 | `get_map` | `read` | reads | The lab as a map: parts (nodes, machines, apps, database servers, external services), connections between them (from needs to; kind runs-on, database, proxy, dns, nas; backup = where it is backed up) and the state of each part (ok, busy, warn, bad, off, none = not known or not there yet) from what was found last; no check is started. |
 | `list_states` | `read` | reads | The one state of every machine and app, as the web UI shows it. |
 | `get_documentation` | `read` | reads | The homelab as notes for Obsidian (Markdown), made from the workspace. |
@@ -400,7 +401,7 @@ Proxer 0.29.0 has **211 tools**. `tools/list` shows a token the tools its scope 
 
 ## Routes without a tool
 
-58 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+60 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
 
 | Reason | Routes |
 |---|---|
@@ -412,6 +413,7 @@ Proxer 0.29.0 has **211 tools**. `tools/list` shows a token the tools its scope 
 | Notification channels are tested by a person in the UI (page Notifications) | `GET /api/notifications/status`<br />`POST /api/notifications/test` |
 | What a person's form holds before it is saved; an agent keeps its own draft and uses `save_vm` or `save_app` | `GET /api/drafts`<br />`GET /api/drafts/{draft_id}`<br />`PUT /api/drafts/{draft_id}`<br />`DELETE /api/drafts/{draft_id}` |
 | The dashboard for whoever has its lasting link; `get_dashboard` says more | `GET /api/kiosk` |
+| A picture; `find_dashboard_logos` has the names | `GET /api/dashboard/logos/{name}`<br />`GET /api/kiosk/logos/{name}` |
 | The liveness probe; `proxer_info` and doctor say more | `GET /api/health` |
 | A live stream; `get_job` with wait follows a run | `GET /api/jobs/{job_id}/stream` |
 | Called by other systems with a job's trigger token; `run_job_def` starts a job | `POST /api/hooks/jobs/{job_id}` |

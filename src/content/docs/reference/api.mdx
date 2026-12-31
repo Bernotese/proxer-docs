@@ -507,12 +507,15 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | GET | `/api/info` | `read` | Version, commit and basic facts about this Proxer. |
 | GET | `/api/doctor` | `read` | The checks of `proxer doctor`. |
 | GET | `/api/map` | `read` | The lab as a map, with `parts`, `connections` between them and `states`. Starts no check. |
-| GET | `/api/dashboard` | `read` | The dashboard of the services: `title`, `groups` and `tiles` with their state. Starts no check. |
+| GET | `/api/dashboard` | `read` | The dashboard of the services: its look, `tiles` with their state, and `widgets` with what they say in `data`. Starts no check. `?all_widgets=true` answers for every kind. |
 | PUT | `/api/dashboard` | `write` | Replace `dashboard.yaml`. |
+| GET | `/api/dashboard/logos` | `read` | Names of logos that hold `q`, for `icon` of a tile. |
+| GET | `/api/dashboard/logos/{name}` | `read` | The picture of a logo. |
 | GET | `/api/dashboard/link` | `admin` | Whether there is a lasting link to the dashboard, since when and by whom. |
 | POST | `/api/dashboard/link` | `admin` | Make the lasting link. The one before ends. The key is in this answer only. |
 | DELETE | `/api/dashboard/link` | `admin` | Switch the lasting link off. |
 | GET | `/api/kiosk` | nothing | The dashboard for the lasting link. Needs its key in the header `X-Proxer-Kiosk`, no login. |
+| GET | `/api/kiosk/logos/{name}` | `read` | The logo of a tile the lasting link shows. Needs the same header, no login. |
 | GET | `/api/documentation` | `read` | The homelab as notes for Obsidian. `text=true` adds the texts, `page=` gives one page. Not for accounts limited to machines. |
 | GET | `/api/documentation/zip` | `read` | The same notes as a ZIP. |
 | GET | `/api/documentation/folder` | `read` | The vault the notes are kept in, a folder on a machine or a git repository, and what is open there. |
