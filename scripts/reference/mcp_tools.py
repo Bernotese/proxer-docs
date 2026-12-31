@@ -56,7 +56,7 @@ AREAS: list[tuple[str, str]] = [(title, names) for title, names in (
     ("NAS", "get_nas get_nas_overview adopt_nas_item list_nas_shares share_nas_folder add_nas_folder "
             "move_nas_to_job list_nas_updates"),
     ("Certificates", "list_certificates get_certificate save_certificate delete_certificate"),
-    ("Machine backups", "list_backups get_backup_server get_backup_setup create_backup_setup"),
+    ("Machine backups", "list_backups get_backup_server get_backup_setup create_backup_setup sync_backup_jobs"),
     ("Restore tests", "list_restore_tests get_restore_test look_at_restore_copy add_restore_note "
                       "finish_restore_test"),
     ("Backups of Proxer itself", "get_own_backup run_own_backup set_own_backup_target"),

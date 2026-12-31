@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states")
-VERSION = "0.30.0"  # the version the documentation describes
+VERSION = "0.31.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))

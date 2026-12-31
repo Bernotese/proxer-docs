@@ -69,6 +69,7 @@ The API token is not a setting. It is in `/etc/proxer/secrets.env` and is bound 
 | `parallel_runs` | number, 1 to 8 | `2` | **Runs at the same time**. Only runs that cannot meet go together. |
 | `replace_backup` | `off`, `warn`, `block` | `warn` | **Backup before a VM is replaced**. `warn` says what was found, `block` refuses without a current backup, `off` does not look. |
 | `replace_backup_max_age_hours` | number, 1 to 8760 | `24` | **Current means at most (hours)**. Age up to which a backup counts as current. |
+| `proxmox_backup_jobs` | boolean | `true` | Keep a backup job in Proxmox for each scheduled job that only makes backups. Needs the rights from the page Backups. |
 
 {/* end generated */}
 

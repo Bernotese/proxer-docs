@@ -18,7 +18,8 @@ backup: [Back up Proxer](/operate/backup/). You need both.
 ## How it works
 
 Proxmox makes the backups with its own tool, `vzdump`. Proxer starts it, follows it, sets the rules for keeping backups
-and watches how old the newest one is.
+and watches how old the newest one is. A run is one task per node in Proxmox, with one mail, however many machines it
+holds. If you want Proxmox to start the backups, let Proxer keep [a backup job there](#the-backup-job-in-proxmox).
 
 ```mermaid
 flowchart TD
@@ -153,6 +154,53 @@ server with its fingerprint. The password is not part of the command.
    This counts for every backup on the storage, including machines that Proxer does not manage.
 
 </Steps>
+
+## The backup job in Proxmox
+
+Proxer can keep its schedule as a real backup job, the kind you see in Proxmox under **Datacenter > Backup**. Proxmox then
+starts the backup itself, also while Proxer is down or being updated. Without this, Proxer starts it. Both make the
+same backups.
+
+<Steps>
+
+1. Open <Ui path="Storage and backups > Backups" />. On the card **Schedules**, open **Set up the backup job in
+   Proxmox**. Only admins see it.
+
+2. Run the command shown there once, as root on the Proxmox host.
+
+3. Choose **I ran it, check**. The schedule now says *started by Proxmox*, and the job `proxer-<job>` is in Proxmox.
+
+</Steps>
+
+### What the command allows
+
+Proxmox has no right for backup jobs alone. The command creates two roles for Proxer's token:
+
+| Role | Right | Where | What it covers |
+|---|---|---|---|
+| `ProxerBackupJobs` | `Sys.Modify` | `/`, not handed down | Backup jobs, but also other settings of the datacenter, such as its firewall. No nodes and no machines. |
+| `ProxerBackupStorage` | `Datastore.Allocate` | The storage of the backups | The settings of this storage and the backups on it |
+
+On a plain storage the second right would allow deleting backups. Proxer has no function that does. On a
+Proxmox Backup Server the account of Proxmox cannot remove backups, with or without this right.
+
+### What to expect
+
+- Change the job in Proxer, not in Proxmox. Time, machines, storage, mode and on/off follow within a minute, and Proxer
+  sets these fields back when they are changed in Proxmox. Everything else, such as who gets the mail or the bandwidth, is
+  yours to set there and stays.
+- The run in Proxer is still there. It follows the task of Proxmox and shows the result of each machine. Cancelling it
+  does not stop the task: stop that in Proxmox.
+- When Proxmox has not started its job after three minutes, or a machine is not in it yet, Proxer makes that backup.
+- **Run now** starts a task of Proxer's own.
+- Proxmox may show the time with `UTC` behind it. It is the same moment as in Proxer.
+- Jobs you made in Proxmox yourself are not touched.
+
+Proxer keeps starting a job itself when it has more steps than the one `vm-backup`, or a schedule Proxmox cannot
+express, such as a day of the month together with a weekday. The card says why.
+
+**Without a job in Proxmox** on the card removes the job and lets Proxer start the backups again. The setting is
+`proxmox_backup_jobs` in `proxer.yaml`. If you remove Proxer, delete its `proxer-…` jobs in Proxmox yourself.
 
 ## What is in a backup
 
