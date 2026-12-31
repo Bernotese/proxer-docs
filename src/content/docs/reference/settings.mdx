@@ -168,6 +168,7 @@ The other checks on that page are jobs with a schedule: disk space, backups and 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `notifications` | list | empty | Notification channels, see below. |
+| `summary` | map | see text | The daily summary, see below. |
 | `alerts` | map | see text | `min_severity`: severity from which the event `vulns` tells of a vulnerability. |
 
 {/* end generated */}
@@ -186,6 +187,21 @@ notifications:
 alerts:
   min_severity: high
 ```
+
+### Daily summary
+
+{/* generated: fields:DailySummary */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `enabled` | boolean | `false` | Send it once a day. |
+| `time` | text | `07:30` | Time of day in the time zone of the container. |
+| `language` | `en`, `de` | `en` | Language of the summary. |
+| `only_problems` | boolean | `false` | **Only when something needs me**. Nothing is sent on a day without anything urgent or soon. |
+
+{/* end generated */}
+
+The channels are those with the event `summary`. See [Daily summary](/automation/daily-summary/).
 
 ### ntfy
 
@@ -234,6 +250,19 @@ Either `topic` or `topic_secret` is required.
 | `events` | list | see text | Events the channel hears of, see [Notification events](/reference/notification-events/). Empty means only the jobs that name it. |
 | `secret` | text | **required** | Secret with the webhook URL. |
 | `mention` | text | empty | `@here`, `@everyone`, `<@user id>` or `<@&role id>`. |
+
+{/* end generated */}
+
+### Telegram
+
+{/* generated: fields:TelegramChannel */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | text | **required** | Unique name. |
+| `events` | list | see text | Events the channel hears of, see [Notification events](/reference/notification-events/). Empty means only the jobs that name it. |
+| `secret` | text | **required** | Secret with the token of the bot. |
+| `chat_id` | text | **required** | Number of the chat (negative for a group), or `@name` of a public channel. |
 
 {/* end generated */}
 

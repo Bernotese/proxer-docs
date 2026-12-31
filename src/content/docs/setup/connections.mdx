@@ -7,7 +7,7 @@ import Shot from '../../../components/Shot.astro';
 import Lamp from '../../../components/Lamp.astro';
 import Ui from '../../../components/Ui.astro';
 
-<p class="lead">After this page Proxer can talk to one of your other systems (a DNS server, a reverse proxy, a NAS or a backup server), you know which rights it needs there, and what it will and will not touch.</p>
+<p class="lead">After this page Proxer can talk to one of your other systems (a DNS server, a reverse proxy, a NAS, a backup server, Home Assistant or deployz), you know which rights it needs there, and what it will and will not touch.</p>
 
 ## What a connection is
 
@@ -36,6 +36,8 @@ What a connection gives you depends on its kind:
 | DNS | Pi-hole, AdGuard Home, Technitium DNS Server, UniFi Network, Cloudflare | Records for your machines and apps in one zone. With Technitium and Cloudflare also the TXT records that Let's Encrypt certificates need. | [DNS records](/network/dns/) |
 | Proxy | Nginx Proxy Manager | Proxy hosts and their certificates. | [Proxy hosts](/network/proxy/) |
 | NAS | TrueNAS | Datasets, volumes, NFS and SMB shares, and a view of pools, disks and alerts. | [NAS](/storage/nas/) |
+| Apps | deployz | Nothing. It shows the apps deployz deploys, with their state and version. | [Below](#show-the-apps-of-deployz) |
+| Energy | Home Assistant | Nothing. It reads what your smart plugs measure. | [Energy](/overview/energy/) |
 | Backup server | Proxmox Backup Server | How many backups stay and the checks of the datastore, and a view of the backups of your machines. | [Machine backups](/storage/machine-backups/) |
 
 The connection to Proxmox VE itself is not one of these. It is set up by the installer and shown under <Ui path="Settings > Proxmox connection" />, see [First login](/setup/first-login/#check-the-proxmox-connection).
@@ -61,6 +63,8 @@ The same rule holds for every kind: **Proxer changes and removes only what it ow
 | Cloudflare | Cloudflare DNS, public zones on every plan. | An API token. Not the Global API Key. | Zone, DNS, Edit and Zone, Zone, Read, limited to the zone. |
 | Nginx Proxy Manager | 2.9 or newer. Proxy hosts, custom certificates and access lists by name. Redirection hosts, 404 hosts and streams are not managed. | The e-mail address of an NPM user as the user name, its password as the secret. No two-factor authentication on that user. | An administrator, or a user with Manage on Proxy Hosts and Certificates and View on Access Lists. |
 | TrueNAS | 25.10 or newer, Community Edition or Enterprise. | The API key as the secret, the TrueNAS user it belongs to as the user name. | The role Sharing Admin. To only look at the NAS, Readonly Admin is enough. |
+| deployz | 0.2.0 or newer. Only over HTTPS. | A token of deployz. It starts with `dz_`. No user name. | The role `status`, for all apps. |
+| Home Assistant | Tried with 2026.12. | A long-lived access token of a user of its own. No user name. | A user without administrator rights is enough. |
 | Proxmox Backup Server | Version 4. | An account with its realm, such as `proxer@pbs`, and its password. Or an API token: user name `proxer@pbs!proxer`, the token's value as the secret. | DatastoreAdmin on `/datastore/<name>` and Audit on `/system`. |
 
 Use an account of its own for Proxer on each application, with no more than the rights in the table. The editor shows the same hints for the type you pick.
@@ -79,7 +83,7 @@ Use an account of its own for Proxer on each application, with no more than the 
 
    The value is encrypted in the secret store, which is not part of the workspace repository. See [Secrets](/software/secrets/).
 
-2. Open **External services** in the side bar and choose **Connect a service**. Pick what you want to connect, for example **Technitium DNS Server**. The products are grouped by what they are: DNS server, reverse proxy, NAS, backup server, and **Anything else** for an address that is only watched.
+2. Open **External services** in the side bar and choose **Connect a service**. Pick what you want to connect, for example **Technitium DNS Server**. The products are grouped by what they are, such as DNS server, reverse proxy or NAS, and **Anything else** for an address that is only watched.
 
 3. In the card **Application**, enter an **ID** (lowercase letters, digits, dots and dashes; it becomes the file name and cannot be changed later), a **Name** and the **Endpoint**: the address of the API or web interface of the application, such as `http://10.0.0.53:5380`.
 
@@ -93,7 +97,7 @@ Use an account of its own for Proxer on each application, with no more than the 
 
 8. Choose **Connect**.
 
-   Proxer writes `integrations/<id>.yaml`, commits it and opens the page of the kind: the DNS records, the proxy hosts or the NAS.
+   Proxer writes `integrations/<id>.yaml`, commits it and opens the page of the kind, for example the DNS records, the proxy hosts, the NAS or the plugs.
 
 </Steps>
 
@@ -119,6 +123,36 @@ config:
   status: 200
 ```
 
+## Show the apps of deployz
+
+deployz deploys apps from their Git repositories, with an environment for development (DEV) and one for production (PROD). Connected to Proxer, its apps are on the [dashboard](/overview/dashboard/) like everything else you open. Proxer only reads: you deploy in deployz.
+
+The hub has a module **deployz** that installs it on a machine. A deployz that runs already is connected the same way.
+
+<Steps>
+
+1. In deployz, open **System** and create a token with the role **status**, for all apps. deployz shows it once. The role opens the state of the apps and nothing else. With a token for one app, Proxer sees only that one.
+
+2. In Proxer, store the token as a secret, for example `deployz/token`.
+
+3. Open **External services**, choose **Connect a service**, then **deployz**. The endpoint is the address of its dashboard, with `https://`.
+
+4. Choose **Test connection**. The result names the version and how many apps Proxer sees. Then choose **Connect**.
+
+</Steps>
+
+Each app and environment has a tile with its state, version and logo. PROD stands in the group **Apps**, DEV in **Apps (dev)**. An app without an address has no tile until you show it. The page of the connection lists all apps with their last deployment and a newer version that is ready.
+
+<Shot name="deployz-apps" alt="The page of a deployz connection with the card Apps: a table with the environment, state, version and last deployment of each app" caption="What deployz said a moment ago. The link in the last column opens the app in deployz." />
+
+Proxer asks deployz every minute. When it does not answer twice in a row, the state of its apps is *not known*: they may well run. An app in PROD that does not run or does not answer for two looks in a row is an alert. It is on the Overview and goes to the channels with the event **External service**, and so does the moment it runs again. DEV is shown, and nobody is told about it.
+
+| Message | Cause and fix |
+|---|---|
+| The credentials were refused | The token was deleted in deployz or is not complete. Create a new one. |
+| Allow the network of Proxer | The proxy in front of deployz lets only some networks through. Add the one Proxer is in. |
+| No status API | deployz is older than 0.2.0, does not run, or the address belongs to another service. |
+
 ## Read the state of a connection
 
 The page **External services** lists every connection with a lamp, its address, what depends on it (DNS records, proxy hosts, folders, apps, certificates and jobs), whether it is as wanted, and when Proxer last asked it.
@@ -131,9 +165,9 @@ The page **External services** lists every connection with a lamp, its address, 
 | <Lamp tone="none">not checked yet</Lamp>, <Lamp tone="none">not known</Lamp> | Nothing has asked the service since the connection was saved, or the last answer is too old to say anything about now. |
 | <Lamp tone="off">disabled</Lamp> | **Enabled** is off. Runs skip the connection, and nobody asks it. |
 
-Proxer asks every enabled service in the background, every 5 minutes on a new installation. It logs in and reads something small, and from a NAS it also reads the alerts. Once an hour it makes the same comparison as a check run, so the column **As wanted** shows a new conflict without anybody starting a run. Neither changes anything on the service. A service that refuses the credentials is asked again much less often, because some products lock out an address that keeps failing.
+Proxer asks every enabled service in the background, every 5 minutes on a new installation, deployz every minute. It logs in and reads something small, and from a NAS it also reads the alerts. Once an hour it makes the same comparison as a check run, so the column **As wanted** shows a new conflict without anybody starting a run. Neither changes anything on the service. A service that refuses the credentials is asked again much less often, because some products lock out an address that keeps failing.
 
-The interval and the switch are on <Ui path="Activity > Checks" /> under **External services**. With a [notification channel](/setup/notifications/), the event **External service: outage, conflict or alert** reports an outage, the recovery, a new conflict and a new alert of the NAS, each once.
+The interval and the switch are on <Ui path="Activity > Checks" /> under **External services**. With a [notification channel](/setup/notifications/), the event **External service: outage, conflict or alert** reports an outage, the recovery, a new conflict, a new alert of the NAS and an app of deployz that does not run, each once.
 
 **Check DNS**, **Check proxies** and **Check NAS** at the top start a check run over every enabled connection of that kind. A check changes nothing.
 
@@ -144,7 +178,7 @@ The interval and the switch are on <Ui path="Activity > Checks" /> under **Exter
 - To save a connection, you need read access to the secret it names. Otherwise somebody without access could point a connection, and with it the secret, at a server of their own. For the same reason a stored secret stays attached only while type, endpoint and TLS settings stay the same.
 - The secret must be in an environment that jobs may use, because jobs use connections.
 - Proxer never follows an HTTP redirect on a connection, so credentials are never sent to a host the connection does not name. If the application redirects, put the final address into **Endpoint**.
-- With a plain `http://` endpoint, the credentials cross the network unencrypted. TrueNAS and Proxmox Backup Server are only accepted over HTTPS.
+- With a plain `http://` endpoint, the credentials cross the network unencrypted. TrueNAS, Proxmox Backup Server and deployz are only accepted over HTTPS.
 
 ## When something fails
 
@@ -164,3 +198,4 @@ The interval and the switch are on <Ui path="Activity > Checks" /> under **Exter
 - [Proxy hosts](/network/proxy/)
 - [NAS](/storage/nas/)
 - [Machine backups](/storage/machine-backups/)
+- [Energy](/overview/energy/)

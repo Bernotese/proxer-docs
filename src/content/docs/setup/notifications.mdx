@@ -1,6 +1,6 @@
 ---
 title: Notifications
-description: Add a channel for Discord, ntfy, e-mail or a webhook, choose which events it is told about, and send a test message.
+description: Add a channel for Discord, Telegram, ntfy, e-mail or a webhook, choose which events it is told about, and send a test message.
 ---
 import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
@@ -10,13 +10,14 @@ import Ui from '../../../components/Ui.astro';
 
 ## How notifications work
 
-A **channel** is one place messages go to: a Discord channel, an ntfy topic, a mailbox or any HTTP address. Each channel has its own list of **events** it is told about. Channels are part of the settings: they are stored under `notifications` in `proxer.yaml` in the workspace, and saving them is a commit.
+A **channel** is one place messages go to: a Discord channel, a Telegram chat, an ntfy topic, a mailbox or any HTTP address. Each channel has its own list of **events** it is told about. Channels are part of the settings: they are stored under `notifications` in `proxer.yaml` in the workspace, and saving them is a commit.
 
 ```mermaid
 flowchart LR
   E[Event<br/>a run failed, new drift,<br/>a service does not answer] --> Q[Queue in Proxer]
   Q --> W[One sender,<br/>10 s timeout, one try]
   W --> D[Discord]
+  W --> T[Telegram]
   W --> N[ntfy]
   W --> M[E-mail]
   W --> H[Webhook]
@@ -40,6 +41,7 @@ Besides these global channels, a job can name a channel for its own runs. That i
 | Channel | What it needs |
 |---------|---------------|
 | Discord | A webhook URL of a Discord channel. Only Discord's own addresses are accepted. |
+| Telegram | The token of a bot, and a chat you started with the bot. |
 | ntfy | The server (`https://ntfy.sh` or your own, also on a private address) and a topic. If the server has access control, an access token. |
 | E-mail | A mail server, the sender address and the recipients. For a login, the user name and the password. |
 | Webhook | Any address that takes a JSON `POST`: n8n, Home Assistant, a script of your own. Optionally a token. |
@@ -62,6 +64,25 @@ Besides these global channels, a job can name a channel for its own runs. That i
     4. Optional: enter a **Mention**, such as `@here`.
 
     5. Choose **Send test**, then **Save & commit**.
+
+    </Steps>
+
+  </TabItem>
+  <TabItem label="Telegram">
+
+    <Steps>
+
+    1. In Telegram, write to [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token it answers with.
+
+    2. Open the new bot and press **Start**, or add it to a group and write something there. A bot cannot write to you first.
+
+    3. In Proxer, open <Ui path="Settings > Notifications" /> and choose **+ Telegram**.
+
+    4. Paste the token into **Token of the bot** and choose **Store and use**. It goes to the secret store.
+
+    5. Choose **Find the chat** and pick yours. The list has the chats the bot heard from in the last 24 hours. It stays empty while another program receives the messages of the same bot. You can also enter the **Chat ID** yourself.
+
+    6. Choose **Send test**, then **Save & commit**.
 
     </Steps>
 
@@ -158,10 +179,12 @@ Open a channel with **Edit**. Under **Tell this channel about**, tick the events
 | Deletion waits for approval | An API token wants to delete something and may not do it alone. Once per request. | yes |
 | Login locked | Too many failed logins from one address. | yes |
 | Service does not answer | A service check of a module fails or its machine is not reachable, and once more when it answers again. | yes |
-| External service: outage, conflict or alert | A connection (DNS server, proxy, NAS, backup server) does not answer twice in a row, and once more when it answers again. Also a new conflict on it and a new alert of the NAS. Each once. | yes |
+| External service: outage, conflict or alert | A connection (DNS server, proxy, NAS, backup server) does not answer twice in a row, and once more when it answers again. Also a new conflict on it, a new alert of the NAS, and an app of deployz in production that does not run. Each once. | yes |
 | Disk almost full | A space check found a machine or a storage over its limit. Once, until there is space again. | yes |
 | New drift | A drift check found something the check before did not have. | yes |
 | New vulnerabilities | An update check found something new, from the severity set on this page. | yes |
+| Daily summary | Once a day, at the time set on this page. See [Daily summary](/automation/daily-summary/). | no |
+| Message of an assistant | An AI agent or a script [sent one through Proxer](/automation/daily-summary/#let-an-agent-add-its-own-assessment). | no |
 | New release of Proxer | Once per version. Nothing is installed by itself. | yes |
 | New updates | An update check found packages or container images the check before did not have. | no |
 | Machine created, replaced or deleted | A run did that on Proxmox. | no |
@@ -190,6 +213,7 @@ The ids of the events for the API and for webhooks are in the [notification even
 | The buttons to add a channel are missing | Only admins add channels. | Sign in as an admin. |
 | The test passes, but nothing arrives later | The channel was not saved, or it has no event ticked. | **Save & commit**, then check the events of the channel. |
 | A Discord webhook is refused | The URL is not one of Discord's own addresses. | Use the URL Discord gives you. For another service, use the type Webhook. |
+| **Find the chat** finds nothing | Nobody wrote to the bot in the last 24 hours, or another program receives its messages. | Write to the bot and look again, or enter the chat ID yourself. |
 | ntfy answers 401 or 403 | The server has access control and the token is missing or wrong. | Enter the name of the secret with the token. |
 | E-mail: the login is refused, or the save is | A login needs a user name and a password, and STARTTLS or TLS. | Fill in both and pick an encrypted security. |
 | A certificate error | The server has a self-signed or private certificate. | Paste its CA under **TLS certificate**. |
@@ -198,6 +222,7 @@ The ids of the events for the API and for webhooks are in the [notification even
 
 ## Next
 
+- [Daily summary](/automation/daily-summary/): one message a day instead of many.
 - [Checks](/automation/checks/): what Proxer looks at by itself, and how often.
 - [Jobs](/automation/jobs/): messages for the runs of one job.
 - [Notification events](/reference/notification-events/)

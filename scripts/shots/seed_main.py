@@ -36,6 +36,45 @@ def linkding(d: ModuleType, folder: Path) -> None:
         f.write_text(body.split("\n", 1)[1].split("```", 1)[0])
 
 
+def services(s, d: ModuleType) -> None:  # noqa: ANN001
+    """What the scene services has on top: smart plugs in Home Assistant, the apps of a deployz, and a daily summary."""
+    import math
+    import random
+    from fakedeployz import TOKEN, app
+    from proxer.connectionchecks import heard, target_of
+    from proxer.integrations import provider_class
+    store, rnd = d.store, random.Random(4)
+    end = int(d.NOW // HOUR * HOUR)
+    plugs = (("server_plug", 71, 400), ("nas_plug", 46, 400), ("switch_plug", 12, 100))
+    for name, watts, days in plugs:
+        rows = {t: watts * (1 + .18 * math.sin(t % DAY / DAY * 2 * math.pi) + rnd.uniform(-.06, .1)) for t in range(end - days * DAY, end, HOUR)}
+        if name == "nas_plug":  # the plug was offline for a few hours
+            rows = {t: v for t, v in rows.items() if not end - 40 * HOUR < t <= end - 37 * HOUR}
+        d.hass.sensor(f"{name}_power", state=round(watts * 1.04, 1), rows=rows)
+        if name != "switch_plug":
+            d.hass.sensor(f"{name}_energy", "energy", state=round(sum(rows.values()) / 1000, 2), unit="kWh", rows={t: v / 1000 for t, v in rows.items()})
+    done = lambda version, hours: {"status": "succeeded", "version": version, "started_at": iso(d.NOW - hours * HOUR), "finished_at": iso(d.NOW - hours * HOUR + 40)}  # noqa: E731
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731
+    one = lambda ident, name, env, text, version, hours, **more: app(env, id=f"{ident}:{env}", name=name, description=text, icon=None, version=version, last_deployment=done(version, hours),  # noqa: E731
+                                                                 url=f"https://{ident}{'-dev' if env == 'dev' else ''}.home.arpa", manage_url=f"https://deployz.home.arpa/ui/apps/{ident}", **more)
+    d.deployz.apps = [one("recipes", "Recipes", "prod", "What we cook", "v1.4.0", 74), one("recipes", "Recipes (dev)", "dev", "What we cook", "v1.5.0-rc1", 3),
+                      one("chores", "Chores", "prod", "Who does what this week", "v0.9.2", 200, update={"available": True, "version": "v0.9.3"})]
+    for name, value in (("homeassistant/token", d.hass.TOKEN), ("deployz/token", TOKEN)):
+        s.post("/api/secrets", {"name": name, "value": value, "kind": "token"})
+    s.put("/api/integrations/homeassistant", id="homeassistant", name="Home Assistant", type="homeassistant", endpoint="http://10.0.0.61:8123", credentials={"secret": "homeassistant/token"}, config={})
+    s.put("/api/integrations/deployz", id="deployz", name="deployz", type="deployz", endpoint="https://deployz.home.arpa", credentials={"secret": "deployz/token"}, config={})
+    s.put("/api/energy/config", price=.32, currency="EUR", meters=[
+        {"id": "pve", "connection": "homeassistant", "power": "sensor.server_plug_power", "energy": "sensor.server_plug_energy", "measures": {"kind": "node", "id": "pve"}},
+        {"id": "nas", "connection": "homeassistant", "power": "sensor.nas_plug_power", "energy": "sensor.nas_plug_energy", "measures": {"kind": "connection", "id": "nas"}},
+        {"id": "switch", "name": "Switch in the rack", "connection": "homeassistant", "power": "sensor.switch_plug_power", "measures": {"kind": "other"}}])
+    channels = s.c.get("/api/settings").json()["notifications"]
+    channels[0]["events"].append("summary")
+    s.settings(notifications=channels, summary={"enabled": True, "time": "07:30", "language": "en", "only_problems": False})
+    for i in store.list_integrations():
+        seen = provider_class(i)(i, TOKEN, None, d.integrations.TEST_TRANSPORT).look() if i.id == "deployz" else None
+        heard(store, i, None, target=target_of(store, i), **({"apps": seen} if seen else {}))
+
+
 def lab(s, d: ModuleType, survey: dict) -> None:  # noqa: ANN001
     """What the scene lab has on top: two more apps, an address that is only watched, and every connection answers."""
     from proxer.connectionchecks import heard, target_of
@@ -409,6 +448,8 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
         time.sleep(1.2)  # the commits after it need another second
         s.vm("web01", description="Web server", cores=4, memory_mb=4096, disk={"size_gb": 32}, tags=["web"], modules=[*web, {"id": "mosquitto"}])
         s.vm("docs01", **docs)
+    if scene == "services":
+        services(s, d)
     if scene == "states":
         states(s, d, web)
     if scene == "replace":

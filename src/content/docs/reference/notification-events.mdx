@@ -24,10 +24,12 @@ import Ui from '../../../components/Ui.astro';
 | `deletion_waiting` | Deletion waits for approval | yes | An API token asked to delete something, and a person has to decide. | `id`, `token`, `title` |
 | `login_locked` | Login locked | yes | Too many failed logins from one address. Further addresses within 15 minutes are only in the log. | `address`, `failures` |
 | `service` | Service does not answer | yes | A service check fails or answers again, or its machine cannot be reached. | `status`, `services` |
-| `connection` | External service: outage, conflict or alert | yes | An external service does not answer twice in a row, or answers again; a new conflict on it; a new alert of the NAS. Each is told once. | `status`, `connections` |
+| `connection` | External service: outage, conflict or alert | yes | An external service does not answer twice in a row, or answers again; a new conflict on it; a new alert of the NAS; an app of deployz that does not run, or runs again. Each is told once. | `status`, `connections` |
 | `space_low` | Disk almost full | yes | A space check found a machine or storage over its limit that was below it before. | `run`, `events` |
 | `drift` | New drift | yes | A drift check found something the last one did not have. | `machines`, `new`, `total` |
 | `vulns` | New vulnerabilities | yes | An update check found a vulnerability the last one did not have, from `alerts.min_severity` on. | `machines`, `worst` |
+| `summary` | Daily summary | no | The daily summary, at its time or with **Send now**. | the facts: `date`, `language`, `quiet`, `counts`, `facts`, `more` |
+| `message` | Message of an assistant | no | An AI agent or a script sent a text through `POST /api/messages`. | `from` |
 | `proxer_release` | New release of Proxer | yes | A newer release of Proxer is there. Once per version. | `installed`, `version`, `breaking` |
 | `updates` | New updates | no | An update check found packages or container images the last one did not have. | `machines` |
 | `machine_changed` | Machine created, replaced or deleted | no | A run created, replaced or deleted a machine on Proxmox. | `run`, `events`, `machines` |

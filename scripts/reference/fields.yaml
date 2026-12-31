@@ -284,7 +284,7 @@ Dashboard:
   widgets: The widgets.
   layout: Where everything stands. Empty means one group after the other. What is not listed finds a place by itself.
 DashboardTile:
-  id: "`app:<id>`, `service:<connection>`, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own."
+  id: "`app:<id>`, `service:<connection>`, `deployed:<connection>:<app>` for an app of deployz, `host:<domain of a proxy host>`, `proxmox`, or `link:<id>` for a tile of your own."
   name: Shown name. Required for a link. Empty means the one Proxer knows, as with the next fields.
   url: Address the tile opens, `http` or `https`. Required for a link.
   description: Text below the name. Empty shows the address.
@@ -295,7 +295,7 @@ DashboardTile:
   signed_in_only: Not shown behind the lasting link.
 DashboardWidget:
   id: "`widget:<id>`, any id."
-  kind: "`clock`, `note`, `attention`, `runs`, `drift`, `changes`, `updates`, `backups`, `certificates`, `services`, `machines`, `nodes`, `space` or `checks`."
+  kind: "`clock`, `note`, `attention`, `runs`, `drift`, `changes`, `updates`, `backups`, `certificates`, `services`, `machines`, `nodes`, `space`, `checks` or `energy`."
   title: Shown title. Empty means the name of the widget.
   text: The text of a note.
   signed_in_only: Not shown behind the lasting link.
@@ -305,6 +305,20 @@ DashboardPlace:
   y: First row, from 0.
   w: Width in columns.
   h: Height in rows.
+EnergyConfig:
+  price: Price of a kWh, also used for the past. Empty shows no costs.
+  currency: Three letters, such as `EUR`.
+  meters: The plugs.
+EnergyMeter:
+  id: Unique ID.
+  name: Shown name. Empty means the name of what the plug measures. Required for something else.
+  connection: ID of the connection to Home Assistant.
+  power: Sensor of the power.
+  energy: Counter of the energy. Without one the kWh are calculated from the power.
+  measures: What is behind the plug.
+Measured:
+  kind: A Proxmox node, a physical host (`machine`), an external service (`connection`), or something else.
+  id: Its name or ID. Empty for `other`.
 Settings:
   proxmox_endpoint: "**API endpoint**. Address of the Proxmox API."
   proxmox_insecure: "**Skip certificate verification**. Only used while no CA is pinned (`proxer trust`)."
@@ -335,6 +349,7 @@ Settings:
   replace_backup_max_age_hours: "**Current means at most (hours)**. Age up to which a backup counts as current."
   alerts: "`min_severity`: severity from which the event `vulns` tells of a vulnerability."
   notifications: Notification channels, see below.
+  summary: The daily summary, see below.
   acme_email: "**ACME account e-mail**. For certificates that name none."
   public_url: Address people open Proxer at. Used for links in notifications.
   log_level: How much the service logs. Empty means `PROXER_LOG_LEVEL`, or `info`.
@@ -358,6 +373,15 @@ DiscordChannel:
   <<: *channel
   secret: Secret with the webhook URL.
   mention: "`@here`, `@everyone`, `<@user id>` or `<@&role id>`."
+TelegramChannel:
+  <<: *channel
+  secret: Secret with the token of the bot.
+  chat_id: Number of the chat (negative for a group), or `@name` of a public channel.
+DailySummary:
+  enabled: Send it once a day.
+  time: Time of day in the time zone of the container.
+  language: Language of the summary.
+  only_problems: "**Only when something needs me**. Nothing is sent on a day without anything urgent or soon."
 NtfyChannel:
   <<: *channel
   secret: Secret with an access token.

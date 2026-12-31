@@ -23,7 +23,7 @@ jobs at the same time: **Certificates** renews what is due, and **Backups** make
 | **Drift** | Do Proxmox and the machines still match the workspace? See [Drift](/machines/drift/). | every 15 minutes |
 | **Updates and vulnerabilities** | Which packages and container images have updates, and which known vulnerabilities are there? See [Updates](/machines/updates/). | every 6 hours |
 | **Service checks** | Do the services of the modules answer? See [Service checks](/software/service-checks/). | every 5 minutes |
-| **External services** | Do the DNS servers, proxies, NAS and backup servers behind the connections answer, and has the NAS an alert? Once an hour: is there what Proxer wants on them? See [Connections](/setup/connections/#read-the-state-of-a-connection). | every 5 minutes |
+| **External services** | Do the services behind the connections answer, such as DNS servers, proxies, the NAS and Home Assistant, and has the NAS an alert? Once an hour: is there what Proxer wants on them? See [Connections](/setup/connections/#read-the-state-of-a-connection). | every 5 minutes |
 | **Disk space** | Is a disk or storage almost full? | off |
 | **Certificates** | Is a certificate due? See [Certificates](/network/certificates/). | every night, once there is a certificate that renews itself |
 | **Backups** | Were the machines backed up? See [Back up your machines](/storage/machine-backups/). | off until you set backups up |
@@ -87,8 +87,8 @@ notification channels that hear of a finding. An amber *nobody* means that the c
 </Steps>
 
 You are told about news, not about states. Drift, an update or a full disk that was reported once is not reported
-again by the next check, as long as it stays. Look at the pages themselves from time to time for what is still
-open.
+again by the next check, as long as it stays. The [daily summary](/automation/daily-summary/)
+says once a day what is still open.
 
 For disk space, certificates, backups and restore tests, a channel with **Any run failed** counts too, because a finding
 fails the run.
