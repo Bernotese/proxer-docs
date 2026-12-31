@@ -54,6 +54,16 @@ def lab(s, d: ModuleType, survey: dict) -> None:  # noqa: ANN001
     s.run("deploy")
     for i in store.list_integrations():
         heard(store, i, None, target=target_of(store, i))
+    places = {"widget:clock": (0, 0, 3, 2), "widget:changes": (0, 2, 3, 2), "widget:attention": (3, 0, 6, 4), "widget:nodes": (9, 0, 3, 4),
+              "group:Media": (0, 4, 6, 1), "app:immich": (0, 5, 3, 4), "app:paperless": (3, 5, 3, 2), "app:linkding": (3, 7, 3, 2),
+              "group:Web": (6, 4, 3, 1), "host:photos.home.arpa": (6, 5, 3, 2), "host:www.home.arpa": (6, 7, 3, 2),
+              "widget:services": (9, 4, 3, 3), "widget:note": (9, 7, 3, 2), "group:Infrastructure": (0, 9, 12, 1), "proxmox": (0, 10, 3, 2),
+              "service:nas": (3, 10, 3, 2), "service:npm": (6, 10, 3, 2), "service:dns": (9, 10, 3, 2), "service:pbs": (0, 12, 3, 2),
+              "service:public": (3, 12, 3, 2), "service:router": (6, 12, 3, 2), "widget:runs": (9, 12, 3, 2)}
+    note = {"title": "Wi-Fi for guests", "text": "Network: lab-guests"}
+    s.put("/api/dashboard", title="Homelab", tiles=[{"id": "host:www.home.arpa", "name": "Website"}],
+          widgets=[{"id": p, "kind": p[7:], **(note if p == "widget:note" else {})} for p in places if p.startswith("widget:")],
+          layout=[{"id": p, "x": x, "y": y, "w": w, "h": h} for p, (x, y, w, h) in places.items()])
 
 
 def states(s, d: ModuleType, web: list) -> None:  # noqa: ANN001

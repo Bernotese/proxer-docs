@@ -783,7 +783,10 @@ Fields of `address`:
 
 ```yaml title="dashboard.yaml"
 title: Home
+theme: rack
 groups: [Documents, Links]
+widgets:
+  - {id: widget:drift, kind: drift}
 tiles:
   - {id: app:paperless, name: Paper, group: Documents}
   - {id: proxmox, hidden: true}
@@ -795,6 +798,11 @@ tiles:
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `title` | text | empty | Title of the page. |
+| `theme` | text | `proxer` | `proxer`, `aurora`, `blocks`, `rack`, `blueprint`, `terminal` or `eink`. |
+| `accent` | text | empty | Accent color, one of the colors of a tile. Empty is the color of the theme. |
+| `logos` | boolean | `true` | Find the logos of the services by themselves. |
+| `widgets` | list | empty | The widgets. |
+| `layout` | list | empty | Where everything stands. Empty means one group after the other. What is not listed finds a place by itself. |
 | `groups` | list of texts | empty | The groups in their order. A group that is not listed stands after them. |
 | `tiles` | list | empty | Tiles in their order, each with what differs. A tile that is not listed stands after the listed ones of its group. |
 
@@ -810,10 +818,39 @@ A tile, an entry of `tiles`:
 | `name` | text | empty | Shown name. Required for a link. Empty means the one Proxer knows, as with the next fields. |
 | `url` | text | empty | Address the tile opens, `http` or `https`. Required for a link. |
 | `description` | text | empty | Text below the name. Empty shows the address. |
-| `icon` | text | empty | Name of an icon of the web UI. |
+| `icon` | text | empty | Name of an icon of the web UI, or `logo:<name>` for a logo. Empty means the logo Proxer finds. |
 | `color` | text | empty | `blue`, `teal`, `amber`, `purple`, `green`, `red`, `gray`, `pink` or `coral`. |
 | `group` | text | empty | Group of the tile. |
 | `hidden` | boolean | `false` | Not shown on the page. |
+| `signed_in_only` | boolean | `false` | Not shown behind the lasting link. |
+
+{/* end generated */}
+
+A widget, an entry of `widgets`:
+
+{/* generated: fields:DashboardWidget */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | `widget:<id>`, any id. |
+| `kind` | text | **required** | `clock`, `note`, `attention`, `runs`, `drift`, `changes`, `updates`, `backups`, `certificates`, `services`, `machines`, `nodes`, `space` or `checks`. |
+| `title` | text | empty | Shown title. Empty means the name of the widget. |
+| `text` | text | empty | The text of a note. |
+| `signed_in_only` | boolean | `false` | Not shown behind the lasting link. |
+
+{/* end generated */}
+
+A place, an entry of `layout`. The board has 12 columns:
+
+{/* generated: fields:DashboardPlace */}
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | text | **required** | ID of a tile or a widget, or `group:<name>` for the heading of a group. |
+| `x` | number, from 0 | **required** | First column, from 0 to 11. |
+| `y` | number, 0 to 2000 | **required** | First row, from 0. |
+| `w` | number, 1 to 12 | **required** | Width in columns. |
+| `h` | number, 1 to 24 | **required** | Height in rows. |
 
 {/* end generated */}
 

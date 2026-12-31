@@ -9,7 +9,8 @@ node scripts/shots/shots.mjs --proxer ../proxer
 
 The demo is the real program and the real web UI. Only the outside is a stand-in: the Proxmox API, the machines behind
 SSH, the DNS servers, the reverse proxy, the NAS and the backup server are the fakes of Proxer's own tests. The demo
-refuses every connection that leaves this machine, and no real machine is needed.
+refuses every connection that leaves this machine, and no real machine is needed. The one exception are the logos of the
+dashboard: `curl` gets them from the public collection.
 
 The browser opens the demo as `https://proxer.home.arpa:8443`, the address an installed Proxer has, through a small TLS
 server inside `shots.mjs`. The web UI prints the address it was opened with, for example for the MCP server.

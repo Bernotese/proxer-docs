@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states")
-VERSION = "0.29.0"  # the version the documentation describes
+VERSION = "0.30.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -391,8 +391,19 @@ def fill_nas() -> None:
 from proxer.models import HUB_INDEX  # noqa: E402
 
 # --- Proxer itself ----------------------------------------------------------------------------------------------
-from proxer import integrations, ipam, main, restart, selfupdate, updatecheck  # noqa: E402
+from proxer import integrations, ipam, logos, main, restart, selfupdate, updatecheck  # noqa: E402
 
+def logo(_self: object, url: str, _most: int, verify: bool = True) -> tuple[bytes, str]:
+    """The one exception: the logos of the dashboard come from the public collection, through another program."""
+    if not url.startswith("https://cdn.jsdelivr.net/"):
+        raise httpx.ConnectError("the demo has no network")
+    r = subprocess.run(["curl", "-sfL", "-m", "20", url], capture_output=True)
+    if r.returncode:
+        raise httpx.ConnectError("no such logo")
+    return r.stdout, url
+
+
+logos.Logos._get = logo
 integrations.TEST_TRANSPORT = httpx.MockTransport(outside)
 ipam.answering = lambda a: set()
 main.status.transport = pve.transport()

@@ -1,17 +1,17 @@
 ---
 title: The dashboard
-description: One page with a tile for each of your services, its link and its state. Arrange it, put it on a screen on the wall, and know what its lasting link shows.
+description: One page with a tile for each of your services, its link and its state, and widgets about Proxer. Arrange it freely, pick a theme, put it on a screen on the wall, and know what its lasting link shows.
 ---
 import { Steps } from '@astrojs/starlight/components';
 import Shot from '../../../components/Shot.astro';
 import Ui from '../../../components/Ui.astro';
 import Lamp from '../../../components/Lamp.astro';
 
-<p class="lead">The dashboard is the start page for what runs in your lab: a tile for each service, with its link and whether it answers. After this page it shows what you want in the order you want, also on a screen without a login.</p>
+<p class="lead">The dashboard is the start page for what runs in your lab: a tile for each service, with its link and whether it answers. After this page it shows what you want, where you want it and in the look you like, also on a screen without a login.</p>
 
 Open **Dashboard** in the side bar. The [Overview](/start/tour/#overview) says what needs you in Proxer. The dashboard is for opening what runs on it.
 
-<Shot name="dashboard" alt="The dashboard with tiles for apps, external services and Proxmox in groups, each with its address and state, and the buttons Edit, Lasting link and Open in a new tab" caption="The tiles make themselves. Each opens its service in a new tab." />
+<Shot name="dashboard" alt="The dashboard with a clock, widgets about Proxer, and tiles with logos for apps, external services and Proxmox under headings" caption="The tiles make themselves, with their logos. Each opens its service in a new tab." />
 
 ## Where the tiles come from
 
@@ -23,37 +23,86 @@ Open **Dashboard** in the side bar. The [Overview](/start/tour/#overview) says w
 | Proxmox | Its web interface | Whether it answers |
 | A link of your own | What you entered | None |
 
-A new app shows up by itself, after the tiles that already have a place. What has no web page, such as a watched port, is hidden until you show it. A proxy host with a wildcard name gets no tile.
+A new app shows up by itself, under the heading of its group. What has no web page, such as a watched port, is hidden until you show it. A proxy host with a wildcard name gets no tile.
 
-The line next to the title sums the states up: **All services answer**, or for example **All 6 watched services answer** when there are tiles without a state. When something is wrong, it names the services that need a look. A tile that does not answer also has a red edge.
+The line next to the title sums the states up: **All services answer**, or for example **All 6 watched services answer** when there are tiles without a state. When something is wrong, it names the services that need a look. A tile has a lamp for its state, and one that is not fine says why in words.
 
 To watch a service behind a proxy host, [add its address as an external service](/setup/connections/#watch-an-address).
 
 **Find a service** filters while you type. <kbd>Enter</kbd> opens the first tile that is left.
 
-## Arrange the tiles
+## Arrange it
 
 Operators and admins can change the dashboard. It is the same for all accounts.
+
+<Shot name="dashboard-edit" alt="The editor of the dashboard with the panel Theme: seven themes, the title, an accent color, and the switch for the logos, above the board" caption="Every change shows at once, on the board itself." />
 
 <Steps>
 
 1. Choose **Edit**.
 
-2. Drag a tile to where it belongs, or use **Move earlier** and **Move later** in its menu. The arrows next to the name of a group move the whole group. Type another name to rename it.
+2. Drag a tile, a widget or a heading to where it belongs, and pull its corner to resize it. What is in the way makes room. A heading takes along what stands under it.
 
-3. To change the name, address, description, group, color or icon of a tile, choose **Edit…** in its menu. An empty field keeps what Proxer knows. **Hide** takes a tile off the page.
+3. To change the name, address, description, group, logo or color of a tile, choose **Edit…** in its menu. An empty field keeps what Proxer knows. **Hide** takes a tile off the page.
 
 4. Choose **Save**.
 
 </Steps>
 
-**Add a link** makes a tile for something Proxer does not know. Such a tile has no state. To see whether an address answers, [watch it as an external service](/setup/connections/#watch-an-address) instead: it then has a tile with a state.
+A tile belongs to the group whose heading it stands under. On a touch screen, drag by the handle at the top left of a tile. With the keyboard, the arrow keys move what has the focus, with <kbd>Shift</kbd> they resize it, <kbd>Enter</kbd> edits it and <kbd>Delete</kbd> takes it off.
+
+**Undo** takes back one step, **Close gaps** moves everything up, and **Arrange by group** goes back to the arrangement Proxer makes. On a phone the same things stand below each other, in the order you read them.
+
+### Themes
+
+**Theme** in the editor changes the whole look:
+
+| Theme | Look | Light and dark |
+|---|---|---|
+| Proxer | Tiles in light colors, like the rest of Proxer | Follows the page |
+| Aurora | Glass over soft light | Follows the page |
+| Blocks | Each service a block in its own color | Follows the page |
+| Rack | Front plates with lamps | Always dark |
+| Blueprint | White lines on blue | Always dark |
+| Terminal | The output of a shell | Always dark |
+| E-ink | Black on white, for such a display | Always light |
+
+All but **E-ink** take an accent color.
+
+### Widgets
+
+**Add** in the editor has widgets that show how Proxer itself is:
+
+| Widget | Shows |
+|---|---|
+| Needs attention | What the [Overview](/start/tour/#overview) would like you to look at |
+| Runs | Failed runs of the last day, and the latest ones |
+| Drift, Open changes | Differences between workspace and reality, and what is saved but not rolled out |
+| Updates, Certificates, Backups | Pending updates, days until the next certificate expires, the last backup |
+| Service checks, Checks | How many services answer, with the last 24 hours, and every check that repeats |
+| Machines, Proxmox load, Disk space | What runs, what CPU, memory and storage are in use, the fullest disks |
+| Clock, Note | The time, a text of your own |
+
+The larger a widget is, the more it shows. Its numbers are as old as the last check behind them.
+
+### Logos
+
+Proxer looks for the logo of a service in the public collection [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), by the name of the product. When the collection has none, it takes the icon the service gives a browser. It keeps the pictures and asks again after 30 days. Your addresses are not sent to the collection.
+
+To pick another logo or an icon, choose **Edit…** in the menu of the tile. To switch the search off, clear **Find logos by themselves** under **Theme**.
+
+### Links of your own
+
+**A link** under **Add** makes a tile for something Proxer does not know. Such a tile has no state. To see whether an address answers, [watch it as an external service](/setup/connections/#watch-an-address) instead: it then has a tile with a state.
 
 Proxer saves only what differs from its own tiles, in [`dashboard.yaml`](/reference/workspace-files/#dashboard) in the workspace:
 
 ```yaml title="dashboard.yaml"
 title: Home
+theme: rack
 groups: [Documents, Links]
+widgets:
+  - {id: widget:drift, kind: drift}
 tiles:
   - {id: app:paperless, name: Paper, group: Documents}
   - {id: proxmox, hidden: true}
@@ -62,9 +111,9 @@ tiles:
 
 ## Show it on a screen
 
-**Open in a new tab** shows the dashboard alone, with a clock, a button for full screen and one for light or dark. Text and tiles grow with the screen, and are larger still with up to 12 tiles, so that they can be read from across the room. It asks again every 15 seconds and says so when Proxer does not answer. This page needs a login like every other, and a login ends after 12 hours.
+**Open in a new tab** shows the dashboard alone, with a button for full screen and one for light or dark. It grows with the screen as long as everything fits. It asks again every 15 seconds and says so when Proxer does not answer. This page needs a login like every other, and a login ends after 12 hours.
 
-<Shot name="dashboard-kiosk" alt="The dashboard alone on a wide screen, with a large clock, and tiles with large names and states" caption="On a wall, a tile that does not answer has a red edge." />
+<Shot name="dashboard-kiosk" alt="The dashboard alone on a wide screen, without the side bar" caption="The kiosk has everything the dashboard has, and nothing around it." />
 
 For a tablet or a screen on the wall, an admin makes a link that needs no login and does not end:
 
@@ -81,14 +130,16 @@ For a tablet or a screen on the wall, an admin makes a link that needs no login 
 There is one link at a time. **Make a new link** ends the one before, **Switch off** ends it without a new one. Each screen that shows the old link stops the next time it asks.
 
 :::caution
-Whoever has the address sees the names, addresses and states of your services, without a login. Treat it like a key.
+Whoever has the address sees the names, addresses and states of your services, and the text of your notes, without a login. Treat it like a key.
 :::
 
-The link opens nothing else of Proxer. It shows no hidden tile and no details of a failure, and it cannot change anything.
+The link opens nothing else of Proxer. It shows no hidden tile and no details of a failure, and it cannot change anything. Of the widgets about Proxer it has the numbers only: how many runs failed, not which.
+
+To keep a tile or a widget from the link, choose **Edit…** in its menu and clear **Show it behind the lasting link**.
 
 ## Limits
 
-- An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) sees the apps on those machines and nothing else, and cannot edit the dashboard.
+- An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) sees the apps on those machines and nothing else, of the widgets only the clock, and cannot edit the dashboard.
 - The dashboard starts no check. A state is as old as the last check behind it.
 
 The same answer is `GET /api/dashboard`, and `PUT /api/dashboard` saves `dashboard.yaml`. An agent uses the MCP tools `get_dashboard` and `save_dashboard`. The link can only be made by an admin in the web UI or over the API, see the [API reference](/reference/api/).
