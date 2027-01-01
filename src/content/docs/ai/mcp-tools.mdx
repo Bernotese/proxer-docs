@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.34.0 (9b23d36). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.35.0 (d0afa7d). Do not edit. */}
 
-Proxer 0.34.0 has **222 tools**. `tools/list` shows a token the tools its scope can use: 119 with `read`, 204 with `write`, 222 with `admin` and 16 with `secrets`.
+Proxer 0.35.0 has **222 tools**. `tools/list` shows a token the tools its scope can use: 119 with `read`, 204 with `write`, 222 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -411,12 +411,12 @@ Proxer 0.34.0 has **222 tools**. `tools/list` shows a token the tools its scope 
 
 ## Routes without a tool
 
-78 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
+80 routes of the REST API have no tool, each for a stated reason (`NOT_TOOLS` in `mcp.py`). `guide('limits')` gives an agent the same list.
 
 | Reason | Routes |
 |---|---|
 | Accounts and access are managed by a person (UI or CLI), so that an agent cannot give itself rights | `GET /api/users`<br />`POST /api/users`<br />`PUT /api/users/{name}`<br />`DELETE /api/users/{name}`<br />`GET /api/tokens`<br />`POST /api/tokens`<br />`PUT /api/tokens/{name}`<br />`DELETE /api/tokens/{name}`<br />`GET /api/machine-groups`<br />`PUT /api/machine-groups/{group_id}`<br />`DELETE /api/machine-groups/{group_id}`<br />`POST /api/machine-groups/limit`<br />`GET /api/oidc`<br />`PUT /api/oidc`<br />`POST /api/oidc/test`<br />`DELETE /api/oidc`<br />`GET /api/secret-envs/subjects`<br />`GET /api/secret-envs/{env_id}/uses`<br />`POST /api/secret-envs`<br />`PUT /api/secret-envs/{env_id}`<br />`DELETE /api/secret-envs/{env_id}`<br />`POST /api/job-defs/{job_id}/token`<br />`DELETE /api/job-defs/{job_id}/token`<br />`GET /api/dashboard/link`<br />`POST /api/dashboard/link`<br />`DELETE /api/dashboard/link` |
-| The chat of the web UI with its small model on the own machine: an agent has these tools instead | `GET /api/ai`<br />`POST /api/ai/on`<br />`POST /api/ai/off`<br />`GET /api/ai/chat`<br />`POST /api/ai/chat`<br />`POST /api/ai/chat/new`<br />`POST /api/ai/chat/cards/{card_id}/confirm`<br />`POST /api/ai/chat/cards/{card_id}/form`<br />`POST /api/ai/chat/cards/{card_id}/dismiss` |
+| The chat of the web UI with its small model on the own machine: an agent has these tools instead | `GET /api/ai`<br />`POST /api/ai/on`<br />`POST /api/ai/off`<br />`POST /api/ai/keep`<br />`GET /api/ai/chat`<br />`POST /api/ai/chat`<br />`POST /api/ai/chat/new`<br />`POST /api/ai/chat/warm`<br />`POST /api/ai/chat/cards/{card_id}/confirm`<br />`POST /api/ai/chat/cards/{card_id}/form`<br />`POST /api/ai/chat/cards/{card_id}/dismiss` |
 | Logging in and out is for browsers; an agent authenticates with its API token | `GET /api/auth/status`<br />`POST /api/auth/login`<br />`POST /api/auth/logout`<br />`POST /api/auth/password`<br />`GET /api/auth/oidc/login`<br />`GET /api/auth/oidc/callback` |
 | A deletion is approved or rejected by a person in the web UI, never by an agent | `POST /api/deletions/{deletion_id}/approve`<br />`POST /api/deletions/{deletion_id}/reject` |
 | An update of Proxer itself is started and watched by a person in the web UI; `proxer_update_check` says whether there is one | `POST /api/update/start`<br />`GET /api/update/run` |

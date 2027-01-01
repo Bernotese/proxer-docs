@@ -40,11 +40,22 @@ New installations get 3 GB of memory. Those from before 0.34 have 2 GB unless yo
 
 </Steps>
 
-With 4 cores, an answer takes about 3 to 10 seconds on a usual home server. With 2 it is slower, and the first answer can take a minute. `pct set <id> --cores 4` on the Proxmox host gives the container more. The model answers one question at a time. Questions of several people wait for each other.
-
-After five minutes without a question the model leaves the memory. The next answer then takes some seconds longer.
-
 The model is a service of its own with its own user, who cannot read the data or secrets of Proxer. When the container runs out of memory, the model ends first and Proxer stays up. A backup of the container on Proxmox holds the model too. [Proxer's own backups](/operate/backup/) do not.
+
+### Make it faster
+
+| | 2 cores | 4 cores |
+|---|---|---|
+| A question about your machines, the model is loaded | 1 to 5 seconds | 1 to 3 seconds |
+| Loading the model and reading the list of your machines | about 25 seconds | about 15 seconds |
+
+Measured on an Intel Core i9-12900H with 10 machines. Older processors and more machines take longer.
+
+- **Loading ahead.** After five minutes without a question the model leaves the memory. Proxer loads it again when somebody opens the chat, while you still type.
+- **Keep the model in memory.** This switch under <Ui path="Settings > AI mode" /> leaves the model loaded when nobody asks. It takes 1.7 GB of memory all the time.
+- **More cores.** With fewer than 4, the card shows the command for the Proxmox host, for example `pct set 120 --cores 4`. It counts at once, without a restart: the model notices and starts anew. An update of Proxer does not change the cores.
+
+The model answers one question at a time. Questions of several people wait for each other.
 
 ### Move the model from its own container
 
@@ -62,7 +73,7 @@ Proxer 0.33 made a container named `proxer-ai` for the model. If you switched th
 
 ## Ask
 
-The model reads what you can see: the machines with their addresses and software, open updates, current problems, backups, proxy hosts, runs, energy and the hub. Lists and numbers below an answer come from Proxer itself and never went through the model. When the two differ, the list is right.
+The model reads what you can see: the machines with their addresses and software, open updates, current problems, backups, proxy hosts, runs, energy and the hub. Lists and numbers below an answer come from Proxer itself and never went through the model. When the two differ, the list is right. A simple question, such as "Are updates open?", is answered by Proxer in a fixed sentence once the model has chosen what to look up.
 
 <Shot name="chat" alt="The Chat page with a question about open updates, the answer with a table below it, and a card that changes the memory of a machine" caption="Below an answer: the facts from Proxer. A change is a card with a button." />
 
@@ -116,7 +127,7 @@ While the AI mode is on, the model writes one or two sentences in front of the [
 | The button is gray and the card shows a command | Proxer's container has too little free memory or disk | Run the command on the Proxmox host. The card notices it within seconds |
 | The card says <Lamp tone="bad">Does not answer</Lamp> | The card names the reason | **Try again**. What was downloaded already is kept |
 | "This is too long for the model" | The conversation or the question is too large | Choose **New chat**, or ask about less at once |
-| The first answer after a break is slow | The model had left the memory | Nothing to do |
+| The first answer after a break is slow | The model had left the memory | Nothing to do. **Keep the model in memory** avoids it |
 | Something else | | In Proxer's container, look at `systemctl status proxer-ai` and `journalctl -u proxer-ai` |
 
 ## Next
