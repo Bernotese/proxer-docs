@@ -36,6 +36,9 @@ def linkding(d: ModuleType, folder: Path) -> None:
         f.write_text(body.split("\n", 1)[1].split("```", 1)[0])
 
 
+QUESTIONS = ("Which machines need updates?", "Give web01 8 GB of memory")
+
+
 def services(s, d: ModuleType) -> None:  # noqa: ANN001
     """What the scene services has on top: smart plugs in Home Assistant, the apps of a deployz, and a daily summary."""
     import math
@@ -73,6 +76,26 @@ def services(s, d: ModuleType) -> None:  # noqa: ANN001
     for i in store.list_integrations():
         seen = provider_class(i)(i, TOKEN, None, d.integrations.TEST_TRANSPORT).look() if i.id == "deployz" else None
         heard(store, i, None, target=target_of(store, i), **({"apps": seen} if seen else {}))
+
+
+def assistant(s, d: ModuleType) -> None:  # noqa: ANN001
+    """What the scene assistant has on top: the AI mode with a conversation, and the secrets in two vaults of 1Password."""
+    s.put("/api/onepassword", token="ops_fake", vault="main", shared="agents")
+    s.put("/api/onepassword/sharing", kind="owner", key="web01", shared=True)
+    s.put("/api/onepassword/sharing", kind="secret", key="db/main", shared=True)
+    s.post("/api/onepassword/sync")
+    s.post("/api/ai/on", {"subnet": "lan"})
+    ready = lambda: s.c.get("/api/ai").json()  # noqa: E731
+    for _ in range(900):
+        if (ai := ready())["state"] in ("ready", "failed"):
+            break
+        time.sleep(.1)
+    ai["state"] == "ready" or print("PROBLEM AI mode", ai, flush=True)
+    for question in QUESTIONS:
+        s.post("/api/ai/chat", {"text": question})
+        while (talk := s.c.get("/api/ai/chat").json())["busy"]:
+            time.sleep(.1)
+        talk["entries"][-1]["role"] == "error" and print("PROBLEM chat", talk["entries"][-1], flush=True)
 
 
 def lab(s, d: ModuleType, survey: dict) -> None:  # noqa: ANN001
@@ -450,6 +473,8 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
         s.vm("docs01", **docs)
     if scene == "services":
         services(s, d)
+    if scene == "assistant":
+        assistant(s, d)
     if scene == "states":
         states(s, d, web)
     if scene == "replace":

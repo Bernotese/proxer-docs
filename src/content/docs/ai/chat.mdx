@@ -1,0 +1,108 @@
+---
+title: Chat with your homelab
+description: Switch on the AI mode, a small language model on your own Proxmox, and ask about your machines or change them in your own words. What it can do, and what it cannot.
+sidebar:
+  label: Chat (AI mode)
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Lamp from '../../../components/Lamp.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">The AI mode adds a chat to Proxer. You ask about your machines or say what to change, in English or German, and a small language model in a container of its own answers. After this page it runs, and you know what it may do.</p>
+
+The questions go to that container and nowhere else. No account with a provider is needed. For larger tasks, such as writing a module, [connect an agent over MCP](/ai/connect-mcp/) instead.
+
+## Before you start
+
+- You are an admin, and Proxer is connected to Proxmox.
+- A storage of the node holds container templates.
+- The node has a 64-bit Intel or AMD processor. A graphics card is not needed.
+- The container can reach GitHub for the installation.
+
+| The container `proxer-ai` | |
+|---|---|
+| System | Debian 13, 4 cores (fewer when the node has fewer), 3 GB of memory, 10 GB of disk |
+| Downloads | The program [llama.cpp](https://github.com/ggml-org/llama.cpp) and the model, 1.3 GB. Both have a fixed version and are checked against their SHA-256 |
+| Memory in use | About 2.1 GB while it works. After five minutes without a question the model leaves the memory, and the next answer takes some seconds longer |
+
+## Switch it on
+
+<Steps>
+
+1. Open <Ui path="Settings > AI mode" />.
+
+2. Choose the storage and the address of the container, and the node when there are several.
+
+3. Choose **Switch on**. Proxer creates the container, and a run installs the model on it.
+
+4. Wait until the card says <Lamp tone="ok">Ready</Lamp>. **Chat** is now in the side bar for everybody who can log in.
+
+</Steps>
+
+An answer takes about 3 to 10 seconds on a usual home server. The model answers one question at a time. Questions of several people wait for each other.
+
+The container is a machine like any other: it is on the page **Machines**, gets updates, and your backup jobs cover it. It holds nothing of yours.
+
+## Ask
+
+The model reads what you can see: the machines with their addresses and software, open updates, current problems, backups, proxy hosts, runs, energy and the hub. Lists and numbers below an answer come from Proxer itself and never went through the model. When the two differ, the list is right.
+
+<Shot name="chat" alt="The Chat page with a question about open updates, the answer with a table below it, and a card that changes the memory of a machine" caption="Below an answer: the facts from Proxer. A change is a card with a button." />
+
+- Ask for one thing at a time, and name the machine.
+- The model remembers your last question and its answer, so "and restart it" works. **New chat** starts over.
+- For a question on how something is done, the chat shows the sections of Proxer's user guide that fit, in English.
+- A conversation is yours alone. It lives in memory and is gone after a day or a restart of Proxer.
+
+## Change something
+
+What you want to change comes as a card. Nothing happens before you press its button.
+
+| You say | What the button does |
+|---|---|
+| "New container test01 with 2 GB" | Creates the machine, with software from the hub if you named some |
+| "Install Paperless on docs01" | Installs a module at once. For an app it opens the form, filled in as far as possible |
+| "Give web01 2 more cores", "make the disk of db01 64 GB" | Changes cores, memory or disk. A disk only grows |
+| "Restart web01", "stop test01" | Starts, shuts down or restarts the machine |
+| "Back up db01", "update all machines" | Starts the backup or the update |
+| "Open cloud.home.arpa on web01" | Adds a proxy host on your proxy [connection](/setup/connections/) |
+| "Delete test01" | Deletes the machine and its disks. You type its name first |
+
+Each value says whether it is **from you** or **from Proxer**, and you can change it on the card. Two steps for one machine come as two cards, and the second waits for the first.
+
+The button starts a normal [run](/concepts/plan-and-rollout/), with a link to it. The change is a commit in the workspace, and the [audit log](/automation/runs-and-history/) says `chat`.
+
+## What it may do
+
+The chat does what the person who is logged in may do. A viewer gets answers, but no buttons. An account that is limited to some machines by a [machine group](/setup/users-and-login/#limit-an-account-to-some-machines) hears about those only. API tokens cannot use the chat.
+
+Before a card is shown, Proxer checks the proposal. The machine has to exist and be named in your message, a number has to be in it, and a machine is never rebuilt. What does not pass goes back to the model.
+
+The model never sees a secret and cannot run commands. It listens on `127.0.0.1` of its container only, and Proxer reaches it over SSH.
+
+:::caution
+It is a small model and can misunderstand you. Read the card before you press the button.
+:::
+
+## The opening of the daily summary
+
+While the AI mode is on, the model writes one or two sentences in front of the [daily summary](/automation/daily-summary/). Proxer checks them against the facts and leaves them out when a number, a name or the most urgent point is wrong. The list itself never comes from a model.
+
+## Switch it off
+
+**Switch off** ends the conversations and stops the container. Delete the container on its page to get the disk space back. The next **Switch on** then makes a new one.
+
+## When something fails
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The card says <Lamp tone="bad">Does not answer</Lamp> | The card names the reason and links the run | **Set up again** repeats the installation. What is there already is kept |
+| "This is too long for the model" | The conversation or the question is too large | Choose **New chat**, or ask about less at once |
+| The first answer after a break is slow | The model had left the memory | Nothing to do |
+| Something else | | On the container, look at `systemctl status proxer-ai` and `journalctl -u proxer-ai` |
+
+## Next
+
+- [Daily summary](/automation/daily-summary/): what the model opens
+- [AI agents and Proxer](/ai/overview/): larger models, with a token of their own

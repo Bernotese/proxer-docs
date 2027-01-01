@@ -65,7 +65,7 @@ when a picture failed. Look at every new picture before you commit it.
 | `shots.yaml` | One entry per picture: the page, the steps before it, the part to cut out |
 | `shots.mjs` | Starts the demo, opens the pages, writes `<name>-light.png` and `<name>-dark.png` |
 | `demo.py` | The demo: Proxer with stand-ins for everything outside, one state per scene |
-| `seed_main.py` | The sample data of the scenes `main`, `changes`, `replace`, `guide`, `lab`, `states` and `services` |
+| `seed_main.py` | The sample data of the scenes `main`, `changes`, `replace`, `guide`, `lab`, `states`, `services` and `assistant` |
 | `installer-form.sh` | The settings form of the installer in a terminal, with stand-ins for the commands of the host |
 
 ### Scenes
@@ -83,6 +83,7 @@ when a picture failed. Look at every new picture before you commit it.
 | `lab` | As `main`, with two more apps and without failures: the map and the documentation of the lab |
 | `states` | As `main`, with a machine in each of several states, users and a draft |
 | `services` | As `main`, with smart plugs in Home Assistant, a deployz with apps, and the daily summary |
+| `assistant` | As `main`, with the AI mode and a conversation (recorded answers of the model), and the secrets in two vaults of 1Password |
 
 ### Fields of an entry
 

@@ -18,6 +18,8 @@ An agent that manages a homelab without Proxer needs a shell on every machine, t
 - **An audit log.** Every change and every run is recorded with the token, the way it came in (web UI, API, MCP, CLI) and the outcome.
 - **The engine's safety rules hold for everybody.** Only machines tagged `proxer` are touched, disks only grow, a job never destroys a machine. An agent cannot switch these off. [Safety nets](/concepts/safety-nets/) has the full list.
 
+If you want to ask and change small things without an agent, Proxer has a chat with [a small model of its own](/ai/chat/). It runs on your Proxmox and needs no token.
+
 ## Four ways to connect an agent
 
 | | MCP server | REST API | CLI in the container | Workspace files |

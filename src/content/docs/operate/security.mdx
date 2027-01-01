@@ -62,7 +62,7 @@ Appliances such as Home Assistant OS are the exception: Proxer creates them and 
 
 | What | Where | Protection |
 |---|---|---|
-| Your secrets | `.proxer/vault.enc` in `/var/lib/proxer/workspace`, not in git | Encrypted with AES-256-GCM |
+| Your secrets | `.proxer/vault.enc` in `/var/lib/proxer/workspace`, not in git | Encrypted with AES-256-GCM. With [1Password](/software/onepassword/) as the store, this is the working copy, and the token of the service account is in it |
 | Key of the secret store | `/etc/proxer/vault.key` | File rights |
 | Proxmox token | `/etc/proxer/secrets.env` | File rights |
 | SSH key for the machines | `/etc/proxer/ssh/id_ed25519` | File rights |
