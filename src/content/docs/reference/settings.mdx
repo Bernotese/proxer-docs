@@ -65,7 +65,7 @@ The API token is not a setting. It is in `/etc/proxer/secrets.env` and is bound 
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `ai` | map | see text | The AI mode: `enabled`, and `machine`, the container with the model. Use the switch on the page: it also makes, starts and stops the container. |
+| `ai` | map | see text | The AI mode: `enabled`. `machine` and `old_machine` name a container that Proxer 0.33 made for the model. Use the switch on the page: it also loads, starts and deletes the model. |
 
 {/* end generated */}
 
@@ -165,6 +165,7 @@ The installer sets these. Change them only when you changed the same thing on Pr
 | `drift_interval_min` | number, from 0 | `15` | Minutes between drift checks. 0 is off. |
 | `updates_interval_hours` | number, 0 to 720 | `0` | Hours between checks for updates and vulnerabilities. 0 is off. The installer sets 6. |
 | `service_check_interval_min` | number, 0 to 1440 | `5` | Minutes between service checks. 0 asks only during runs. |
+| `sizing_interval_min` | number, 0 to 1440 | `15` | Minutes between looks at the memory of the machines, for the page Optimization. 0 is off. |
 | `release_check_hours` | number, 0 to 720 | `24` | Hours between looks for a new release of Proxer. 0 is off. |
 
 {/* end generated */}

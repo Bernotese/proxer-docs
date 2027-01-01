@@ -185,6 +185,8 @@ images:
   DELETE /api/images/{image_id}: Delete an image definition.
   POST /api/images/preview: The cloud-init data a build would use. Saves nothing.
 updates:
+  GET /api/sizing: "What every VM and container used in the last 30 days, and a better size in `suggested`. Changes nothing."
+  POST /api/sizing: "Another size for several machines, in one commit: `machines`, a name to `cores` and `memory_mb`. It counts after the next rollout."
   GET /api/updates: Pending packages, reboots and container images per machine, from the last check.
   GET /api/vulns: Known vulnerabilities per machine, from the last check.
   POST /api/image-updates/preview: What taking over a newer container image would change.
@@ -293,9 +295,9 @@ deletions:
   POST /api/deletions/{deletion_id}/approve: Send the kept request now, once.
   POST /api/deletions/{deletion_id}/reject: Refuse it. Nothing is deleted.
 ai:
-  GET /api/ai: "The AI mode: `enabled`, `machine`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `error` and `run`. `check=false` does not ask the model."
-  POST /api/ai/on: "Make or start the container with the model and install it. Optional for a new container: `node`, `storage`, `subnet`."
-  POST /api/ai/off: End the conversations and stop the container. It is not deleted.
+  GET /api/ai: "The AI mode: `enabled`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `step`, `error`, and `blocked`: why it cannot be switched on. `machine` and `old_machine` name a container made by 0.33. `check=false` does not ask the model."
+  POST /api/ai/on: "Load the model into Proxer's own container and start it, or try again. 409 when there is too little memory or disk."
+  POST /api/ai/off: End the conversations, stop the model and delete it. A container made by 0.33 is stopped, not deleted.
   GET /api/ai/chat: Your own conversation, and whether an answer is on its way.
   POST /api/ai/chat: Ask something. Returns at once, the answer follows in `GET /api/ai/chat`.
   POST /api/ai/chat/new: Start over. 409 while a question is being answered.

@@ -8,7 +8,7 @@ export const sidebar = [
 	{ label: 'Set up', items: p('setup', 'requirements', 'install', 'first-login', 'first-image', 'first-machine', 'users-and-login',
 		'connections', 'notifications', 'git-remote', 'proxmox-cluster') },
 	{ label: 'Machines', items: p('machines', 'create', 'states', 'disks-and-network', 'containers', 'users', 'rollout', 'change-rename-delete', 'import',
-		'images', 'physical-hosts', 'drift', 'updates') },
+		'images', 'physical-hosts', 'drift', 'updates', 'optimization') },
 	{ label: 'Software', items: p('software', 'modules', 'hub', 'variables', 'secrets', 'onepassword', 'apps', 'service-checks', 'write-a-module',
 		'write-an-app-set') },
 	{ label: 'Network and storage', items: [...p('network', 'addresses', 'dns', 'proxy', 'certificates'),

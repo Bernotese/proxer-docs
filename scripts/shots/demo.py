@@ -16,6 +16,7 @@ import hashlib
 import http.server
 import io
 import json
+import math
 import os
 import re
 import shlex
@@ -32,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states", "services", "assistant")
-VERSION = "0.33.0"  # the version the documentation describes
+VERSION = "0.34.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -153,6 +154,14 @@ from fakepve import FakePVE  # noqa: E402
 ADDRESS = {"web01": "10.0.0.21", "db01": "10.0.0.22", "docs01": "10.0.0.23", "dns01": "10.0.0.53", "lab01": "10.0.0.24", "photos01": "10.0.0.25", "pbs": "10.0.0.50"}
 LOAD = {"web01": (.04, .38, 23.2), "db01": (.11, .63, 23.2), "docs01": (.07, .52, 9.4), "photos01": (.09, .47, 9.4), "dns01": (.02, .22, 41), "lab01": (.01, .31, 6.1),
         "media": (.05, .44, 41), "mqtt": (.01, .12, 41)}
+# The load of the last 30 days for the page Optimization: share of the cores in the mean and at the most, share of the memory a VM needs
+# at the most. What Proxmox counts as used is more, with the file cache.
+MONTH = {"web01": (.05, .5, .52), "db01": (.12, .72, .66), "docs01": (.03, .28, .31), "photos01": (.1, .8, .58), "dns01": (.02, .3, .24), "lab01": (.01, .3, .42)}
+
+
+def wave(n: int) -> float:
+    """0..1, higher in the evening and different every day; n: half hours."""
+    return (.25 + .5 * max(0, math.sin((n % 48 - 20) / 48 * 2 * math.pi)) + .25 * (n * 7919 % 101) / 101) * (.75 + .25 * (n // 48 * 31 % 11) / 11)
 
 
 class PVE(FakePVE):
@@ -170,6 +179,13 @@ class PVE(FakePVE):
         if FULL and method == "GET" and (m := re.search(r"/lxc/(\d+)/interfaces$", path)):
             net = re.search(r"ip=([\d.]+/\d+)", str(self.vms[int(m[1])]["config"].get("net0", "")))
             return [{"name": "eth0", "hwaddr": "bc:24:11:0a:0b:0d", **({"inet": net[1]} if net else {})}]
+        if FULL and method == "GET" and (m := re.search(r"/(\d+)/rrddata$", path)) and params.get("timeframe") == "month":
+            row = self._row(self.vms[int(m[1])])
+            mean, top, need = MONTH.get(row["name"], (.05, .5, .5))
+            used = need if row["type"] == "lxc" else .93
+            now = int(time.time()) // 1800 * 1800
+            return [{"time": now - (1440 - n) * 1800, "maxcpu": row["maxcpu"], "maxmem": row["maxmem"], "mem": int(row["maxmem"] * used * (.8 + .2 * wave(n))),
+                     "cpu": (top if params.get("cf") == "MAX" else 2 * mean) * wave(n)} for n in range(1441)]
         out = super().route(method, path, data, params)
         if path == "/cluster/resources":
             for r in out:
@@ -252,10 +268,11 @@ class Guest:
     def run(self, script: str, timeout: float = 900) -> Result:
         n, w, script = self.name, World, script.removeprefix("set -euo pipefail\n")
         out = functools.partial(Result, 0, err="")
-        if "PROXER_QUESTION" in script:
-            return out(model(json.loads(script.split("<<'PROXER_QUESTION'\n")[1].split("\n")[0])))
         if "ask() {" in script and "base64 -d | timeout" in script:  # several questions in one call: one by one instead
             return out("")
+        if "MemAvailable" in script:
+            kb = getattr(self.vm, "memory_mb", 3904) * 1024
+            return out(f"MemTotal: {kb} kB\nMemAvailable: {int(kb * (1 - MONTH.get(n, (0, 0, .5))[2] * .8))} kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\noom_kill 0\nuptime {20 * DAY}\n")
         if "@@check" in script:
             if any(m == n and words in script for m, words in w.down):
                 return out("@@check failed 3 connection refused\n")
@@ -453,6 +470,12 @@ integrations.TEST_TRANSPORT = httpx.MockTransport(outside)
 ipam.answering = lambda a: set()
 main.status.transport = pve.transport()
 main.engine.connect = lambda vm, host: Guest(vm, host)
+# the model of the AI mode is a service of its own in Proxer's container
+main.ai_switch.here.blocked = lambda: None
+main.ai_switch.here.on = main.ai_switch.here.off = lambda: None
+main.ai_switch.here.start = lambda wanted: None
+main.ai_switch.here.status = lambda: ("running", "")
+main.ask_model._here = lambda method, path, body, timeout: model(json.loads(body)) if body else "{}\n200"
 main.scheduler.tick = 10 ** 9
 restart.supervised = lambda: None
 store = main.store

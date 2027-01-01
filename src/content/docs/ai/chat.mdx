@@ -1,6 +1,6 @@
 ---
 title: Chat with your homelab
-description: Switch on the AI mode, a small language model on your own Proxmox, and ask about your machines or change them in your own words. What it can do, and what it cannot.
+description: Switch on the AI mode, a small language model in Proxer's own container, and ask about your machines or change them in your own words. What it can do, and what it cannot.
 sidebar:
   label: Chat (AI mode)
 ---
@@ -9,22 +9,22 @@ import Shot from '../../../components/Shot.astro';
 import Lamp from '../../../components/Lamp.astro';
 import Ui from '../../../components/Ui.astro';
 
-<p class="lead">The AI mode adds a chat to Proxer. You ask about your machines or say what to change, in English or German, and a small language model in a container of its own answers. After this page it runs, and you know what it may do.</p>
+<p class="lead">The AI mode adds a chat to Proxer. You ask about your machines or say what to change, in English or German, and a small language model inside Proxer's own container answers. After this page it runs, and you know what it may do.</p>
 
-The questions go to that container and nowhere else. No account with a provider is needed. For larger tasks, such as writing a module, [connect an agent over MCP](/ai/connect-mcp/) instead.
+The questions stay in that container. No other machine is made for the model, and no account with a provider is needed. For larger tasks, such as writing a module, [connect an agent over MCP](/ai/connect-mcp/) instead.
 
 ## Before you start
 
-- You are an admin, and Proxer is connected to Proxmox.
-- A storage of the node holds container templates.
-- The node has a 64-bit Intel or AMD processor. A graphics card is not needed.
-- The container can reach GitHub for the installation.
+- You are an admin.
+- Proxer's container can reach GitHub for the download.
 
-| The container `proxer-ai` | |
+| Proxer's container needs | |
 |---|---|
-| System | Debian 13, 4 cores (fewer when the node has fewer), 3 GB of memory, 10 GB of disk |
-| Downloads | The program [llama.cpp](https://github.com/ggml-org/llama.cpp) and the model, 1.3 GB. Both have a fixed version and are checked against their SHA-256 |
-| Memory in use | About 2.1 GB while it works. After five minutes without a question the model leaves the memory, and the next answer takes some seconds longer |
+| Memory | 1.7 GB free when you switch it on. A container with 3 GB has that, one with 2 GB often too |
+| Disk | 2 GB free. The program [llama.cpp](https://github.com/ggml-org/llama.cpp) and the model take 1.3 GB. Both have a fixed version and are checked against their SHA-256 |
+| Processor | 64-bit Intel or AMD. A graphics card is not needed. The model uses up to 4 cores, at a low priority |
+
+New installations get 3 GB of memory. Those from before 0.34 have 2 GB unless you chose more.
 
 ## Switch it on
 
@@ -32,17 +32,33 @@ The questions go to that container and nowhere else. No account with a provider 
 
 1. Open <Ui path="Settings > AI mode" />.
 
-2. Choose the storage and the address of the container, and the node when there are several.
+2. If the card says that the container is too small, run the command it shows on the Proxmox host, for example `pct set 120 --memory 3072`. Proxer has no right to change its own container. More memory counts at once, without a restart.
 
-3. Choose **Switch on**. Proxer creates the container, and a run installs the model on it.
+3. Choose **Switch on**. Proxer downloads the model and starts it. The card shows how far it is.
 
 4. Wait until the card says <Lamp tone="ok">Ready</Lamp>. **Chat** is now in the side bar for everybody who can log in.
 
 </Steps>
 
-An answer takes about 3 to 10 seconds on a usual home server. The model answers one question at a time. Questions of several people wait for each other.
+With 4 cores, an answer takes about 3 to 10 seconds on a usual home server. With 2 it is slower, and the first answer can take a minute. `pct set <id> --cores 4` on the Proxmox host gives the container more. The model answers one question at a time. Questions of several people wait for each other.
 
-The container is a machine like any other: it is on the page **Machines**, gets updates, and your backup jobs cover it. It holds nothing of yours.
+After five minutes without a question the model leaves the memory. The next answer then takes some seconds longer.
+
+The model is a service of its own with its own user, who cannot read the data or secrets of Proxer. When the container runs out of memory, the model ends first and Proxer stays up. A backup of the container on Proxmox holds the model too. [Proxer's own backups](/operate/backup/) do not.
+
+### Move the model from its own container
+
+Proxer 0.33 made a container named `proxer-ai` for the model. If you switched the AI mode on with that version, the container keeps working after the update, and nothing has to be done. To move the model:
+
+<Steps>
+
+1. Open <Ui path="Settings > AI mode" /> and choose **Move into Proxer**. Proxer stops the container `proxer-ai` and loads the model into its own.
+
+2. Wait until the card says <Lamp tone="ok">Ready</Lamp>.
+
+3. Delete `proxer-ai` on its page. The card links it. Proxer never deletes it by itself, and it holds nothing of yours.
+
+</Steps>
 
 ## Ask
 
@@ -79,7 +95,7 @@ The chat does what the person who is logged in may do. A viewer gets answers, bu
 
 Before a card is shown, Proxer checks the proposal. The machine has to exist and be named in your message, a number has to be in it, and a machine is never rebuilt. What does not pass goes back to the model.
 
-The model never sees a secret and cannot run commands. It listens on `127.0.0.1` of its container only, and Proxer reaches it over SSH.
+The model never sees a secret and cannot run commands. It listens on `127.0.0.1` only, so nothing outside of the container reaches it.
 
 :::caution
 It is a small model and can misunderstand you. Read the card before you press the button.
@@ -91,16 +107,17 @@ While the AI mode is on, the model writes one or two sentences in front of the [
 
 ## Switch it off
 
-**Switch off** ends the conversations and stops the container. Delete the container on its page to get the disk space back. The next **Switch on** then makes a new one.
+**Switch off** ends the conversations, stops the model and deletes it. The next **Switch on** downloads it again. If the model is still on the container `proxer-ai`, that container is stopped. Delete it on its page.
 
 ## When something fails
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| The card says <Lamp tone="bad">Does not answer</Lamp> | The card names the reason and links the run | **Set up again** repeats the installation. What is there already is kept |
+| The button is gray and the card shows a command | Proxer's container has too little free memory or disk | Run the command on the Proxmox host. The card notices it within seconds |
+| The card says <Lamp tone="bad">Does not answer</Lamp> | The card names the reason | **Try again**. What was downloaded already is kept |
 | "This is too long for the model" | The conversation or the question is too large | Choose **New chat**, or ask about less at once |
 | The first answer after a break is slow | The model had left the memory | Nothing to do |
-| Something else | | On the container, look at `systemctl status proxer-ai` and `journalctl -u proxer-ai` |
+| Something else | | In Proxer's container, look at `systemctl status proxer-ai` and `journalctl -u proxer-ai` |
 
 ## Next
 

@@ -1,0 +1,76 @@
+---
+title: Find the right size
+description: Compare what every VM and container has with what it used in the last 30 days, and take over a better size for its memory and CPU.
+sidebar:
+  label: Optimization
+---
+import { Steps } from '@astrojs/starlight/components';
+import Shot from '../../../components/Shot.astro';
+import Ui from '../../../components/Ui.astro';
+
+<p class="lead">Proxer compares the size of your VMs and containers with their load of the last 30 days and suggests a better one where there is one. This page covers how to take a suggestion over, where the numbers come from, and when Proxer suggests nothing.</p>
+
+Memory counts most, because what one machine has, no other can use. Cores that idle cost next to nothing.
+
+## Take a suggestion over
+
+<Steps>
+
+1. Open <Ui path="Machines > Optimization" />. The small charts show the highest load over the last 30 days. Their full height is what the machine has today, the dashed line is the suggested size.
+
+2. Clear the checkbox of each machine that is to stay as it is.
+
+3. Choose **Take over**. The new sizes are saved in the [workspace](/concepts/workspace/) in one commit. Nothing changes on Proxmox yet.
+
+4. [Roll out](/machines/rollout/) the change.
+
+5. Restart the VMs. A VM keeps its old size until then. A container takes the new size while it runs.
+
+</Steps>
+
+<Shot name="sizing" alt="The Optimization page with suggestions for three machines, their load of the last 30 days as small charts, and three machines that fit" caption="A suggestion names its reasons. Paperless-ngx asks for 4 GB, so docs01 is not given less." />
+
+Proxer never takes a suggestion over by itself.
+
+## When something is suggested
+
+| Suggestion | When |
+|---|---|
+| Less memory | The highest use plus 30% and 256 MB is at most three quarters of what the machine has, and at least 512 MB become free |
+| More memory | The memory was over 90% full more than once, or a program was ended because it was full |
+| Fewer CPU | The highest minutes need fewer cores, with a fifth to spare. Never below 2 |
+| More CPU | The cores are over 80% busy for a tenth of the time. Never more than the node has |
+
+Nothing is made smaller before a machine has run for a week. If an app or a module asks for a minimum, the suggestion does not go below it, and the page says so. If a program was ended for want of memory, the memory is not reduced.
+
+## Where the numbers come from
+
+- **CPU** comes from the history that Proxmox keeps anyway. It is there at once.
+- **Memory of a VM** is asked from the VM itself, every 15 minutes over SSH. Proxmox counts the file cache of a VM as used memory, so a VM that reads many files looks full although it is not. Until there is a week of values, a VM gets a suggestion for less memory only when the number of Proxmox is low even with the cache.
+- **Memory of a container** comes from Proxmox too, which leaves the cache out there.
+
+The values are kept for a month in `.proxer/sizing.json`, outside of git. The interval is the check **Load of the machines** on the page [Checks](/automation/checks/).
+
+## What it does not see
+
+- What a machine needs once a year is not in the last 30 days. You know that better than Proxer.
+- Proxer has no login on an [appliance](/machines/images/#appliances). There only the number of Proxmox counts.
+- Physical hosts are not on the page.
+- On Proxmox VE 8 the history has steps of 12 hours instead of 30 minutes, which makes the suggestions for the CPU more careful.
+
+## Use the API
+
+```bash title="On your computer"
+curl -H "Authorization: Bearer $PROXER_TOKEN" https://proxer.home.arpa:8443/api/sizing
+
+curl -X POST https://proxer.home.arpa:8443/api/sizing \
+  -H "Authorization: Bearer $PROXER_TOKEN" -H "Content-Type: application/json" \
+  -d '{"machines": {"docs01": {"cores": 2, "memory_mb": 4096}}}'
+```
+
+The second call saves the sizes, like **Take over**. For agents there are the tools `get_sizing` and `set_sizes`.
+
+## Next
+
+- [Plan and roll out](/machines/rollout/): bring the new size to Proxmox
+- [Change a machine](/machines/change-rename-delete/): set a size by hand

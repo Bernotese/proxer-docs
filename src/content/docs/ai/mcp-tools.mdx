@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.33.0 (6f00b62). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.34.0 (9b23d36). Do not edit. */}
 
-Proxer 0.33.0 has **220 tools**. `tools/list` shows a token the tools its scope can use: 118 with `read`, 202 with `write`, 220 with `admin` and 16 with `secrets`.
+Proxer 0.34.0 has **222 tools**. `tools/list` shows a token the tools its scope can use: 119 with `read`, 204 with `write`, 222 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -234,6 +234,8 @@ Proxer 0.33.0 has **220 tools**. `tools/list` shows a token the tools its scope 
 | `get_vulnerabilities` | `read` | reads | Known vulnerabilities per VM from the last scan (runs with `start_job('updates')`). |
 | `get_service_checks` | `read` | reads | Do the services answer? |
 | `get_space` | `read` | reads | How full the disks of the machines and the storages of Proxmox were at the last space check: name, size, used and free in bytes, percent, limit, low (over the limit). |
+| `get_sizing` | `read` | reads | Do the VMs and containers have the size their work needs? |
+| `set_sizes` | `write` | changes | Give machines another number of cores or memory in the workspace (one commit): machines = \{name: `{cores, memory_mb}`\}, left out = as it is. |
 
 ### Addresses
 
