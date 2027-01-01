@@ -404,6 +404,13 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | GET | `/api/secret-approvals` | environment | Every use of a secret by a module or step, and whether it is approved. |
 | POST | `/api/secret-approvals/approve` | environment | Approve a use for the module version you looked at. |
 | POST | `/api/secret-approvals/revoke` | environment | Withdraw an approval. |
+| GET | `/api/onepassword` | `admin` | Whether 1Password is the secret store: `mode` (`one` or `two`), `pending`, `missing`, `failed`, `ignored`, the last look and error, and `sharing`. Never the token. |
+| POST | `/api/onepassword/check` | `admin` | The vaults a service account reaches. Saves nothing. |
+| PUT | `/api/onepassword` | `admin` | Make 1Password the secret store, or change the token or the vaults: `token`, `vault` and, for two vaults, `shared`. |
+| DELETE | `/api/onepassword` | `admin` | Proxer's own store again. The items in 1Password stay. |
+| POST | `/api/onepassword/sync` | `admin` | Fetch and write now, and wait for it. A token may ask once in five minutes. |
+| POST | `/api/onepassword/resolve` | `admin` | A secret whose item is gone in 1Password: `restore` or `delete`. |
+| PUT | `/api/onepassword/sharing` | `admin` | Whether agents may read a secret, those of an app or machine, or those of an environment. |
 
 {/* end generated */}
 
@@ -499,6 +506,26 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | GET | `/api/discord/webhooks` | `read` | Names of the secrets that can serve as a Discord webhook. |
 | POST | `/api/discord/webhooks` | `write` | Store a Discord webhook URL in the secret store. |
 | POST | `/api/discord/test` | `write` | Send a test message to a stored Discord webhook. |
+
+{/* end generated */}
+
+### AI mode and chat
+
+The chat belongs to a person who is logged in. An API token cannot use it.
+
+{/* generated: api:ai */}
+
+| Method | Path | Needs | What it does |
+|---|---|---|---|
+| GET | `/api/ai` | `read` | The AI mode: `enabled`, `machine`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `error` and `run`. `check=false` does not ask the model. |
+| POST | `/api/ai/on` | `admin` | Make or start the container with the model and install it. Optional for a new container: `node`, `storage`, `subnet`. |
+| POST | `/api/ai/off` | `admin` | End the conversations and stop the container. It is not deleted. |
+| GET | `/api/ai/chat` | `read` | Your own conversation, and whether an answer is on its way. |
+| POST | `/api/ai/chat` | `read` | Ask something. Returns at once, the answer follows in `GET /api/ai/chat`. |
+| POST | `/api/ai/chat/new` | `read` | Start over. 409 while a question is being answered. |
+| POST | `/api/ai/chat/cards/{card_id}/confirm` | `write` | Do what the card shows, with the `values` changed on it. A deletion needs `name`. |
+| POST | `/api/ai/chat/cards/{card_id}/form` | `write` | Go on in the form of the machine or app. Saves a draft and returns its `href`. |
+| POST | `/api/ai/chat/cards/{card_id}/dismiss` | `write` | Drop a card. |
 
 {/* end generated */}
 

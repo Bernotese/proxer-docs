@@ -335,6 +335,7 @@ Settings:
   template_vmid_max: Last VM ID for templates.
   templates: "**Static templates**: templates that exist already. Key to `label`, `vmid` and `node`; a machine names the key as its `image`."
   drift_interval_min: Minutes between drift checks. 0 is off.
+  ai: "The AI mode: `enabled`, and `machine`, the container with the model. Use the switch on the page: it also makes, starts and stops the container."
   keep_runs: "**Runs kept**. How many runs are kept with their log."
   keep_output_days: "**Days the output of steps is kept**. 0 keeps it only while the run goes."
   documentation: "The Obsidian vault that Proxer keeps the notes in: `enabled`, and `machine` with `path`, or `url` with `branch` and, for a folder in the repository, `path`."

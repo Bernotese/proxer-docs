@@ -31,8 +31,8 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states", "services")
-VERSION = "0.32.0"  # the version the documentation describes
+SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states", "services", "assistant")
+VERSION = "0.33.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -41,7 +41,7 @@ ap.add_argument("--port", type=int, default=8790)
 args = ap.parse_args()
 BE, SCENE = Path(args.proxer).resolve() / "backend", args.scene
 sys.path[:0] = [str(BE), str(BE / "tests")]
-FULL = SCENE in ("main", "changes", "replace", "guide", "lab", "states", "services")
+FULL = SCENE in ("main", "changes", "replace", "guide", "lab", "states", "services", "assistant")
 GB, HOUR, DAY = 1 << 30, 3600, 86400
 NOW = time.time()
 
@@ -221,6 +221,27 @@ def _docker(name: str, project: str, service: str, image: str) -> str:
     return " ".join(json.dumps(x) for x in (f"/{name}", image, "running", lab))
 
 
+# What the model of the AI mode said to these questions, recorded: each round is a text or the tools it calls.
+SAID: dict[str, list[str | list[tuple[str, dict]]]] = {
+    "Which machines need updates?": [[("get_updates", {})], "pi01: 3 packages; web01: 12 packages, 3 security."],
+    "Give web01 8 GB of memory": [[("propose_change_machine", {"name": "web01", "what": "memory_gb", "mode": "set_to", "value": 8})]],
+}
+
+
+def model(asked: dict) -> str:
+    """The language model: the recorded answer, or with DEMO_MODEL=<url> that of a real one, printed to be recorded."""
+    if url := os.environ.get("DEMO_MODEL"):
+        r = subprocess.run(["curl", "-sS", "-H", "Content-Type: application/json", "--data-binary", "@-", "-w", "\n%{http_code}", f"{url}/v1/chat/completions"],
+                           input=json.dumps(asked), capture_output=True, text=True)
+        print("MODEL", r.stdout, flush=True)
+        return r.stdout
+    last = max(i for i, m in enumerate(asked["messages"]) if m["role"] == "user")
+    said = SAID[asked["messages"][last]["content"]][sum(m["role"] == "assistant" for m in asked["messages"][last:])]
+    message = {"content": said} if isinstance(said, str) else {"content": "", "tool_calls": [
+        {"id": f"c{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}} for i, (name, args) in enumerate(said)]}
+    return json.dumps({"choices": [{"message": message}]}) + "\n200"
+
+
 class Guest:
     def __init__(self, vm: object, host: str):
         self.vm, self.host, self.name = vm, host, vm.name
@@ -231,6 +252,8 @@ class Guest:
     def run(self, script: str, timeout: float = 900) -> Result:
         n, w, script = self.name, World, script.removeprefix("set -euo pipefail\n")
         out = functools.partial(Result, 0, err="")
+        if "PROXER_QUESTION" in script:
+            return out(model(json.loads(script.split("<<'PROXER_QUESTION'\n")[1].split("\n")[0])))
         if "ask() {" in script and "base64 -d | timeout" in script:  # several questions in one call: one by one instead
             return out("")
         if "@@check" in script:
@@ -404,6 +427,13 @@ def fill_nas() -> None:
 
 
 from proxer.models import HUB_INDEX  # noqa: E402
+
+if SCENE == "assistant":
+    import fakeonepassword
+    from types import SimpleNamespace
+    vaults = fakeonepassword.install(SimpleNamespace(setattr=setattr))
+    for v, title in (("main", "Homelab"), ("agents", "Homelab for agents")):
+        vaults.vaults[v]["title"] = title
 
 # --- Proxer itself ----------------------------------------------------------------------------------------------
 from proxer import integrations, ipam, logos, main, restart, selfupdate, updatecheck  # noqa: E402

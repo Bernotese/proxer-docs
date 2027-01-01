@@ -32,6 +32,7 @@ SETTINGS = {
     "proxmox": ["proxmox_endpoint", "proxmox_insecure"],
     "defaults": ["default_node", "default_storage", "default_bridge", "default_image", "default_layout",
                  "default_ssh_keys"],
+    "ai": ["ai"],
     "runs": ["parallel_machines", "parallel_runs", "replace_backup", "replace_backup_max_age_hours",
              "proxmox_backup_jobs"],
     "proxer": ["public_url", "acme_email", "log_level"],

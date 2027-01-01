@@ -44,7 +44,7 @@ Two things follow that surprise people:
 - **A `read` token cannot start a check.** A drift check, an update check or a plan run is a run, and runs need `write`. A `read` agent reads the *last* results. Let Proxer produce them on a schedule: [Checks](/automation/checks/).
 - **The secret store has its own rules.** The scope does not decide whether a token may read a secret. The environment of the secret does. To change one, a token needs both: the level `write` there and a scope other than `read`. See [secrets](#secrets-and-reveal).
 
-Over MCP, `tools/list` shows a token only the tools its scope can use: 111 of the 207 tools with `read`, 192 with `write`, 16 with `secrets`. Calling a hidden tool anyway is answered with `HTTP 403`. [MCP tools](/ai/mcp-tools/) has the scope of every tool.
+Over MCP, `tools/list` shows a token only the tools its scope can use: 118 of the 220 tools with `read`, 202 with `write`, 16 with `secrets`. Calling a hidden tool anyway is answered with `HTTP 403`. [MCP tools](/ai/mcp-tools/) has the scope of every tool.
 
 ## Deletions that need approval
 
@@ -117,6 +117,8 @@ Two more rules protect secrets from an agent with `write`:
 
 - **A reference needs access.** Saving a machine or job that newly refers to a secret (`vault:<name>` or `${secret:name}`) needs `read` on that secret. Otherwise the save is refused with `403`.
 - **A run hands out a secret only while its use is approved.** The approval is per place, per secret and for one version of the module's files. A token can approve only what it may read, and not with the scope `read`. If the agent changes a module, its approval ends and the next run fails with "may not use the secret" until somebody approves it again on <Ui path="Secrets > Approvals" />.
+
+If the secrets are in 1Password with [two vaults](/software/onepassword/#one-vault-or-two), a different rule goes first: a token reads only what you shared with agents, whatever its scope or environment.
 
 ## Limit a token to some machines
 

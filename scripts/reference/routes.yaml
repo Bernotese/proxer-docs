@@ -266,6 +266,13 @@ secrets:
   GET /api/secret-approvals: Every use of a secret by a module or step, and whether it is approved.
   POST /api/secret-approvals/approve: Approve a use for the module version you looked at.
   POST /api/secret-approvals/revoke: Withdraw an approval.
+  GET /api/onepassword: "Whether 1Password is the secret store: `mode` (`one` or `two`), `pending`, `missing`, `failed`, `ignored`, the last look and error, and `sharing`. Never the token."
+  POST /api/onepassword/check: The vaults a service account reaches. Saves nothing.
+  PUT /api/onepassword: "Make 1Password the secret store, or change the token or the vaults: `token`, `vault` and, for two vaults, `shared`."
+  DELETE /api/onepassword: Proxer's own store again. The items in 1Password stay.
+  POST /api/onepassword/sync: Fetch and write now, and wait for it. A token may ask once in five minutes.
+  POST /api/onepassword/resolve: "A secret whose item is gone in 1Password: `restore` or `delete`."
+  PUT /api/onepassword/sharing: Whether agents may read a secret, those of an app or machine, or those of an environment.
 history:
   GET /api/files: The files of the workspace.
   GET /api/files/content: The content of one file.
@@ -285,6 +292,16 @@ deletions:
   GET /api/deletions/{deletion_id}: One request with its state.
   POST /api/deletions/{deletion_id}/approve: Send the kept request now, once.
   POST /api/deletions/{deletion_id}/reject: Refuse it. Nothing is deleted.
+ai:
+  GET /api/ai: "The AI mode: `enabled`, `machine`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `error` and `run`. `check=false` does not ask the model."
+  POST /api/ai/on: "Make or start the container with the model and install it. Optional for a new container: `node`, `storage`, `subnet`."
+  POST /api/ai/off: End the conversations and stop the container. It is not deleted.
+  GET /api/ai/chat: Your own conversation, and whether an answer is on its way.
+  POST /api/ai/chat: Ask something. Returns at once, the answer follows in `GET /api/ai/chat`.
+  POST /api/ai/chat/new: Start over. 409 while a question is being answered.
+  POST /api/ai/chat/cards/{card_id}/confirm: Do what the card shows, with the `values` changed on it. A deletion needs `name`.
+  POST /api/ai/chat/cards/{card_id}/form: Go on in the form of the machine or app. Saves a draft and returns its `href`.
+  POST /api/ai/chat/cards/{card_id}/dismiss: Drop a card.
 notifications:
   GET /api/summary: "The facts of the daily summary now, with their levels. `language=en` or `de`. Starts no check."
   POST /api/summary/send: Send the summary now, to the channels with the event `summary`.

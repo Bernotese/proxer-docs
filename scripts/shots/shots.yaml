@@ -76,6 +76,14 @@
     - click: {role: button, name: Show it now}
     - wait: 800
   element: {css: "#s-summary"}
+- {name: chat, scene: assistant, route: "#/chat", settle: 1500, height: 900}
+- name: secrets-onepassword
+  scene: assistant
+  route: "#/secrets"
+  steps:
+    - click: {css: button.tab, has: "1Password"}
+    - wait: 600
+  element: {css: section.card, has: "Agents may read"}
 - {name: documentation, scene: lab, route: "#/documentation/Machines/web01", settle: 800, before: {css: ".doc-page h2, .doc-page h3", has: "DNS names"}}
 - {name: requirements-groups, scene: guide, route: "#/requirements"}
 - {name: open-changes-bar, scene: changes, route: "#/machines", element: .open-changes}
