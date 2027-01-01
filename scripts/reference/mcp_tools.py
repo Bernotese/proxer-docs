@@ -45,7 +45,7 @@ AREAS: list[tuple[str, str]] = [(title, names) for title, names in (
     ("Jobs, checks and schedules", "list_job_defs get_job_def save_job_def change_job_step delete_job_def "
                                    "run_job_def preview_hosts list_checks get_summary send_message list_schedules cron_preview"),
     ("Updates, services and space", "get_updates get_vm_updates preview_image_update save_image_update "
-                                    "get_vulnerabilities get_service_checks get_space"),
+                                    "get_vulnerabilities get_service_checks get_space get_sizing set_sizes"),
     ("Addresses", "list_subnets get_subnet save_subnet delete_subnet next_free_address reserve_address "
                   "release_address scan_subnet"),
     ("Connections", "list_integrations list_integration_types get_integration save_integration delete_integration "

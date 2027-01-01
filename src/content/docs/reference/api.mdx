@@ -291,6 +291,8 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
+| GET | `/api/sizing` | `read` | What every VM and container used in the last 30 days, and a better size in `suggested`. Changes nothing. |
+| POST | `/api/sizing` | `write` | Another size for several machines, in one commit: `machines`, a name to `cores` and `memory_mb`. It counts after the next rollout. |
 | GET | `/api/updates` | `read` | Pending packages, reboots and container images per machine, from the last check. |
 | GET | `/api/vulns` | `read` | Known vulnerabilities per machine, from the last check. |
 | POST | `/api/image-updates/preview` | `read` | What taking over a newer container image would change. |
@@ -517,9 +519,9 @@ The chat belongs to a person who is logged in. An API token cannot use it.
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| GET | `/api/ai` | `read` | The AI mode: `enabled`, `machine`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `error` and `run`. `check=false` does not ask the model. |
-| POST | `/api/ai/on` | `admin` | Make or start the container with the model and install it. Optional for a new container: `node`, `storage`, `subnet`. |
-| POST | `/api/ai/off` | `admin` | End the conversations and stop the container. It is not deleted. |
+| GET | `/api/ai` | `read` | The AI mode: `enabled`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `step`, `error`, and `blocked`: why it cannot be switched on. `machine` and `old_machine` name a container made by 0.33. `check=false` does not ask the model. |
+| POST | `/api/ai/on` | `admin` | Load the model into Proxer's own container and start it, or try again. 409 when there is too little memory or disk. |
+| POST | `/api/ai/off` | `admin` | End the conversations, stop the model and delete it. A container made by 0.33 is stopped, not deleted. |
 | GET | `/api/ai/chat` | `read` | Your own conversation, and whether an answer is on its way. |
 | POST | `/api/ai/chat` | `read` | Ask something. Returns at once, the answer follows in `GET /api/ai/chat`. |
 | POST | `/api/ai/chat/new` | `read` | Start over. 409 while a question is being answered. |

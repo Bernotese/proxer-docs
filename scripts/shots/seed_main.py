@@ -84,7 +84,7 @@ def assistant(s, d: ModuleType) -> None:  # noqa: ANN001
     s.put("/api/onepassword/sharing", kind="owner", key="web01", shared=True)
     s.put("/api/onepassword/sharing", kind="secret", key="db/main", shared=True)
     s.post("/api/onepassword/sync")
-    s.post("/api/ai/on", {"subnet": "lan"})
+    s.post("/api/ai/on")
     ready = lambda: s.c.get("/api/ai").json()  # noqa: E731
     for _ in range(900):
         if (ai := ready())["state"] in ("ready", "failed"):
@@ -485,6 +485,11 @@ def fill(s, d: ModuleType) -> None:  # noqa: ANN001, C901, PLR0915 - one long li
     mine = lambda i: {"job": runs[i]} if i in runs else {}  # noqa: E731
     store.save_schedule_state({"job:nightly:0": past(22 * HOUR, **mine("nightly")), "job:backup-machines:0": past(5 * HOUR), "job:weekly-upgrade:0": past(2 * DAY, "failed", **mine("weekly-upgrade")),
                                "image:ubuntu-24.04": past(DAY), "updates": past(2 * HOUR), "drift": past(600), "certificates": past(21 * HOUR, "failed")})
+    # what the machines said about their memory in the last 30 days
+    slot = 6 * 3600
+    (state / "sizing.json").write_text(json.dumps({vm.name: {"checked": now - 400, "error": None, "read": now - 400, "oom": {"count": 0, "last": None}, "points": [
+        [int(now // slot - n) * slot, int(high := vm.memory_mb * 2 ** 20 * d.MONTH[vm.name][2] * (.8 + .2 * d.wave((120 - n) * 12 + 36))), int(high * .85 * 24), 24, vm.memory_mb * 2 ** 20, 0]
+        for n in range(119, -1, -1)]} for vm in store.list_vms() if vm.name in d.MONTH and vm.vmid}))
     c.post("/api/update/check")
     c.get("/api/update?lookup=true")
     print("first rollout of mosquitto:", first.get("id"), flush=True)

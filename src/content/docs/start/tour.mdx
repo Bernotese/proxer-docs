@@ -21,7 +21,7 @@ The side bar on the left holds the areas. An area with more than one page shows 
 | **Overview** | Overview, Map (with the list **What runs where**), Energy, Requirements, Documentation | Whether everything is all right, [what depends on what](/overview/map/), [what your servers use and cost](/overview/energy/), what each function needs, and [your lab as notes](/overview/documentation/). |
 | **Dashboard** | Dashboard | [A tile for each of your services](/overview/dashboard/), with its link and whether it answers. |
 | **Apps** | Apps | Finished applications that Proxer sets up on a machine, from the hub or of your own. |
-| **Machines** | Machines, Rollout (with **Drift** and **Deletions**), Updates, Images | VMs, containers and physical hosts: create, roll out, compare with reality, approve deletions, update. Images are the templates new VMs are cloned from. |
+| **Machines** | Machines, Rollout (with **Drift** and **Deletions**), Updates, Optimization, Images | VMs, containers and physical hosts: create, roll out, compare with reality, approve deletions, update, and find [the size they need](/machines/optimization/). Images are the templates new VMs are cloned from. |
 | **Network** | Addresses, DNS records, Proxy, Certificates | Subnets and free addresses, records on your DNS server, proxy hosts, Let's Encrypt certificates. |
 | **Storage and backups** | Backups, Storage | Backups of the machines and of Proxer itself, the storages of Proxmox and a NAS. |
 | **External services** | External services | What runs outside of Proxer and works together with it: DNS server, reverse proxy, NAS, backup server. Whether each answers, and what depends on it. |
@@ -54,7 +54,7 @@ Below the heading:
 
 - **The list of what needs you**, the worst first: Proxmox unreachable, deletions that wait for approval, machines that are not as specified, failed runs of the last 24 hours, services that do not answer, security updates, disks that are almost full, certificates that failed or expire, missing backups, drift. Each line leads to the page where you act. What has one cause is one line: when a proxy is down, its line names the apps that cannot be reached through it. The list is absent when there is nothing to show.
 - **Apps** and **Machines**: each with its state, the answers of its services over the last 24 hours and its last backup.
-- **Where there is room**: the memory of each Proxmox node and the free space of the storages.
+- **Where there is room**: what the memory of each Proxmox node is used for right now, how much is free, and the free space of the storages. "May take up to" is the sum of the memory set for your machines. It is orange when that is more than the node has.
 - **Today**: what is still scheduled and what ran since midnight.
 
 The Overview changes nothing. Each part loads on its own, so the page works while Proxmox does not answer and says what is missing. In a new installation without machines it shows **Create the first machine** with the buttons for the next step.

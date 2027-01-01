@@ -31,7 +31,7 @@ The installer creates one unprivileged Debian container (Debian 13, or 12 where 
 | Resource | Default | Minimum the installer accepts |
 |----------|---------|-------------------------------|
 | CPU cores | 2 | 1 |
-| Memory | 2048 MiB (plus 512 MiB swap) | 1024 MiB. The build of the web UI during install and update needs it. |
+| Memory | 3072 MiB (plus 512 MiB swap) | 1024 MiB. The build of the web UI during install and update needs it. The [AI mode](/ai/chat/) needs 1.7 GB free. |
 | Disk | 8 GiB | 4 GiB |
 
 The disk holds the program, the workspace with its git history, the run logs and 14 daily backups of Proxer. Cloud images and container templates are not on this disk. They are in the directory storage `proxer` on the host, at `/var/lib/proxer-storage` by default. Plan a few GiB there for each image you build.

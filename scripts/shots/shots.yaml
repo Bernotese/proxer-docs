@@ -90,6 +90,7 @@
 
 # --- machines --------------------------------------------------------------------------------------------------------
 - {name: machines-states, scene: states, route: "#/machines", main: true}
+- {name: sizing, scene: lab, route: "#/sizing", settle: 1200, main: true}
 - {name: machine-overview, scene: states, route: "#/vms/web01", before: {css: section.card, has: "Answer time"}}
 - name: users-card
   scene: states

@@ -7,7 +7,7 @@ import Shot from '../../../components/Shot.astro';
 import Ui from '../../../components/Ui.astro';
 
 <p class="lead">
-Proxer looks at some things again and again: drift, updates, services, external services, disks, certificates, backups. One page shows for
+Proxer looks at some things again and again: drift, updates, services, external services, the load of the machines, disks, certificates, backups. One page shows for
 each check whether it is on, what it found last, and who hears about it.
 </p>
 
@@ -24,6 +24,7 @@ jobs at the same time: **Certificates** renews what is due, and **Backups** make
 | **Updates and vulnerabilities** | Which packages and container images have updates, and which known vulnerabilities are there? See [Updates](/machines/updates/). | every 6 hours |
 | **Service checks** | Do the services of the modules answer? See [Service checks](/software/service-checks/). | every 5 minutes |
 | **External services** | Do the services behind the connections answer, such as DNS servers, proxies, the NAS and Home Assistant, and has the NAS an alert? Once an hour: is there what Proxer wants on them? See [Connections](/setup/connections/#read-the-state-of-a-connection). | every 5 minutes |
+| **Load of the machines** | How much memory does every VM and container really need? See [Optimization](/machines/optimization/). | every 15 minutes |
 | **Disk space** | Is a disk or storage almost full? | off |
 | **Certificates** | Is a certificate due? See [Certificates](/network/certificates/). | every night, once there is a certificate that renews itself |
 | **Backups** | Were the machines backed up? See [Back up your machines](/storage/machine-backups/). | off until you set backups up |
@@ -54,6 +55,7 @@ The intervals are in the settings file:
 drift_interval_min: 15            # minutes, 0 = off
 service_check_interval_min: 5     # minutes, 0 = off
 updates_interval_hours: 24        # hours, 0 = off
+sizing_interval_min: 15           # minutes, 0 = off
 release_check_hours: 24           # hours, 0 = off
 ```
 

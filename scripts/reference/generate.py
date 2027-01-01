@@ -40,7 +40,7 @@ SETTINGS = {
     "hub": ["hub"],
     "resources": ["proxer_storage", "storage_mount", "proxmox_pool", "template_vmid_min", "template_vmid_max",
                   "templates"],
-    "checks": ["drift_interval_min", "updates_interval_hours", "service_check_interval_min", "release_check_hours"],
+    "checks": ["drift_interval_min", "updates_interval_hours", "service_check_interval_min", "sizing_interval_min", "release_check_hours"],
     "notifications": ["notifications", "summary", "alerts"],
     "backups": ["own_backup"],
 }
