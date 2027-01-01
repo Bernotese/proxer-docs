@@ -298,8 +298,10 @@ ai:
   GET /api/ai: "The AI mode: `enabled`, `state` (`off`, `starting`, `ready`, `failed`, `stopping`), `step`, `error`, and `blocked`: why it cannot be switched on. `machine` and `old_machine` name a container made by 0.33. `check=false` does not ask the model."
   POST /api/ai/on: "Load the model into Proxer's own container and start it, or try again. 409 when there is too little memory or disk."
   POST /api/ai/off: End the conversations, stop the model and delete it. A container made by 0.33 is stopped, not deleted.
+  POST /api/ai/keep: "`keep`: whether the model stays in memory when nobody asks. The model starts anew for it."
   GET /api/ai/chat: Your own conversation, and whether an answer is on its way.
   POST /api/ai/chat: Ask something. Returns at once, the answer follows in `GET /api/ai/chat`.
+  POST /api/ai/chat/warm: "Load the model ahead of a question, in the background. The page sends it when it is opened."
   POST /api/ai/chat/new: Start over. 409 while a question is being answered.
   POST /api/ai/chat/cards/{card_id}/confirm: Do what the card shows, with the `values` changed on it. A deletion needs `name`.
   POST /api/ai/chat/cards/{card_id}/form: Go on in the form of the machine or app. Saves a draft and returns its `href`.
