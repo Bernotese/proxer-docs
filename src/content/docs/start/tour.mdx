@@ -53,7 +53,7 @@ The **Overview** is the page Proxer opens after the login. Its heading answers o
 Below the heading:
 
 - **The list of what needs you**, the worst first: Proxmox unreachable, deletions that wait for approval, machines that are not as specified, failed runs of the last 24 hours, services that do not answer, security updates, disks that are almost full, certificates that failed or expire, missing backups, drift. Each line leads to the page where you act. What has one cause is one line: when a proxy is down, its line names the apps that cannot be reached through it. The list is absent when there is nothing to show.
-- **Apps** and **Machines**: each with its state, the answers of its services over the last 24 hours and its last backup.
+- **Apps** and **Machines**: each with its state (**Now**), the answers of its services over the last 24 hours, its last backup and [what there is to do](/machines/states/#to-do), with a link for each entry.
 - **Where there is room**: what the memory of each Proxmox node is used for right now, how much is free, and the free space of the storages. "May take up to" is the sum of the memory set for your machines. It is orange when that is more than the node has.
 - **Today**: what is still scheduled and what ran since midnight.
 
@@ -80,6 +80,8 @@ Requirements is about functions. Whether Proxer itself can reach Proxmox and cre
 ## Search
 
 <kbd>Ctrl</kbd> <kbd>K</kbd> (on a Mac <kbd>⌘</kbd> <kbd>K</kbd>) or <kbd>/</kbd> opens the search. It finds pages, apps, machines, physical hosts, images and modules by name, and images and apps also by their ID. <kbd>↑</kbd> and <kbd>↓</kbd> move, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> closes. The search jumps to things. It does not search inside files or logs.
+
+With the [AI mode](/ai/chat/#ask-from-the-search) on, the search also takes a whole sentence, such as "restart web01".
 
 ## Keyboard shortcuts
 

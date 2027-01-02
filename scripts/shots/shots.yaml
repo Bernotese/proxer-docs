@@ -77,6 +77,7 @@
     - wait: 800
   element: {css: "#s-summary"}
 - {name: chat, scene: assistant, route: "#/chat", settle: 1500, height: 900}
+- {name: secrets-onepassword-list, scene: assistant, route: "#/secrets", settle: 1500, main: true, height: 900}
 - name: secrets-onepassword
   scene: assistant
   route: "#/secrets"

@@ -82,6 +82,14 @@ The model reads what you can see: the machines with their addresses and software
 - For a question on how something is done, the chat shows the sections of Proxer's user guide that fit, in English.
 - A conversation is yours alone. It lives in memory and is gone after a day or a restart of Proxer.
 
+### Ask from the search
+
+You do not have to open the chat. Open the [search](/start/tour/#search) with <kbd>Ctrl</kbd> <kbd>K</kbd>, type what you want, for example "give web01 2 more cores", and choose **Ask the model**. The answer or the card appears in the search, with the same buttons and the same checks.
+
+- Typing never asks the model. Only choosing that entry does, and what the search finds comes first.
+- The model does not get what was said in the chat before, because you do not see it in the search. Name the machine instead of saying "it". A second question without closing the search follows on the first one.
+- The question and its answer join your conversation in the chat. You can close the search while the model works and read the answer there.
+
 ## Change something
 
 What you want to change comes as a card. Nothing happens before you press its button.
@@ -99,6 +107,18 @@ What you want to change comes as a card. Nothing happens before you press its bu
 Each value says whether it is **from you** or **from Proxer**, and you can change it on the card. Two steps for one machine come as two cards, and the second waits for the first.
 
 The button starts a normal [run](/concepts/plan-and-rollout/), with a link to it. The change is a commit in the workspace, and the [audit log](/automation/runs-and-history/) says `chat`.
+
+### When the hub does not have it
+
+The small model cannot write a [module](/software/write-a-module/). A large one can, so the card **Not in the hub** has a finished prompt for Claude or Codex. Choose **Copy the prompt** and paste it there.
+
+- It works best when the large model is [connected over MCP](/ai/connect-mcp/). It then checks its draft against Proxer and can save it when you agree. Without that it gives you the files, and you paste the module into <Ui path="Building blocks > Modules > New module" />, tab **YAML**.
+- The prompt asks for a draft first. Nothing is saved, installed or started before you agree.
+- It holds your words, the machine you named with its type, its system and its modules from the hub, and what the hub has that is near your wish.
+
+:::caution
+The prompt goes to another provider when you paste it there. Proxer never puts a stored secret or an address in, and takes addresses, local names and what looks like a password out of your words. It cannot recognize everything: read the text on the card first. You can change it there.
+:::
 
 ## What it may do
 

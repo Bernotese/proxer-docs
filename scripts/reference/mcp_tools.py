@@ -60,7 +60,7 @@ AREAS: list[tuple[str, str]] = [(title, names) for title, names in (
     ("Restore tests", "list_restore_tests get_restore_test look_at_restore_copy add_restore_note "
                       "finish_restore_test"),
     ("Backups of Proxer itself", "get_own_backup run_own_backup set_own_backup_target"),
-    ("Secrets", "list_secrets get_secret reveal_secret put_secret delete_secret generate_secret list_secret_envs "
+    ("Secrets", "get_secret_store_status list_secrets get_secret reveal_secret put_secret delete_secret generate_secret list_secret_envs "
                 "secrets_usage secrets_audit list_secret_approvals approve_secret_use revoke_secret_approval "
                 "list_discord_webhooks test_discord_webhook"),
     ("Workspace, history and settings", "list_files read_file history get_commit preview_restore restore_file pending_commits get_git_remote "
