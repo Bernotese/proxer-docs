@@ -268,6 +268,7 @@ secrets:
   GET /api/secret-approvals: Every use of a secret by a module or step, and whether it is approved.
   POST /api/secret-approvals/approve: Approve a use for the module version you looked at.
   POST /api/secret-approvals/revoke: Withdraw an approval.
+  GET /api/secret-store: "How the exchange with 1Password goes, without values, vaults or the account: `last_sync`, `last_error`, numbers such as `pending`, `missing` and `failed`, and the names you may list."
   GET /api/onepassword: "Whether 1Password is the secret store: `mode` (`one` or `two`), `pending`, `missing`, `failed`, `ignored`, the last look and error, and `sharing`. Never the token."
   POST /api/onepassword/check: The vaults a service account reaches. Saves nothing.
   PUT /api/onepassword: "Make 1Password the secret store, or change the token or the vaults: `token`, `vault` and, for two vaults, `shared`."

@@ -17,16 +17,30 @@ The state is the same on every page: the list of machines, the page of a machine
 | **Incomplete** | A run did not get to its end: something failed, somebody cancelled it, or Proxer stopped. The reason names the module and the step, and **see the run** opens its log. | **Continue** |
 | **No access** | The machine is on Proxmox and runs, and Proxer could not log in the last time. | **Try again** logs in and compares the software. It changes nothing. |
 | **Changes open** | Something is saved that is [not rolled out](/machines/rollout/#see-what-is-waiting). | **Roll out** |
-| **Restart needed** | Rolled out, and it takes effect with the next start: new cores or memory, or installed updates. | **Restart…** |
 | **Not handed over** | [Imported](/machines/import/), and Proxer leaves it alone so far. | **Hand over** |
 | **Only on Proxmox** | Removed from the workspace, and still there. | **Review** opens the rollout that removes it. |
-| **Ready** | Nothing to do. | |
+| **Ready** | Everything that is saved is rolled out. | |
 
-<Shot name="machines-states" alt="The list of machines with the states Ready, Changes open, Incomplete and Not rolled out, each with the button for its next step" caption="The state says what is to be done, the button beside it does it." />
+<Shot name="machines-states" alt="The list of machines with the states Ready, Changes open, Incomplete and Not rolled out, each with the button for its next step" caption="The state says how the machine is, the button beside it does the next step." />
+
+### To do
+
+The state says how a machine is. The column **To do** on the [Overview](/start/tour/#overview) lists everything there is to do about it, the worst first: a rollout, a reboot, updates, a service that is down, a missing or overdue backup, a disk that is almost full, drift. Each entry leads to the place where you do it. It is there for machines and for apps. The list of machines shows open updates and drift the same way.
+
+A gray word in place of a value says why there is none, for example **no checks** (none of its modules has a service check) or **not needed** (the backup server itself is not backed up).
+
+### Reboot needed
+
+**Reboot needed** is not a state. It stands beside the state the machine is in, because a machine can be ready and still wait for a reboot:
+
+- New cores, new memory or another setting of a VM count with its next start.
+- Installed updates ask for it, for example a kernel that is newer than the running one.
+
+**Reboot…** asks first. Every page takes this from the same place, so a machine waits for a reboot on all of them or on none. Only [Updates](/machines/updates/) leaves out a machine that waits just for a change of its settings.
 
 While a run works on a machine, its row says so instead, with a link to the run.
 
-The states come from what runs left behind and from the list of Proxmox. Showing them asks no machine, so the list is fast and is also there while a machine is switched off. Over the API, `GET /api/states` returns the same, and an agent uses the MCP tool `list_states`.
+The states come from what runs left behind and from the list of Proxmox. Showing them asks no machine, so the list is fast and is also there while a machine is switched off. Over the API, `GET /api/states` returns the same, and an agent uses the MCP tool `list_states`. There, a machine that is ready and waits for a reboot has the state `restart`, and the field `restart` says why.
 
 For a [physical host](/machines/physical-hosts/) the buttons are **Connect** (Not rolled out) and **Check connection** (No access).
 

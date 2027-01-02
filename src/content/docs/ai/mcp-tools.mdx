@@ -26,9 +26,9 @@ The tables are generated from the code of Proxer by `scripts/reference/mcp_tools
 
 {/* generated:start */}
 
-{/* Written by scripts/reference/mcp_tools.py from proxer 0.36.0 (683b189). Do not edit. */}
+{/* Written by scripts/reference/mcp_tools.py from proxer 0.37.0 (ce78789). Do not edit. */}
 
-Proxer 0.36.0 has **222 tools**. `tools/list` shows a token the tools its scope can use: 119 with `read`, 204 with `write`, 222 with `admin` and 16 with `secrets`.
+Proxer 0.37.0 has **223 tools**. `tools/list` shows a token the tools its scope can use: 120 with `read`, 205 with `write`, 223 with `admin` and 16 with `secrets`.
 
 ## Tools by area
 
@@ -337,7 +337,8 @@ Proxer 0.36.0 has **222 tools**. `tools/list` shows a token the tools its scope 
 
 | Tool | Scope | Effect | What it does |
 |---|---|---|---|
-| `list_secrets` | `any` | reads | Secret-store entries you may list: name, kind, environment, description, where used. |
+| `get_secret_store_status` | `read` | reads | How the exchange of the secrets with 1Password goes, when it is switched on. |
+| `list_secrets` | `any` | reads | Secret-store entries you may list: name, kind, environment, description, where used, and sync for those 1Password does not have as they are here. |
 | `get_secret` | `any` | reads | Metadata of one entry (no value). |
 | `reveal_secret` | `any` | reads | The value (and fields) of one entry. |
 | `put_secret` | `any` | removes or overwrites | Create or change an entry. |
