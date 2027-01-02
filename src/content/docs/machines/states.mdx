@@ -23,6 +23,12 @@ The state is the same on every page: the list of machines, the page of a machine
 
 <Shot name="machines-states" alt="The list of machines with the states Ready, Changes open, Incomplete and Not rolled out, each with the button for its next step" caption="The state says how the machine is, the button beside it does the next step." />
 
+While a run works on a machine, its row says so instead, with a link to the run.
+
+The states come from what runs left behind and from the list of Proxmox. Showing them asks no machine, so the list is fast and is also there while a machine is switched off. Over the API, `GET /api/states` returns the same, and an agent uses the MCP tool `list_states`. There, a machine that is ready and waits for a reboot has the state `restart`, and the field `restart` says why.
+
+For a [physical host](/machines/physical-hosts/) the buttons are **Connect** (Not rolled out) and **Check connection** (No access).
+
 ### To do
 
 The state says how a machine is. The column **To do** on the [Overview](/start/tour/#overview) lists everything there is to do about it, the worst first: a rollout, a reboot, updates, a service that is down, a missing or overdue backup, a disk that is almost full, drift. Each entry leads to the place where you do it. It is there for machines and for apps. The list of machines shows open updates and drift the same way.
@@ -37,12 +43,6 @@ A gray word in place of a value says why there is none, for example **no checks*
 - Installed updates ask for it, for example a kernel that is newer than the running one.
 
 **Reboot…** asks first. Every page takes this from the same place, so a machine waits for a reboot on all of them or on none. Only [Updates](/machines/updates/) leaves out a machine that waits just for a change of its settings.
-
-While a run works on a machine, its row says so instead, with a link to the run.
-
-The states come from what runs left behind and from the list of Proxmox. Showing them asks no machine, so the list is fast and is also there while a machine is switched off. Over the API, `GET /api/states` returns the same, and an agent uses the MCP tool `list_states`. There, a machine that is ready and waits for a reboot has the state `restart`, and the field `restart` says why.
-
-For a [physical host](/machines/physical-hosts/) the buttons are **Connect** (Not rolled out) and **Check connection** (No access).
 
 ## Continue after a run that broke off
 
