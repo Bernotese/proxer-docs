@@ -156,9 +156,9 @@ Two places answer "what breaks if I change this".
 
 The card **References** on the page of a machine lists **Used by** (jobs that target it, apps placed on it, DNS records and proxy hosts that point to it, certificates deployed to it) and **Uses** (its image, modules, secrets, subnets). The same card is on the pages of modules and jobs. The question before a removal reads from it. From the API: `GET /api/usage/machine/web01`.
 
-<Ui path="Overview > Map > What runs where" /> is the [map](/overview/map/) as a list and turns the view around: one row per machine, with everything the workspace sets for it.
+<Ui path="Overview > Map > What runs where" /> is the [map](/overview/map/) as a list and turns the view around: one row per machine, with everything the workspace sets for it. From four machines on, each row is short until you open it. **Open all** opens every one, and a search shows what it finds opened.
 
-| Column | Shows |
+| Part | Shows |
 |---|---|
 | **Apps** | The apps placed on the machine |
 | **Software** | Its modules, how many come from the baseline, and which job applies them ("applied by hand, by no job" when none does) |
@@ -167,7 +167,7 @@ The card **References** on the page of a machine lists **Used by** (jobs that ta
 | **Backup** | The backup job that includes it |
 | **Other jobs** | Every other job that targets it |
 
-<Shot name="what-runs" alt="The page What runs where with one row per machine and the columns Apps, Software, DNS records, Proxy hosts, NAS folders, Backup and Other jobs" caption="Each entry links to the place where it is written down." />
+<Shot name="what-runs" alt="The page What runs where with one row per machine, docs01 opened with its apps, software, DNS records, proxy host, backup and other jobs" caption="Each entry links to the place where it is written down." />
 
 The page shows what is set, not whether it is so already: that is on the page of each part. The section **Not about a machine** below the table holds jobs and records that target no machine. From the API: `GET /api/what-runs`, or `GET /api/what-runs?machine=web01` for one.
 

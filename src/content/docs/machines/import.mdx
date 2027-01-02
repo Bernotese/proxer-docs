@@ -99,7 +99,7 @@ Over the API it is `GET /api/guests` and `POST /api/guests/<vmid>/appliance`.
 
 1. Open <Ui path="Machines > Machines" /> and choose **Import from Proxmox**.
 
-2. Under **1. Pick the machines**, tick the guests. The table shows ID, type, name on Proxmox, node, state, CPU and memory, tags, and under **In the spec** whether a file exists already. Choose **Preview N imports**.
+2. Under **1. Pick the machines**, tick the guests. The table shows ID, type, name on Proxmox, node, state, CPU and memory, tags, and under **In the spec** whether a file exists already. Guests that have one are folded in the line **N in Proxer already** and cannot be ticked. Choose **Preview N imports**.
 
 3. Under **2. Review what would be written**, read each machine: the file as it would be saved, a badge (**managed after import** when the guest carries the tag already, otherwise **read-only after import**), conflicts, and the list **Not mapped, missing, or good to know**.
 

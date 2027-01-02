@@ -71,15 +71,17 @@ A drift check always covers all machines. An account limited to a machine group 
 
 ## Read the list
 
-The status line above the table says when the last check ran and what it found, for example "Checked 4 minutes ago, 3 differences on 2 machines". <Lamp tone="ok" /> means the last check found nothing, <Lamp tone="drift" /> that it found differences. If the last check did not finish (Proxmox not reachable, a guest that did not answer), the page says so: the list may then be incomplete.
+The list goes machine by machine, each with its differences on Proxmox first. The status line above the table says when the last check ran and what it found, for example "Checked 4 minutes ago, 3 differences on 2 machines". <Lamp tone="ok" /> means the last check found nothing, <Lamp tone="drift" /> that it found differences. If the last check did not finish (Proxmox not reachable, a guest that did not answer), the page says so: the list may then be incomplete.
 
-<Shot name="drift-list" alt="The Drift page with three differences on two machines: memory changed on Proxmox, a tag removed, and a changed configuration file on a guest" caption="Infra lines come from Proxmox, guest lines from the check of a module step." />
+<Shot name="drift-list" alt="The Drift page with three differences on two machines: memory changed on Proxmox, a tag removed, and a changed configuration file with its diff opened" caption="The numbers above the list are filters. What differs opens the diff of a changed file." />
+
+The numbers above the list, **on Proxmox** and **in the software of a machine**, show only those rows.
 
 | Column | Shows |
 |---|---|
 | **Machine** | The machine, with a link to its page |
-| **Where** | `infra` for a difference on Proxmox, `guest` for one inside the machine, and the kind of plan line |
-| **What** | The field of the file, or the module and step, with a note |
+| **Where** | **Proxmox** or **software**, and for some lines the kind, such as `destroy` or `unreachable` |
+| **What** | The field of the file, or the module and step, with a note. For a changed file, **What differs** opens the diff. |
 | **Now → wanted** | The value on the machine and the value in the file |
 
 On <Ui path="Machines > Machines" /> a machine with drift carries the badge **N drift**, and the counter **with drift** filters the list to those machines. The badge opens the Drift page for that machine only (`#/drift/web01`).
@@ -108,7 +110,7 @@ Three things cannot be adopted, and their rows have no **Adopt** button:
 
 - **SSH keys.** Proxmox stores them in a form Proxer does not read back into the file. Change them in the editor.
 - **The name.** A machine renamed in Proxmox keeps its old name in the workspace. To keep the new one, rename the machine on the page **Machines**.
-- **A guest difference.** A changed file inside the machine has no field in the workspace to write to. If the new content is right, change the module's input or the module, then roll out.
+- **A difference in the software.** A changed file inside the machine has no field in the workspace to write to. If the new content is right, change the module's input or the module, then roll out.
 
 Adopt sends the value the row shows. If Proxmox has another value by then, nothing is written and the page asks you to check again.
 
@@ -120,7 +122,7 @@ Lines of the kind `destroy` and `missing` have **Open rollout** instead. A `dest
 
 ### Fix
 
-**Fix** is on guest lines. It starts a run that applies all modules of the machine (the action `configure`), not only the step in the line: every step is checked, and those that differ are fixed. Handlers run as in a rollout, so a changed configuration file restarts its service.
+**Fix** is on the lines of the software. It starts a run that applies all modules of the machine (the action `configure`), not only the step in the line: every step is checked, and those that differ are fixed. Handlers run as in a rollout, so a changed configuration file restarts its service.
 
 To see first what the run would do, use **Check without changing** on the Rollout page of the machine.
 
@@ -133,8 +135,8 @@ A [job](/automation/jobs/) can run a drift check as a step, for example before a
 ## When the list is not what you expect
 
 - **An imported machine shows nothing.** Until the [hand-over](/machines/import/#let-proxer-manage-a-machine) Proxer compares nothing for it on purpose. After the hand-over, a drift check lists every difference between its file and Proxmox; adopt the ones where the machine is right before the first rollout.
-- **A guest line comes back after every fix.** Something on the guest changes the file again: a package's own post-install script, another tool, or two modules that write the same file. The run log of the fix shows the step; the note in the list shows the difference.
-- **No guest lines at all.** Guest checks are off for the machine. Switch **Check the modules on the guest during drift checks** on.
+- **A software line comes back after every fix.** Something on the guest changes the file again: a package's own post-install script, another tool, or two modules that write the same file. The run log of the fix shows the step; the note in the list shows the difference.
+- **No software lines at all.** The checks on the guest are off for the machine. Switch **Check the modules on the guest during drift checks** on.
 - **A line of the kind `unreachable`.** Proxer could not log in to the guest, so its modules were not checked. A line of the kind `failed` is a step whose check ended with an error; the note has the output.
 
 ## Next

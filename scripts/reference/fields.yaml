@@ -436,12 +436,14 @@ UpdatesOpts:
   vulns: Also look for known vulnerabilities.
 UpgradeOpts:
   all: Every machine, instead of a target. Not in a job.
+  machines: These machines, instead of a target. Not in a job.
   apt: Upgrade packages.
   packages: Only these packages.
   docker: Pull newer images of Compose stacks and recreate their containers.
   stacks: Only these stacks.
   prune: Remove old images afterwards.
-  reboot: Reboot when the update asks for it.
+  reboot: Reboot when the machine asks for it, or a newer kernel waits. A run for several machines or with `pilot` leaves a physical host up.
+  force_reboot: Reboot in any case. Only with a target, not with `all`, `machines` or `pilot`, and not in a job.
   pilot: Update this machine first. The others follow one by one after its health check.
   health_timeout: Seconds a health check may take. Only with `pilot`.
 DnsApplyOpts:

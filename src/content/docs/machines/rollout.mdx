@@ -52,7 +52,7 @@ Below that, the card **Everything at once, stage by stage** shows a rollout as f
 |---|---|---|
 | 1 **Spec** | **Spec: what you changed** | The commits in the workspace since the last rollout, with a link to the full history. The newest are shown, the others are folded. |
 | 2 **Proxmox** | **Proxmox: infrastructure** | The plan: what would be created, changed, grown, started, stopped, replaced or destroyed on Proxmox |
-| 3 **Guests** | **Guests: software** | The modules of each machine, baseline first and folded, and what the last check found |
+| 3 **Guests** | **Guests: software** | The modules of each machine, baseline first and folded, and what the last check found. With more than six machines, only those with something special are in sight: new, with drift, skipped, or with a warning. The others are folded below with their number. |
 | 4 **Verify** | **Verify: does reality match the spec?** | The differences the last check found, shown under **Drift**, the second side of this page |
 
 <Shot name="rollout-plan" alt="The Rollout page for all machines with the four stages and a plan that creates one machine and changes another" caption="Stage 2 holds the plan. Each line names a machine, what happens to it, and the fields behind it." />

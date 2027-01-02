@@ -240,13 +240,15 @@ Installs the pending updates.
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
+| `machines` | list of texts | empty | These machines, instead of a target. Not in a job. |
 | `all` | boolean | `false` | Every machine, instead of a target. Not in a job. |
 | `apt` | boolean | `true` | Upgrade packages. |
 | `packages` | list of texts | empty | Only these packages. |
 | `docker` | boolean | `true` | Pull newer images of Compose stacks and recreate their containers. |
 | `stacks` | list of texts | empty | Only these stacks. |
 | `prune` | boolean | `true` | Remove old images afterwards. |
-| `reboot` | boolean | `false` | Reboot when the update asks for it. |
+| `reboot` | boolean | `false` | Reboot when the machine asks for it, or a newer kernel waits. A run for several machines or with `pilot` leaves a physical host up. |
+| `force_reboot` | boolean | `false` | Reboot in any case. Only with a target, not with `all`, `machines` or `pilot`, and not in a job. |
 | `pilot` | text | empty | Update this machine first. The others follow one by one after its health check. |
 | `health_timeout` | number, 10 to 1800 | `120` | Seconds a health check may take. Only with `pilot`. |
 
