@@ -20,17 +20,17 @@ The check logs in to each machine over SSH and reads four things. It refreshes t
 |---|---|
 | **Packages** | `apt` is asked what an upgrade would install. Security updates are counted apart. Packages that apt holds back, for example in a phased rollout of Ubuntu, are listed and not counted as pending. |
 | **Containers** | For each running Docker container, the digest of its image is compared with the one the registry has for the same tag. |
-| **Reboot** | Whether the system asks for one (`/var/run/reboot-required`), and for which packages |
+| **Reboot** | Whether the system asks for one (`/var/run/reboot-required`), and for which packages. A kernel that is newer than the running one counts as well, because Debian does not write that file by itself. |
 | **Inventory** | The installed packages with versions, for the vulnerability scan |
 
-Machines that are stopped, [appliances](/machines/images/#appliances), imported machines that are not managed yet and physical hosts without a connection check are left out. Several machines are asked at the same time (four by default).
+Machines that are stopped, [appliances](/machines/images/#appliances), imported machines that are not managed yet and physical hosts without a connection check are left out. When a package mirror does not answer, the check of that machine says so instead of comparing with old package lists. Several machines are asked at the same time (four by default).
 
 ## Run the check
 
 <Tabs>
 <TabItem label="Web UI">
 
-Open <Ui path="Machines > Updates" /> and choose **Check all for updates**. For one machine, use **Check for updates** in its row.
+Open <Ui path="Machines > Updates" /> and choose **Check all for updates**. For one machine, use **Check for updates** in the menu (**…**) of its row.
 
 </TabItem>
 <TabItem label="API">
@@ -53,16 +53,24 @@ Add `"target": "web01"` for one machine. `"options": {"vulns": false}` leaves th
 
 Proxer repeats the check on its own when an interval is set. A fresh installation checks every 6 hours. While the check is off, an admin finds **Check every 6 hours** on the Updates page: it switches the check on and starts one. An open Updates page shows the result of a background check within seconds, without a reload. The interval and the switch are on <Ui path="Activity > Checks" /> under **Updates and vulnerabilities**. With a [notification channel](/setup/notifications/), the event **New updates** reports what the last check did not have.
 
-<Shot name="updates-list" alt="The Updates page with six machines: pending packages, one container with an update available, and one machine that needs a reboot" caption="One row per machine. The numbers are from the last check, whose time is in the last column." />
+<Shot name="updates-list" alt="The Updates page with the card To do: three machines with pending packages, an outdated container image and a reboot, and below it the folded cards Up to date and Not checked" caption="To do lists the machines where something is open, the most urgent first. The rest is folded below." />
 
-### Read the table
+### Read the page
+
+The card **To do** comes first. It lists the machines where something is pending, where the check failed, or where it could not read everything. The order is by urgency: failed checks and security updates, then reboots, then other updates.
+
+Below it, folded with their number, are **Up to date** and **Not checked**. The second names the reason, for example that a machine is off.
+
+The numbers beside the title are filters. Choose **3 security updates** to see only the machines they are about, and choose it again to see all. Numbers that are zero are left out.
+
+Each row has only the buttons that fit: **Reboot…** when the machine needs one, **Update…** when something can be installed. The menu at its end has the rest.
 
 | Column | Shows |
 |---|---|
 | **Machine** | The machine with a link to its page |
 | **Packages** | Pending packages, the security updates among them |
 | **Containers** | The containers and the state of each image |
-| **Reboot** | Whether the system asks for a reboot |
+| **Reboot** | **needed**, when the system asks for one or a newer kernel waits |
 | **Checked** | When the machine was last asked |
 
 A container image is in one of these states:
@@ -76,7 +84,7 @@ A container image is in one of these states:
 | **local build** | The image was built on the machine and has no registry to compare with |
 | **unknown** | Proxer could not compare, for example because the registry did not answer |
 
-Above the table, two cards cover what is not on a machine: **Hub** shows modules and images with a newer version in the [hub](/software/hub/) (**Check the hub**, **Review & update…**), and **NAS** shows a pending update of a connected NAS. Install that one in the web interface of the NAS: Proxer only shows it. Machines with shares on the NAS lose them while it restarts.
+Below the machines, two cards cover what is not on a machine: **Hub** shows modules and images with a newer version in the [hub](/software/hub/) (**Check the hub**, **Review & update…**), and **NAS** shows a pending update of a connected NAS. Install that one in the web interface of the NAS: Proxer only shows it. Machines with shares on the NAS lose them while it restarts. Both cards are folded while they have nothing new. Errors stay in sight.
 
 ## Update one machine
 
@@ -88,7 +96,7 @@ Above the table, two cards cover what is not on a machine: **Hub** shows modules
    - **apt packages** runs `apt-get upgrade --with-new-pkgs`. It installs new dependencies such as a new kernel, and never removes a package the way `dist-upgrade` can.
    - **Docker compose stacks** pulls the images of each stack and runs `up -d`, which recreates the containers whose image changed.
    - **Remove dangling images afterwards** runs `docker image prune -f`.
-   - **Reboot if required afterwards** reboots the machine when the system asks for it after the update.
+   - **Reboot if required afterwards** reboots the machine when the system asks for it after the update, or when a newer kernel waits.
 
 3. Choose **Update**. The page of the run shows the output of each step.
 
@@ -103,9 +111,41 @@ curl -X POST https://proxer.home.arpa:8443/api/jobs \
   -d '{"action": "upgrade", "target": "web01", "options": {"apt": true, "docker": true, "reboot": true}}'
 ```
 
-Without **Reboot if required afterwards**, a new kernel waits. The **Reboot** column shows it, and **Reboot…** in the row menu of <Ui path="Machines > Machines" /> restarts the machine when it suits you.
+Without **Reboot if required afterwards**, a new kernel waits. The **Reboot** column shows it, and [you restart the machine](#reboot-what-needs-it) when it suits you.
 
 Only Compose stacks are updated. A container started with `docker run` shows in the table, and Proxer does not recreate it: it does not know the options it was started with.
+
+## Reboot what needs it
+
+<Tabs>
+<TabItem label="Web UI">
+
+Choose **Reboot…** in the row of the machine. The same button is in the card **Linux kernel** further down. The dialog gives the reason, for example the kernel package that asked for it.
+
+When at least two machines need a reboot, **Reboot all…** is at the top of the page. The dialog lists them. You pick the one that goes first and the seconds for the health check. The others follow one by one, each after the services of the one before are up again. The first failure stops the run. A machine that no longer needs a reboot by then is left running.
+
+</TabItem>
+<TabItem label="API">
+
+```bash title="On your computer"
+curl -X POST https://proxer.home.arpa:8443/api/jobs \
+  -H "Authorization: Bearer $PROXER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"action": "upgrade", "target": "web01", "options": {"apt": false, "docker": false, "force_reboot": true}}'
+```
+
+`reboot` restarts a machine only when it asks for it. `force_reboot` restarts it in any case. It works for one machine, named as the target, and is refused in a job.
+
+</TabItem>
+</Tabs>
+
+The run installs nothing. It restarts the machine, waits until it answers again, and checks it for updates once more, so the note goes away. A machine counts as restarted when its boot ID has changed. It has 5 minutes for that, a physical host 15.
+
+:::caution
+A [physical host](/machines/physical-hosts/) takes everything on it down. On a Proxmox host that is every VM and container, and only those set to start at boot come back by themselves. If Proxer runs there, it goes down too and the run ends as interrupted. Check the host for updates again once Proxer is back.
+:::
+
+A physical host reboots only on its own. A run over several machines (**Update all…**, **Reboot all…**, or the options `all`, `machines` and `pilot`) installs its updates and leaves the reboot to you. The log says so. A step of a job without `pilot` takes its machines one by one, so there `reboot` also restarts a host in its scope that asks for it.
 
 ## Update all machines in stages
 
@@ -145,7 +185,9 @@ Only what got worse counts. A unit that had failed before the update is not held
 
 The first machine that fails its update or its health check stops the run. Machines after it are not touched, and the ones before it stay updated: there is no rollback of packages. The run log names the machine and the reason.
 
-From the API, a staged update is the action `upgrade` without a target and with `"all": true`, `"pilot": "web01"` and, if wanted, `"health_timeout": 300` in the options. A [job](/automation/jobs/) can run the same step on a schedule, for example every Sunday night.
+From the API, a staged update is the action `upgrade` without a target and with `"all": true`, `"pilot": "web01"` and, if wanted, `"health_timeout": 300` in the options. Use `"machines": ["web01", "db01"]` instead of `all` for some of them. A [job](/automation/jobs/) can run the same step on a schedule, for example every Sunday night.
+
+With `reboot: true`, such a job also restarts a Debian machine on which a newer kernel waits. Before 0.36 it did not, because Debian does not ask for it.
 
 ## Newer versions of container images
 
@@ -163,14 +205,23 @@ A container whose tag is nowhere in the workspace, because it was started by han
 
 With every update check, Proxer sends the list of installed packages and their versions to [OSV.dev](https://osv.dev/), a public vulnerability database, and stores the matches. Only package names and versions leave your network. On 32-bit Raspberry Pi OS there is no scan, because OSV.dev does not cover it.
 
-The lower part of the Updates page has four cards:
+The lower part of the Updates page has four cards. Their numbers stand in columns by severity: **Critical**, **High**, **Medium**, and **Lower** for everything below. Point at a number under **Lower** for its parts. Choose a row to see the single advisories. An amber lamp means that you can do something. A hollow ring means that only waiting helps.
 
-- **Known vulnerabilities**: counts by severity, and how many are **fixable by an update**
-- **Proposed updates**: per machine, the packages whose update closes a finding, with **Install N fixes…**. Nothing is installed until you confirm.
-- **Linux kernel**: kernel findings apart. Only the running kernel counts, so they go away with a reboot into the fixed one. New kernels come with a kernel meta package such as `linux-image-generic` (Ubuntu) or `linux-image-amd64` (Debian). Where none is installed, an upgrade brings no new kernel, and the page says so.
-- **Findings**: every finding with its ID, package, installed and fixed version, and the machines it is on
+
+- **Known vulnerabilities**: the totals for packages and images, and how many are **fixable by an update**. Choose a number to filter the findings.
+- **Proposed updates**: one row per machine with the packages and images whose update closes a finding, and **Install N fixes…**. Nothing is installed until you confirm.
+- **Linux kernel**: kernel findings apart. Machines with the same kernel and the same result share a row, and **What to do** says whether to install, reboot or wait. Only the running kernel counts, so the findings go away with a reboot into the fixed one. New kernels come with a kernel meta package such as `linux-image-generic` (Ubuntu) or `linux-image-amd64` (Debian). Where none is installed, an upgrade brings no new kernel, and the page says so.
+- **Findings**: one row per package with the machines it is on and what fixes it. The same version with the same findings on several machines is one row.
 
 <Shot name="updates-vulns" alt="The lower part of the Updates page with the severity tiles, the card Proposed updates with two machines, and the list of findings" caption="Proposed updates are the short way: only the packages that close a known finding." />
+
+### Many kernel findings on Debian
+
+Kernels of Debian were not judged before 0.36: they looked free of vulnerabilities whatever they had. The first check after the update can therefore show hundreds of findings. They are not new. Debian has no fix yet for many of them, so what counts is the column **What to do**: if it says **update available** or **reboot needed**, do that. Everything else is waiting.
+
+A kernel that is no package of the distribution, such as the one of Proxmox VE or one you built, shows **not assessed**. Proxer does not know its vulnerabilities, which is not the same as having none.
+
+### What the states mean
 
 Each finding has a state that says what you can do:
 
@@ -179,7 +230,7 @@ Each finding has a state that says what you can do:
 | **update available** | Install it: **Install N fixes…**, or a full update of the machine |
 | **fix released, not installable yet** | A fixed version exists, and the machine's package sources do not offer it yet. Check again later. |
 | **no fix yet** | The distribution has not released a fix. Nothing to install. |
-| **fixed kernel installed, reboot needed** | Reboot the machine |
+| **reboot needed** | The fixed kernel is installed and the old one still runs. [Reboot the machine](#reboot-what-needs-it). |
 | **newer image available** | The finding is in a container image, and a newer image is there. Update the stack. |
 | **fixed upstream, image not rebuilt yet** | The publisher of the container image has not rebuilt it |
 

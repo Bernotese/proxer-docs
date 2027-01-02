@@ -25,6 +25,8 @@ There are three places to look, and they answer different questions:
 <Ui path="Activity > Runs" /> lists every run, whatever started it: a button, a job, a schedule or the API. Narrow the list
 to **Running**, **Waiting** or **Failed**, or search for an action, a machine, a job or a person.
 
+Three or more runs in a row that say the same, such as the scheduled checks of a night, are one line with their number. Choose it to see them. A run that failed, runs or waits always has a line of its own, and a search groups nothing.
+
 Open a run to follow it while it works.
 
 ### The page of a run
@@ -166,7 +168,8 @@ The audit log answers who changed or started what, also for things that are not 
 Open <Ui path="Activity > History" /> and choose **Audit log**. Only admins see it.
 
 Each line has the time, the person or token, the way it came (web UI, API, MCP, command line, trigger token or
-schedule), what was done and to what. Filter by person and by area, or search the whole log.
+schedule), what was done and to what. The same done three or more times in a row is one line that opens. What failed or was
+refused always has a line of its own. Filter by person and by area, or search the whole log.
 
 Not in the log are requests that only read, changes made by hand in the files of the workspace, and scheduled runs that only
 look. It holds names and never values: a secret that was changed is listed without its content.

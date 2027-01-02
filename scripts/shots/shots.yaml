@@ -91,7 +91,7 @@
 # --- machines --------------------------------------------------------------------------------------------------------
 - {name: machines-states, scene: states, route: "#/machines", main: true}
 - {name: sizing, scene: lab, route: "#/sizing", settle: 1200, main: true}
-- {name: machine-overview, scene: states, route: "#/vms/web01", before: {css: section.card, has: "Answer time"}}
+- {name: machine-overview, scene: states, route: "#/vms/web01", until: {css: section.card, has: "own login"}}
 - name: users-card
   scene: states
   route: "#/vms/web01"
@@ -150,7 +150,11 @@
     - click: {role: button, name: "Roll out"}
     - wait: 500
   element: .modal
-- {name: what-runs, route: "#/map/list", main: true}
+- name: what-runs
+  route: "#/map/list"
+  main: true
+  steps:
+    - click: {role: button, name: "All about docs01"}
 - name: import-review
   route: "#/import"
   steps:
@@ -161,7 +165,11 @@
   element: {css: section.card, has: "2. Review what"}
 - {name: images-list, route: "#/images", main: true}
 - {name: host-analysis, route: "#/hosts/pi01", element: {css: section.card, has: "Applications on this host"}}
-- {name: drift-list, route: "#/rollout/~drift", main: true}
+- name: drift-list
+  route: "#/rollout/~drift"
+  main: true
+  steps:
+    - click: {css: summary, has: "What differs"}
 - {name: updates-list, route: "#/updates", before: {css: section.card, has: "Known vulnerabilities"}}
 - name: updates-vulns
   route: "#/updates"

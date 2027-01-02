@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 SCENES = ("empty", "fresh", "image", "first", "main", "changes", "replace", "guide", "lab", "states", "services", "assistant")
-VERSION = "0.35.0"  # the version the documentation describes
+VERSION = "0.36.0"  # the version the documentation describes
 PASSWORD = "sample-password-for-the-demo"
 ap = argparse.ArgumentParser()
 ap.add_argument("--proxer", default=os.environ.get("PROXER_SRC", "../proxer"))
@@ -472,8 +472,8 @@ main.status.transport = pve.transport()
 main.engine.connect = lambda vm, host: Guest(vm, host)
 # the model of the AI mode is a service of its own in Proxer's container
 main.ai_switch.here.blocked = lambda: None
-main.ai_switch.here.on = main.ai_switch.here.off = lambda: None
-main.ai_switch.here.start = lambda wanted: None
+main.ai_switch.here.slow = lambda: None
+main.ai_switch.here.on = main.ai_switch.here.off = main.ai_switch.here.start = lambda *_: None
 main.ai_switch.here.status = lambda: ("running", "")
 main.ask_model._here = lambda method, path, body, timeout: model(json.loads(body)) if body else "{}\n200"
 main.scheduler.tick = 10 ** 9

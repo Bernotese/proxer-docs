@@ -70,7 +70,7 @@ The page has four views. Each has an address of its own, so you can link to it.
 | **All values** | `#/variables/all` | One flat table: scope, where, module, key, value, source, expression. The settings of `proxer.yaml` are in it too. It shows 300 rows at a time. |
 | **Settings & templates** | `#/variables/context` | The settings in `proxer.yaml`, what a module can read in templates, and the `vm.*` values of one machine. |
 
-In **By machine**, the header of a machine says whether it gets the baseline (and if not, why), how many modules and values it has, and how many of them are **set here**. With more than one machine the blocks start closed. Below the header the page lists dependency and conflict warnings for the modules the machine really gets. A module with drift carries a drift badge with the number of findings.
+In **By machine**, the header of a machine says when it gets no baseline and why, how many modules and values it has, and how many of them are **set here**. A machine that misses a required value comes first. With more than one machine the blocks start closed. Below the header the page lists dependency and conflict warnings for the modules the machine really gets. A module with drift carries a drift badge with the number of findings.
 
 To narrow the list:
 

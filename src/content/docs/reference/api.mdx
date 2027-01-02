@@ -410,6 +410,8 @@ A limited account reaches only the routes and machines its [machine groups](/ref
 | POST | `/api/onepassword/check` | `admin` | The vaults a service account reaches. Saves nothing. |
 | PUT | `/api/onepassword` | `admin` | Make 1Password the secret store, or change the token or the vaults: `token`, `vault` and, for two vaults, `shared`. |
 | DELETE | `/api/onepassword` | `admin` | Proxer's own store again. The items in 1Password stay. |
+| GET | `/api/onepassword/tidy` | `admin` | What titles and types of the items in 1Password would become: `title`, `new_title`, `type`, `new_type`, `fields`, `new_item`. Changes nothing. |
+| POST | `/api/onepassword/tidy` | `admin` | Change the items in `names` in the background. Only a person who is logged in, not a token. |
 | POST | `/api/onepassword/sync` | `admin` | Fetch and write now, and wait for it. A token may ask once in five minutes. |
 | POST | `/api/onepassword/resolve` | `admin` | A secret whose item is gone in 1Password: `restore` or `delete`. |
 | PUT | `/api/onepassword/sharing` | `admin` | Whether agents may read a secret, those of an app or machine, or those of an environment. |
